@@ -189,6 +189,8 @@ Same rules, same tokens.
 
 ## Incognito
 
+Press "Incognito" in the corner of a new chat. While it is open, it has its own row at the top of the chat list.
+
 An incognito chat and its order stay out of your chat list, past orders, "my usual", favourites and savings, and apps connected over MCP cannot list them. The chat closes when you end it, or after an hour unused, and its messages, cart and bills are then deleted.
 
 What it does not hide:

@@ -195,7 +195,7 @@ Functions and the database share a region (Singapore), but each trip still costs
 | Body too large | Reading stops at the limit, whatever length the caller claimed. |
 | Unknown error | A short answer with a request id. The cause is in the log under the same id. |
 
-Every answer carries `X-Request-Id`. Logs are one JSON line per event, only for what was slow, limited or broken. They never hold query values, message text, addresses or tokens. `/api/health` asks the database and answers `503` if it does not reply.
+Every answer carries `X-Request-Id`. Logs are one JSON line per event, only for what was slow, limited or broken. They never hold query values, message text, addresses or tokens. `/api/health` asks the database and answers `503` if it does not reply. `/api/health?ai` also reports whether Google accepts the AI key, which should be checked after every deployment: without a working key Genie still answers, but only with its plain search.
 
 At 21:30 UTC, `/api/cron/sweep` deletes expired limits, tokens, unused confirmations, test users older than three days, traces older than 30 days, and guests who can no longer sign in and never ordered. It works in small batches and stops after 40 s.
 

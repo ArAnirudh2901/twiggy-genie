@@ -1,10 +1,12 @@
 import { sql } from 'drizzle-orm'
+import { aiHealth } from '@/server/agent/models'
 import { open } from '@/server/http'
 
 export const dynamic = 'force-dynamic'
-/** For uptime checks. It answers 200 only when the database answers too, and 503 when it does not. */
-export const GET = open('visitor', async ({ db }) => {
+/** For uptime checks. It answers 200 only when the database answers too, and 503 when it does not. `?ai` also asks whether Google takes the AI key. */
+export const GET = open('visitor', async ({ request, db }) => {
   const started = performance.now()
   await db.execute(sql`select 1`)
-  return Response.json({ ok: true, database_ms: Math.round((performance.now() - started) * 10) / 10, version: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? 'local' }, { headers: { 'Cache-Control': 'no-store' } })
+  const ai = new URL(request.url).searchParams.has('ai') ? { ai: await aiHealth() } : {}
+  return Response.json({ ok: true, ...ai, database_ms: Math.round((performance.now() - started) * 10) / 10, version: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? 'local' }, { headers: { 'Cache-Control': 'no-store' } })
 })

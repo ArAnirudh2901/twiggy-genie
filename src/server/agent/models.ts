@@ -14,7 +14,14 @@ const downUntil = new Map<string, number>()
 export const isDown = (id: string) => (downUntil.get(id) ?? 0) > Date.now()
 export function markDown(id: string, error: unknown) {
   const text = String((error as Error)?.message ?? error) + JSON.stringify((error as { responseBody?: unknown })?.responseBody ?? '')
-  const ms = /per ?day|PerDay/i.test(text) ? 3_600_000 : /429|quota|rate/i.test(text) ? 45_000 : 15_000
+  const refused = /API_KEY_INVALID|API key not valid|PERMISSION_DENIED|UNAUTHENTICATED/i.test(text), ms = refused ? 300_000 : /per ?day|PerDay/i.test(text) ? 3_600_000 : /429|quota|rate/i.test(text) ? 45_000 : 15_000
   downUntil.set(id, Date.now() + ms)
-  log('warn', 'model skipped', { model: id, seconds: ms / 1000, why: text.slice(0, 160) })
+  log(refused ? 'error' : 'warn', refused ? 'AI key refused' : 'model skipped', { model: id, seconds: ms / 1000, why: text.slice(0, 160) })
+}
+
+let checked: { at: number; ai: Promise<string> } | undefined
+/** Asks Google whether the key works. Listing models costs nothing, and the answer is kept for a minute. */
+export function aiHealth(): Promise<string> {
+  if (!checked || Date.now() - checked.at > 60_000) checked = { at: Date.now(), ai: process.env.GEMINI_API_KEY ? fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', { headers: { 'x-goog-api-key': process.env.GEMINI_API_KEY }, signal: AbortSignal.timeout(4000) }).then(r => (r.ok ? 'ok' : r.status === 429 || r.status >= 500 ? 'busy' : 'key refused'), () => 'no answer') : Promise.resolve('no key') }
+  return checked.ai
 }

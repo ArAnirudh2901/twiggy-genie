@@ -11,6 +11,7 @@ import { deleteChat, listChats, openChat, recentChat, sweepIncognito } from '@/s
 import { addToCart, currentOrder, placeOrder, previewOrder, recentOrders, savedSoFar, trackOrder, usuals, viewCart } from '@/server/commerce'
 import type { Db } from '@/server/db/client'
 import { openTestDb } from './db'
+import { screen } from '@/server/screen'
 import { problem } from '@/server/pipeline'
 import { z } from 'zod'
 import { carts, confirmations, conversations, orders, traces } from '@/server/db/schema'
@@ -45,6 +46,13 @@ describe('several chats, several orders', () => {
   test('an unused chat is reused, even when five tabs ask at once, and the first one takes the main cart', async () => {
     const p = await person(), ids = await Promise.all(Array.from({ length: 5 }, () => p.open())); expect(new Set(ids).size).toBe(1); expect((await p.at(ids[0])).cart.id).toBe((await p.at()).cart.id)
     await p.add(ids[0], one.id); const next = await p.open(); expect(next).not.toBe(ids[0]!); expect((await p.at(next)).cart).toMatchObject({ main: false, items: [] })
+  })
+  test('a chat opened again still shows the dishes it asked about, until the question is answered', async () => {
+    const p = await person(), chat = await p.open(), asked: GenieEvent[] = [], options = async () => (await screen(db, await p.at(chat), chat)).chat.options
+    expect(await options()).toEqual([])
+    for await (const e of runTurn({ db, token: p.token, session: await p.at(chat), conversationId: chat, models: [] }, { text: 'paneer under 250' })) asked.push(e)
+    const dishes = asked.flatMap(e => (e.type === 'options' ? e.dishes : [])); expect(dishes.length).toBeGreaterThan(0); expect(await options()).toEqual(dishes)
+    await p.talk(chat, { action: 'add', dishId: dishes[0]!.dish_id }); expect(await options()).toEqual([])
   })
   test('an error is never cached, or a closed chat would block the app for good', () => {
     for (const e of [new AppError('CHAT_GONE', 'gone'), new z.ZodError([])]) expect(problem(e).headers.get('cache-control')).toBe('no-store')

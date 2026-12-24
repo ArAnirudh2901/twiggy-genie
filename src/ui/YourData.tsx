@@ -7,13 +7,22 @@ const WORD = 'delete'
 export function YourData({ me, onNote, onDelete }: { me: Me; onNote: (text: string) => void; onDelete: () => void }) {
   const [busy, setBusy] = useState(false), [error, setError] = useState('')
   const others = async () => { setBusy(true); setError(''); try { await api('/api/auth/others', undefined, 'DELETE'); onNote('Every other browser, connected app and group link is logged out.') } catch (e) { setError((e as Error).message) } setBusy(false) }
+  // Not a plain link: a link that fails, for example without internet, says nothing.
+  const download = async () => {
+    setBusy(true); setError('')
+    try {
+      const url = URL.createObjectURL(new Blob([JSON.stringify(await api<object>('/api/me/export'), null, 2)], { type: 'application/json' }))
+      Object.assign(document.createElement('a'), { href: url, download: 'twiggy-genie-data.json' }).click(); setTimeout(() => URL.revokeObjectURL(url), 60_000)
+    } catch (e) { setError((e as Error).message) }
+    setBusy(false)
+  }
   return (
     <section className="data" aria-labelledby="data-h">
       <h3 id="data-h">Your data</h3>
-      {me.user.email && <button className="btn quiet" disabled={busy} onClick={() => void others()}>Log out everywhere else</button>}
-      <a className="btn quiet" href="/api/me/export" download>Download my data</a>
-      <button className="btn quiet risky" onClick={onDelete}>Delete my account</button>
       {error && <p className="error" role="alert">{error}</p>}
+      {me.user.email && <><button className="btn quiet" disabled={busy} onClick={() => void others()}>Log out everywhere else</button><p className="fine">This also disconnects Claude, Cursor and your group links.</p></>}
+      <button className="btn quiet" disabled={busy} onClick={() => void download()}>Download my data</button>
+      <button className="btn quiet risky" onClick={onDelete}>Delete my account</button>
     </section>
   )
 }

@@ -73,7 +73,7 @@ export async function* runTurn(ctx: TurnContext, input: TurnInput): AsyncGenerat
   const packed = ctx.session.cart.items[0], title = (packed && getDish(packed.dishId)?.baseName) || text.slice(0, 60) || ('action' in input && input.action === 'add' && getDish(input.dishId)?.baseName) || null
   const named = title && !row.title ? db.update(conversations).set({ title }).where(eq(conversations.id, ctx.conversationId)).catch(e => log('warn', 'chat title not saved', {}, e)) : null
   const guards: string[] = [], toolNames: string[] = [], usage = { input: 0, cached: 0, output: 0 }
-  let reply = '', firstMs = 0, llmCalls = 0, model = 'code', outcome = 'answered', nextPending: Pending = null, hinglish = text ? u.hinglish : state.hinglish
+  let reply = '', firstMs = 0, llmCalls = 0, model = 'code', outcome = 'answered', nextPending: Pending = null, shown = false, hinglish = text ? u.hinglish : state.hinglish
   const mark = () => { firstMs ||= Math.max(1, Math.round(performance.now() - started)) }
   const speak = (s: (h: boolean) => string): GenieEvent => { mark(); const line = s(hinglish); reply = reply ? `${reply.trim()} ${line}` : line; return { type: 'text', delta: (reply === line ? '' : ' ') + line } }
   const eater = () => eaterFor(user, session.cart)
@@ -196,7 +196,7 @@ export async function* runTurn(ctx: TurnContext, input: TurnInput): AsyncGenerat
     const o = yield* use('search_restaurants', args), dishes = o.ok && o.data.exact_match ? variety(cardsFrom('search_restaurants', o), 3) : []
     if (dishes.length < 2) return false
     outcome = 'asked'; state.options = dishes
-    yield speak(say.options); yield { type: 'options', dishes }
+    yield speak(say.options); shown = true; yield { type: 'options', dishes }
     return true
   }
 
@@ -261,7 +261,7 @@ export async function* runTurn(ctx: TurnContext, input: TurnInput): AsyncGenerat
           reply = line(hinglish); mark(); yield { type: 'replace', text: reply }
         }
         const show = cardsFor(reply, seen, found)
-        if (show.length) { state.options = show; yield { type: 'options', dishes: show } }
+        if (show.length) { state.options = show; shown = true; yield { type: 'options', dishes: show } }
         if (other) yield { type: 'separate', dish: other.dish }
         if (reply.trim().endsWith('?')) outcome = outcome === 'answered' ? 'asked' : outcome
         return
@@ -289,7 +289,7 @@ export async function* runTurn(ctx: TurnContext, input: TurnInput): AsyncGenerat
     const r = search(eater(), { query: text, maxPrice: itemCap ?? session.cart.maxTotal ?? undefined, maxEtaMinutes: session.cart.maxEta ?? undefined, ...(/\b(?:spicy|teekha|tikha)\b/i.test(text) ? { minSpice: 3 } : {}), limit: 4, dishesPerRestaurant: 1 })
     // A plain "yes" to several dishes names none of them, so ask about the same ones again.
     const cards = found.length ? found.slice(0, 4) : u.affirm && state.options.length ? state.options : r.hits.flatMap(h => h.dishes.map(d => card(d.dish.id, d.eta)!))
-    yield speak(cards.length ? say.backup : say.nothing); if (cards.length) { state.options = cards; yield { type: 'options', dishes: cards } }
+    yield speak(cards.length ? say.backup : say.nothing); if (cards.length) { state.options = cards; shown = true; yield { type: 'options', dishes: cards } }
   }
 
   yield* handle()
@@ -297,7 +297,7 @@ export async function* runTurn(ctx: TurnContext, input: TurnInput): AsyncGenerat
   const stats = { ms: Math.round(performance.now() - started), first_ms: firstMs, llm_calls: llmCalls, model, tools: toolNames.length, input_tokens: usage.input, output_tokens: usage.output }
   await named
   await together(db, one => Promise.all([
-    one.update(conversations).set({ state: { history, options: state.options, pending: nextPending, hinglish }, updatedAt: now() }).where(eq(conversations.id, ctx.conversationId)),
+    one.update(conversations).set({ state: { history, options: state.options, shown, pending: nextPending, hinglish }, updatedAt: now() }).where(eq(conversations.id, ctx.conversationId)),
     one.update(carts).set({ updatedAt: now() }).where(eq(carts.id, session.cart.id)),
   ]))
   const trace = db.insert(traces).values({ userId: session.cart.incognito ? null : user.id, promptVersion: PROMPT_VERSION, model, outcome, llmCalls, toolCalls: toolNames, guards, inputTokens: usage.input, cachedTokens: usage.cached, outputTokens: usage.output, firstEventMs: firstMs, latencyMs: stats.ms }).catch(e => log('warn', 'trace not saved', {}, e))

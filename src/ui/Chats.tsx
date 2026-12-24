@@ -25,9 +25,9 @@ export function Chats({ chats, at, orders, answering, secret, problem, onOpen, o
   }
   return (
     <div className="chats">
-      <div className="chats-new"><button className="btn primary" onClick={onNew}><PlusIcon />New chat</button><button className="btn quiet" aria-pressed={!!secret && at === secret} onClick={onSecret}><MaskIcon />Incognito</button></div>
+      <button className="btn primary" onClick={onNew}><PlusIcon />New chat</button>
       {problem && <p className="error" role="alert">{problem}</p>}
-      <ul>{shown.map(c => {
+      <ul>{secret && <li><button className="chat-row veiled" aria-current={at === secret ? 'true' : undefined} onClick={onSecret}><MaskIcon size={20} /><span><b>Incognito chat</b><small>Not saved</small></span></button></li>}{shown.map(c => {
         const live = c.items > 0 || isLive(orders.find(x => x.order_id === c.order_id)), name = c.title ?? 'New chat'
         return sure === c.id
           ? <li key={c.id} className="sure" role="alertdialog" aria-label={`Delete ${name}`}><p>Delete this chat{c.items ? ' and its tiffin' : ''}? Orders you placed stay.</p><div className="chips"><button className="btn danger" autoFocus onClick={() => void onDelete(c.id).finally(() => setSure(null))}>Delete</button><button className="btn quiet" onClick={() => setSure(null)}>Keep</button></div></li>

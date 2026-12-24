@@ -1,4 +1,4 @@
-import type { GenieEvent } from '@/domain/events'
+import type { GenieEvent, OptionCard } from '@/domain/events'
 import type { Diet, Kitchen } from '@/domain/types'
 import type { ChatRow } from '@/server/chats'
 import type { CartView, OrderView } from '@/server/commerce'
@@ -7,7 +7,7 @@ import type { PlanDay } from '@/server/plan'
 export interface Me {
   user: { name: string; email: string | null; by_google: boolean; diet: Diet; allergens: string[]; city: string; address: string; lat: number; lng: number; budget: number | null; kitchen: Kitchen; loved: string[]; disliked: string[] }
   cart: CartView; orders: OrderView[]; stats: { orders: number; saved: number }; plan: PlanDay[]; today: string; ideas: { part: string; chips: string[] }; chats: ChatRow[]
-  chat: { id: string; incognito: boolean; order_id: string | null; history: { role: 'user' | 'assistant'; text: string }[]; waiting: 'order' | 'cancel' | null; ask: 1 | 2 }
+  chat: { id: string; incognito: boolean; order_id: string | null; history: { role: 'user' | 'assistant'; text: string }[]; waiting: 'order' | 'cancel' | null; ask: 1 | 2; options: OptionCard[] }
 }
 export type Verdict = 'loved' | 'disliked'
 export class ApiError extends Error { constructor(message: string, public status: number, public code = '') { super(message) } }
