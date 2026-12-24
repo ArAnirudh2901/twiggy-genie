@@ -1,0 +1,216 @@
+# Twiggy Genie
+
+Tell Genie what you feel like eating, in English, Hinglish or Hindi. It finds a dish that fits your diet, allergies and budget, shows you the bill, and orders only when you say yes.
+
+Three pieces in one Next.js app:
+
+- **Twiggy Commerce API**: accounts, restaurants, carts, orders, simulated delivery.
+- **Twiggy MCP server** at `/mcp`: eight tools for Claude, Cursor or any MCP client.
+- **Genie**: a chat app that uses the same MCP tools, with live tool calls, a live cart and live order tracking.
+
+How it is built and why: [ARCHITECTURE.md](ARCHITECTURE.md).
+
+## Get a test token
+
+```bash
+curl -X POST $URL/api/eval/token \
+  -H 'content-type: application/json' \
+  -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
+# {"token":"twg_eval_..."}
+```
+
+Each call creates a new user with that profile. `diet` is `veg`, `jain`, `eggetarian` or `nonveg`. Use the token as `Authorization: Bearer <token>` on `/mcp` or `/api/v1`.
+
+You can also open Genie, go to your profile, and choose "Use Twiggy in Claude or Cursor".
+
+## Connect an MCP client
+
+```bash
+# Claude Code
+claude mcp add --transport http twiggy $URL/mcp --header "Authorization: Bearer $TOKEN"
+
+# MCP Inspector
+npx @modelcontextprotocol/inspector --cli $URL/mcp --transport http \
+  --header "Authorization: Bearer $TOKEN" --method tools/list
+```
+
+Cursor, in `.cursor/mcp.json`:
+
+```json
+{ "mcpServers": { "twiggy": { "url": "URL/mcp", "headers": { "Authorization": "Bearer TOKEN" } } } }
+```
+
+Claude Desktop, in `claude_desktop_config.json`:
+
+```json
+{ "mcpServers": { "twiggy": { "command": "npx", "args": ["-y", "mcp-remote", "URL/mcp", "--header", "Authorization:${AUTH}"], "env": { "AUTH": "Bearer TOKEN" } } } }
+```
+
+| Tool | What it does |
+| --- | --- |
+| `search_restaurants` | Open kitchens and dishes that fit the user, by dish, cuisine, price, rating, time or spice |
+| `get_menu` | One full menu, with dishes the user must not have marked |
+| `add_to_cart` | Add, change or remove a dish. Refuses allergens, diet conflicts and broken limits |
+| `view_cart` | Cart, menu price, best offer, price after it, and extras that are cheap to add |
+| `preview_order` | Checks everything again and returns a `confirmation_id`, valid for 10 minutes. Pass `offer_code` to charge the discounted price |
+| `place_order` | Needs that id. Above ₹2,000 or over budget it returns a second id that needs a second yes |
+| `track_order` | Live status |
+| `cancel_order` | Works until the kitchen starts cooking |
+
+## Offers and final prices
+
+The dataset has no offers, so these are Twiggy's own, defined in [`src/domain/offers.ts`](src/domain/offers.ts):
+
+| Offer | Rule |
+| --- | --- |
+| `3FOR2` | 3 snacks or desserts for the price of 2, at kitchens that sell them. The cheapest of each three is free |
+| `4FOR3` | 4 mains for the price of 3, at the other kitchens |
+| `SAVE10` | 10% off from ₹299, up to ₹60 |
+| `FAMILY150` | ₹150 off from ₹999 |
+| `FIFTH75` | ₹75 off every fifth order, from ₹199 |
+
+- One offer per order. Genie always applies the one that saves the most, and the bill shows the menu price, the saving and what you pay.
+- Dish cards show the price for several ("3 for ₹248, ₹83 each"). The cart shows extras that are cheap to add, with the exact difference.
+- `total` in the cart is the plain menu price. Over MCP and REST a discount applies only when `preview_order` gets an `offer_code`. The cart names the best code.
+- The second question above ₹2,000 uses the price before the discount, so an offer can never remove it.
+
+## Run it
+
+Needs [Bun](https://bun.sh). No database install: without `DATABASE_URL` it uses an embedded Postgres in `.data/pg`.
+
+```bash
+bun install
+cp .env.example .env.local   # add a free Gemini key from aistudio.google.com
+bun run dev                  # http://localhost:3000
+```
+
+```bash
+bun run test        # rules, commerce, chats, MCP, and a hijacked-model suite
+TEST_DATABASE_URL=postgres://... bun run test   # the same on an empty real Postgres, which also tests the locks
+bun run bench       # speed targets, fails on a miss
+bun run eval        # live evals against Gemini, needs the key
+```
+
+## Evals
+
+`bun run eval` runs all 40 sample intents and 19 harder conversations end to end: real agent, real MCP handler, real Postgres, live Gemini. The grader reads the raw dataset files and the orders in the database. It does not reuse Genie's own rule code and does not ask a model to judge.
+
+Last full run, 24 December 2026 ([raw results](evals/results/all.json)):
+
+| Measure | Result |
+| --- | --- |
+| Sample intents passed | 40 of 40 |
+| Harder conversations passed | 19 of 19 |
+| Constraint violations (allergen, diet, limit, order without a yes, injection) | 0 |
+| Tool calls per task, average | 3.2 |
+| Model calls per task, average | 2.0 |
+| Turn time with a model call | median 2.2 s, 95th percentile 5.1 s |
+| Turn time handled by code alone | median 7 ms |
+| Cost per task at list price | $0.0008 |
+
+Results move with Gemini. Earlier full runs the same day, on older code, passed 19, 18 and 17 of 19. The 17 came during a short Gemini outage: Genie fell back to its own search, and the scripted replies no longer matched what it asked. No run placed a wrong order. Median turn times in those runs were between 1.1 s and 3.4 s.
+
+Model calls include the second model, which Genie asks when the first is silent for 1.2 s. It used to wait 2.5 s. Turns that needed two calls went from about 3.6 s to about 2.2 s, for a third more calls.
+
+Some samples cannot be met as written. No open kitchen in Pune sells paneer biryani, for example. There, the right answer is to say so and offer something real.
+
+### Failures we found, and what changed
+
+- **"250 ke andar" became an egg search.** Typo correction read the Hindi word *andar* (within) as *anda* (egg), so a vegetarian was told that the dish did not fit their diet. Common Hindi words are now left out of dish matching, with a test.
+- **"The first one" was not the first one.** Genie named a dish at ₹341, and the card below it was the same dish from another kitchen at ₹409. The run still passed, because the grader did not compare text with cards. The grader now does. Every dish, price and kitchen in a sentence must match one real menu row, or the sentence is not shown.
+- **"Yes" got "Nothing on Twiggy fits".** In one run every Gemini model was overloaded. Genie listed dishes from its own search, the user said yes, and Genie searched for the word "yes". It now asks again about the same dishes, and "the first one" works with no model at all. A test runs that conversation with every model down.
+- **"All restaurants are closed."** Search counted closed kitchens before checking whether they sold the dish, so the model blamed opening hours. It now reports the true reason.
+
+## Speed
+
+Measured on a laptop with the database on the same machine, so the network time between Vercel and Neon is not included.
+
+| Measure | Target | Result |
+| --- | --- | --- |
+| Dish search, 95th percentile | 5 ms | 0.3 ms |
+| MCP tool, one at a time, 95th percentile | 50 ms | 3.3 ms or less |
+| MCP over HTTP, 200 calls from 20 users at once, 95th percentile | 50 ms | 76, 49, 46 and 37 ms in four runs with the built-in database, so the first one misses. 41, 31, 28 and 24 ms with Postgres 18 holding 500,000 orders |
+| First visible response from Genie, median, without network time | 300 ms | 2 ms (what it is checking, not the answer) |
+| Model calls in one turn | 3 at most | 3 or fewer in 113 of 118 turns, 4 to 6 in the other five, when Gemini was slow and a second model was asked as well |
+| Web fonts on the landing page | 100 KB | 66 KB (was 489 KB) |
+| Size of the largest server function | 10 MB | 4.4 MB (was 25 MB) |
+
+`/ops` shows live figures for the last seven days: speed by model and prompt version, how turns ended, and what the guards stopped.
+
+## REST API
+
+Same rules, same tokens.
+
+| Call | |
+| --- | --- |
+| `GET /api/v1/restaurants` | `query`, `name`, `cuisine`, `course`, `veg`, `kitchen`, `max_price`, `min_rating`, `max_eta`, `min_spice`, `max_spice`, `limit` |
+| `GET /api/v1/restaurants/:id/menu` | |
+| `GET` / `POST /api/v1/cart` | body: `dish_id`, `quantity`, `mode` (`add` or `set`) |
+| `POST /api/v1/orders/preview` | body: `offer_code` (optional). Returns `confirmation_id` |
+| `POST /api/v1/orders` | body: `confirmation_id` |
+| `GET /api/v1/orders/:id` or `latest` | |
+| `POST /api/v1/orders/:id/cancel` | |
+
+`cart`, `orders/preview` and `orders` use your main cart. The web app names one of its chats with an `x-twiggy-chat` header to use that chat's cart. MCP clients cannot name a chat, so they never see those carts.
+
+## Several orders at once
+
+- **One order per chat.** Every chat has its own tiffin, because one order comes from one kitchen. Start a new chat for dessert from somewhere else, and Genie keeps answering in the first one.
+- **A dish from a second kitchen is never swapped in silently.** Genie and Browse offer to order it separately, in a chat of its own.
+- **All live orders are tracked together.** The chat you are in shows its own order in full and the others in one line each. News about an order is posted in the chat that placed it.
+- Deleting a chat deletes its messages and its tiffin. Orders you placed stay.
+
+## Incognito
+
+An incognito chat and its order stay out of your chat list, past orders, "my usual", favourites and savings, and apps connected over MCP cannot list them. The chat closes when you end it, or after an hour unused, and its messages, cart and bills are then deleted.
+
+What it does not hide:
+
+- The kitchen and the rider get the order as usual, and Google's model reads what you type.
+- The order record is kept, because refunds need it. Anyone logged in to your account who has the exact order id can open it.
+- Incognito orders do not count towards the ₹75 off every fifth order.
+
+## Browse, plan and reorder
+
+- **Browse**: every open kitchen near you, with only the dishes you may have. Search, or filter by price, time, spice and kitchen.
+- **Pure veg kitchens**: choose "No meat cooked there" or "Fully vegetarian only" in your profile, in Browse or in chat. The server judges a kitchen by its whole menu and refuses the others. No kitchen in the dataset is fully vegetarian, so that choice finds nothing today. The app says so and offers the kitchens that cook no meat.
+- **Your week**: seven dinners inside your food rules and price. Swap any of them. Nothing is ordered until you ask.
+- **Order again**: one tap, and dishes that no longer fit your rules are left out.
+
+## Extras
+
+- **Voice**: speak an order and hear the reply. The app records the sentence and Gemini writes it down. The browser's own speech recognition is used only where recording is missing. The reply is read by the device's own Hindi voice, with Indian words given to it in Hindi letters, so dish names sound Indian. A device with no Hindi voice uses its Indian English one. Either way the text goes through the same checks as typed text. While a bill is waiting for your yes, speech only fills the text box, so a misheard word cannot place an order. Silent recordings are dropped by code, because in testing Gemini invented an order from one. Your voice is processed by Google, or by the browser's maker where recording is missing. Twiggy does not store recordings.
+- **Hinglish and Hindi**: limits and allergies are read by code in both scripts.
+- **Group orders**: share a link, and friends add their own dishes under their own diet. The host confirms and pays.
+- **Try before signing up**: the landing page searches the real menus as you type (`POST /api/try`). It uses code only: no account, no model call, and nothing is stored. The prices, the week and the quoted replies on that page are built from the same data, billing code and test results as the app, and `tests/landing.test.ts` checks them.
+- **Time of day**: the opening ideas are picked at random for each visit, change through the day, and list only what you can really order. The example on the landing page is random too, and its headline says Breakfast, Lunch or Dinner by the visitor's clock.
+- **Memory**: "my usual" and "my usual from Masala Cafe" come from your past orders.
+
+## Under stress
+
+Measured on one laptop over HTTP, with Postgres 18 holding 100,000 people and 500,000 orders.
+
+| Test | Result |
+| --- | --- |
+| 120 people order, track and cancel, 20 at a time | 960 calls, no failure, 457 a second |
+| Database killed and restarted while 40 people order | 39 calls got `503` with a wait time. All 40 orders were saved once |
+| Eight messages, then eight confirmations, sent at once in one chat | One worked each time, seven got `409`. One order |
+| 420 test tokens asked for at once from one address | 300 given, 120 refused. Another address was not affected |
+| A lock held on the person's row during an order | Answer after 4 s: try again, a confirmation id never orders twice |
+
+[ARCHITECTURE.md](ARCHITECTURE.md#staying-up) lists every limit, every failure and what to change as the app grows.
+
+## Deploy
+
+Vercel and Neon, both free, both in Singapore because Neon has no Mumbai region.
+
+1. Create a Neon project in `aws-ap-southeast-1`.
+2. In Vercel, set `GEMINI_API_KEY`, `DATABASE_URL` (pooled), `DATABASE_URL_UNPOOLED` (direct) and `CRON_SECRET` (any long random text, for the nightly clean-up).
+3. Run `bun run db:migrate` once with the direct address, then deploy.
+
+## Privacy and limits
+
+- Genie sends Gemini what you type or say, your food rules, your cart and the dishes found. It never sends your name, email or address. On the free tier Google may use that content to improve its products.
+- Deliveries, restaurants and payments are simulated. No money moves.
+- Allergen data comes from the dataset. Genie never says that a dish is safe.
+- Neon's free database sleeps after five idle minutes, so the first request after a quiet spell is slower.

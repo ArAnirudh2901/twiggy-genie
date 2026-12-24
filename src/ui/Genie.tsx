@@ -1,0 +1,253 @@
+'use client'
+import Link from 'next/link'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
+import type { GenieEvent, OptionCard, PreviewCard } from '@/domain/events'
+import type { OrderView } from '@/server/commerce'
+import { ALLERGEN_LABEL, api, ApiError, DIET_LABEL, dishName, dishSize, isLive, rupees, scope, sendTurn, type Me } from './api'
+import { ChatsIcon, ClockIcon, FoodMark, Katori, Mark, MaskIcon, MicIcon, PersonIcon, PlugIcon, PlusIcon, SendIcon, Spice, StopIcon, Thinking } from './art'
+import { Browse, Deal } from './Browse'
+import { Chats, stageOf } from './Chats'
+import { Connect } from './Connect'
+import { Setup } from './Setup'
+import { Sheet } from './Sheet'
+import { SmartAdd, Tiffin } from './Tiffin'
+import { useVoice } from './useVoice'
+
+type ToolLine = Extract<GenieEvent, { type: 'tool' }>
+interface Msg { id: number; who: 'you' | 'genie' | 'news'; text: string; heard?: string[]; tools?: ToolLine[]; options?: OptionCard[]; separate?: OptionCard; preview?: PreviewCard; ask?: 'order' | 'cancel'; chips?: string[]; guard?: string; stats?: Extract<GenieEvent, { type: 'done' }>['stats']; failed?: boolean; retry?: () => void }
+/** One chat as the page knows it. A chat goes on working while another one is on screen. */
+interface Talk { msgs: Msg[]; cart: Me['cart']; busy: boolean; draft: string; check: boolean; orderId: string | null; incognito: boolean }
+/** A dish from a second kitchen. With a quantity it came from Browse, without one from the chat. */
+interface Clash { dish_id: string; name: string; restaurant: string; quantity?: number; label?: string }
+let nextId = 1
+// Session storage belongs to one tab and is gone when the tab closes.
+const HERE = 'twiggy-chat', SECRET = 'twiggy-incognito'
+const kept = (key: string) => { try { return sessionStorage.getItem(key) } catch { return null } }
+const keep = (key: string, value: string | null) => { try { if (value) sessionStorage.setItem(key, value); else sessionStorage.removeItem(key) } catch { /* private mode */ } }
+function talkFrom(m: Me): Talk {
+  const msgs = m.chat.history.map((x): Msg => ({ id: nextId++, who: x.role === 'user' ? 'you' : 'genie', text: x.text })), tail = msgs.at(-1)
+  if (tail && m.chat.waiting === 'order' && m.cart.items.length) tail.preview = { cart: m.cart, address: m.user.address, expires_at: '', ask: m.chat.ask, note: m.cart.warnings[0] ?? null }
+  if (tail && m.chat.waiting === 'cancel') tail.ask = 'cancel'
+  return { msgs, cart: m.cart, busy: false, draft: '', check: false, orderId: m.chat.order_id, incognito: m.chat.incognito }
+}
+const useIso = typeof window === 'undefined' ? useEffect : useLayoutEffect
+
+function Dish({ d, onAdd, busy }: { d: OptionCard; onAdd: () => void; busy: boolean }) {
+  return (
+    <li className="dish-card">
+      <Katori name={d.name} size={64} />
+      <div><b><FoodMark type={d.veg_type} />{dishName(d.name)}</b><small>{[dishSize(d.name), d.restaurant].filter(Boolean).join(', ')}</small><span className="facts"><Spice level={d.spice_level} /><span><ClockIcon size={14} />{d.eta_minutes} min</span></span>{d.bundle && <Deal b={d.bundle} />}</div>
+      <button className="btn add" onClick={onAdd} disabled={busy} aria-label={`Choose ${d.name} from ${d.restaurant}, ${rupees(d.price)}`}><strong>{rupees(d.price)}</strong>Choose</button>
+    </li>
+  )
+}
+function Bill({ p, active, busy, onYes, onNo, onSet }: { p: PreviewCard; active: boolean; busy: boolean; onYes: () => void; onNo: () => void; onSet: (id: string, name: string, q: number) => void }) {
+  const { offer, to_pay } = p.cart
+  return (
+    <div className={`bill${active ? '' : ' past'}`}>
+      <table><caption className="sr">Bill</caption><tbody>{p.cart.items.map(i => <tr key={i.dish_id}><td>{i.quantity} × {i.name}</td><td>{rupees(i.line_total)}</td></tr>)}</tbody>{offer && <tbody className="off"><tr><td>{offer.title}</td><td>−{rupees(offer.saves)}</td></tr></tbody>}<tfoot><tr><th scope="row">{offer ? 'You pay' : 'Total'}</th><td>{rupees(to_pay)}</td></tr></tfoot></table>
+      <p>To {p.address}{p.cart.eta_minutes ? `, in about ${p.cart.eta_minutes} minutes` : ''}</p>{p.note && <p className="warn">{p.note}</p>}
+      {active && p.ask === 1 && p.cart.smart_adds[0] && <SmartAdd s={p.cart.smart_adds[0]} cart={p.cart} busy={busy} onSet={onSet} />}
+      {active && <div className="bill-act"><button className="btn primary" disabled={busy} onClick={onYes}>{p.ask === 2 ? `Yes, spend ${rupees(to_pay)}` : 'Yes, place it'}</button><button className="btn quiet" disabled={busy} onClick={onNo}>Not now</button></div>}
+    </div>
+  )
+}
+const Trace = ({ m }: { m: Msg }) => (!m.tools?.length && !m.heard?.length ? null : (
+  <ul className="trace" aria-label="What Genie did">
+    {!!m.heard?.length && <li className="heard">Checking for {m.heard.map(h => <span key={h}>{h}</span>)}</li>}
+    {m.tools?.map(t => <li key={t.id} className={t.state}><i aria-hidden="true" /><span>{t.label}{t.note ? `: ${t.note}` : ''}</span><code title={t.name}>{t.name}{t.ms !== undefined ? ` ${t.ms} ms` : ''}</code></li>)}
+  </ul>
+))
+
+export function Genie() {
+  const [me, setMe] = useState<Me | null>(null), [talks, setTalks] = useState<Record<string, Talk>>({}), [at, setAt] = useState(''), [secret, setSecret] = useState<string | null>(null), [gate, setGate] = useState(false), [offline, setOffline] = useState(''), [oops, setOops] = useState(''), [sheet, setSheet] = useState<'tiffin' | 'profile' | 'connect' | 'chats' | null>(null), [view, setView] = useState<'chat' | 'browse'>('chat'), [clash, setClash] = useState<Clash | null>(null), [ending, setEnding] = useState(false)
+  const here = useRef(''), book = useRef(talks), opening = useRef(0), locks = useRef(new Set<string>()), seen = useRef(new Map<string, string>()), log = useRef<HTMLDivElement>(null), stick = useRef(true), field = useRef<HTMLTextAreaElement>(null), spoken = useRef(false)
+  book.current = talks
+  const talk = talks[at], msgs = talk?.msgs ?? [], busy = talk?.busy ?? false, last = msgs.findLast(m => m.who !== 'news')
+  const edit = (id: string, f: (t: Talk) => Partial<Talk>) => setTalks(ts => (ts[id] ? { ...ts, [id]: { ...ts[id], ...f(ts[id]) } } : ts))
+  const post = (id: string, text: string) => edit(id, t => ({ msgs: [...t.msgs, { id: nextId++, who: 'news', text }] }))
+
+  /** Reads one chat. With `open` it also comes on screen, unless something else was opened meanwhile. Without an id the server picks up the last one. */
+  const load = useCallback(async (id: string | null, open = false): Promise<Me | null> => {
+    const mine = open ? ++opening.current : 0
+    try {
+      const m = await api<Me>('/api/me', undefined, 'GET', id), c = m.chat
+      setTalks(ts => ({ ...ts, [c.id]: ts[c.id] && !open ? { ...ts[c.id]!, cart: m.cart, orderId: c.order_id } : talkFrom(m) }))
+      if (open && mine === opening.current) { here.current = scope.chat = c.id; setAt(c.id); keep(HERE, c.id); stick.current = true; if (c.incognito) { setSecret(c.id); keep(SECRET, c.id) } }
+      // What is on screen, orders included, always belongs to the chat on screen.
+      if (here.current === c.id) setMe(was => ({ ...m, ideas: open || !was ? m.ideas : was.ideas }))
+      setGate(false); setOffline(''); return m
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) setGate(true)
+      else if (e instanceof ApiError && e.code === 'CHAT_GONE' && id) return forget(id, 'That chat has closed, so here is your latest one.')
+      else setOffline((e as Error).message)
+      return null
+    }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const forget = async (id: string, why = '') => {
+    setTalks(({ [id]: _, ...rest }) => rest); if (kept(SECRET) === id) { keep(SECRET, null); setSecret(null) } if (kept(HERE) === id) keep(HERE, null)
+    if (here.current && here.current !== id) return load(here.current)
+    const m = await load(null, true); if (m && why) post(m.chat.id, why); return m
+  }
+  const go = async (id: string, show = true) => {
+    voice.cancel(); setSheet(null); setOops(''); setEnding(false); if (show) setView('chat')
+    if (!book.current[id]) return void (await load(id, true))
+    if (book.current[here.current]?.incognito && id !== here.current) setMe(m => m && { ...m, orders: [] })
+    opening.current++; here.current = scope.chat = id; setAt(id); keep(HERE, id); stick.current = true; await load(id)
+  }
+  const fresh = async (incognito = false, show = true) => {
+    if (incognito && secret) { await go(secret, show); return secret }
+    const { id } = await api<{ id: string }>('/api/chats', { incognito, used: Object.keys(book.current).filter(k => book.current[k]!.msgs.some(m => m.who === 'you')).slice(-50) }, 'POST', null); await go(id, show)
+    if (show && matchMedia('(pointer: fine)').matches) field.current?.focus()
+    return id
+  }
+  const tryTo = (work: Promise<unknown>) => void work.then(() => setOops(''), e => setOops((e as Error).message))
+  const remove = async (id: string) => {
+    try { await api(`/api/chats/${id}`, undefined, 'DELETE', null) } catch (e) { if (!(e instanceof ApiError && e.code === 'CHAT_GONE')) { setOops((e as Error).message); return false } }
+    setEnding(false); await forget(id); return true
+  }
+
+  const run = useCallback(async (input: object, label: string, id = here.current) => {
+    if (locks.current.has(id)) return
+    locks.current.add(id); if (id === here.current) { stick.current = true; setView('chat') }
+    const mine = nextId++, aloud = spoken.current, patch = (f: (m: Msg) => Partial<Msg>) => edit(id, t => ({ msgs: t.msgs.map(m => (m.id === mine ? { ...m, ...f(m) } : m)) }))
+    const you = nextId++; edit(id, t => ({ busy: true, msgs: [...t.msgs.map(m => (m.chips ? { ...m, chips: undefined } : m)), { id: you, who: 'you', text: label }, { id: mine, who: 'genie', text: '' }] }))
+    let said = ''
+    try {
+      await sendTurn(id, input, e => {
+        switch (e.type) {
+          case 'heard': return patch(() => ({ heard: e.items }))
+          case 'tool': return patch(m => ({ tools: m.tools?.some(t => t.id === e.id) ? m.tools.map(t => (t.id === e.id ? e : t)) : [...(m.tools ?? []), e] }))
+          case 'text': said += e.delta; return patch(m => ({ text: m.text + e.delta }))
+          case 'replace': said = e.text; return patch(() => ({ text: e.text }))
+          case 'options': return patch(() => ({ options: e.dishes }))
+          case 'separate': return patch(() => ({ separate: e.dish }))
+          case 'cart': return edit(id, () => ({ cart: e.cart }))
+          case 'preview': edit(id, () => ({ cart: e.preview.cart })); return patch(() => ({ preview: e.preview }))
+          case 'order':
+            if (e.placed) edit(id, () => ({ orderId: e.order.order_id }))
+            if (id === here.current) setMe(m => m && { ...m, orders: [e.order, ...m.orders.filter(o => o.order_id !== e.order.order_id)] })
+            return patch(m => ({ ask: e.order.can_cancel ? 'cancel' : m.ask }))
+          case 'chips': return patch(() => ({ chips: e.items }))
+          case 'guard': return patch(() => ({ guard: e.note }))
+          case 'done': return patch(() => ({ stats: e.stats }))
+          case 'error': return patch(() => ({ text: e.message, failed: true }))
+        }
+      })
+      if (aloud && id === here.current) voice.speak(said)
+    } catch (e) { if (e instanceof ApiError && e.status === 401) setGate(true); patch(() => ({ text: (e as Error).message, failed: true, retry: () => { edit(id, t => ({ msgs: t.msgs.filter(m => m.id !== mine && m.id !== you) })); void run(input, label, id) } })) }
+    locks.current.delete(id); edit(id, () => ({ busy: false })); await load(id); if (id !== here.current) void load(here.current)
+  }, [load]) // eslint-disable-line react-hooks/exhaustive-deps
+  const setDraft = (draft: string, check = false) => edit(here.current, () => ({ draft, check }))
+  const send = useCallback((raw: string, id = here.current) => { const text = raw.trim(); if (!text || locks.current.has(id)) return; edit(id, () => ({ draft: '', check: false })); void run({ text }, text, id) }, [run])
+  // A misheard "yes" must not place or cancel an order, so while Genie waits for one, speech only fills the box.
+  const voice = useVoice((t, final) => {
+    const hold = busy || !!last?.preview || !!last?.ask
+    if (final && !hold) { spoken.current = true; send(t) } else { setDraft(t, final); if (final) field.current?.focus() }
+  })
+
+  useEffect(() => { setSecret(kept(SECRET)); void load(kept(HERE), true).then(m => { if (m) void first(m) }) }, [load]) // eslint-disable-line react-hooks/exhaustive-deps
+  const first = async (m: Me) => {
+    const t = kept('twiggy-first'), city = kept('twiggy-city'); keep('twiggy-first', null); keep('twiggy-city', null)
+    if (!t && !city) return
+    // A new request from the front page gets a chat of its own.
+    const id = t && (m.chat.history.length || m.cart.items.length || m.chat.incognito) ? await fresh().catch(() => m.chat.id) : m.chat.id
+    if (city && city !== m.user.city) post(id, `Ordering in ${m.user.city}, the city in your profile. Change it there to order in ${city}.`)
+    if (t) send(t, id)
+  }
+  useIso(() => { const el = log.current; if (el && stick.current && msgs.length) el.scrollTop = el.scrollHeight }, [msgs, busy, at])
+
+  // Order stages are pushed by the server over one connection, and each change is also posted in the chat that placed the order.
+  const liveIds = (me?.orders ?? []).filter(isLive).map(o => o.order_id).sort().join()
+  useEffect(() => {
+    if (!liveIds) return
+    const es = new EventSource(`/api/orders/events?ids=${liveIds}`)
+    es.onmessage = ev => {
+      const o = JSON.parse(ev.data) as OrderView, was = seen.current.get(o.order_id)
+      seen.current.set(o.order_id, o.status); setMe(m => m && { ...m, orders: m.orders.map(x => (x.order_id === o.order_id ? o : x)) })
+      if (was && was !== o.status) post(Object.entries(book.current).find(([, t]) => t.orderId === o.order_id)?.[0] ?? here.current, `${o.restaurant.name}: ${stageOf(o).toLowerCase()}`)
+    }
+    return () => es.close()
+  }, [liveIds])
+
+  if (gate) return <main className="gate"><Setup mode="guest" onDone={() => void load(null, true).then(m => { if (m) void first(m) })} /></main>
+  if (!me || !talk) return <main className="gate">{offline ? <div className="setup"><p className="error" role="alert">{offline}</p><button className="btn primary" onClick={() => void load(kept(HERE), true)}>Try again</button></div> : <Thinking label="Opening your tiffin" />}</main>
+  const { cart, incognito } = talk, waiting = !!last?.preview && last.who === 'genie', count = cart.items.reduce((s, i) => s + i.quantity, 0), live = me.orders.filter(isLive), own = live.find(o => o.order_id === talk.orderId) ?? null, others = live.filter(o => o !== own), next = own ?? others[0]
+  const setCart = (c: Me['cart']) => edit(at, () => ({ cart: c })), setQty = (dishId: string, name: string, quantity: number) => void run({ action: 'set', dishId, quantity }, quantity ? `Make it ${quantity} × ${dishName(name)}` : `Remove ${dishName(name)}`)
+  const quietSet = (dish_id: string, _: string, quantity: number) => { edit(at, () => ({ busy: true })); void api<Me['cart']>('/api/v1/cart', { dish_id, quantity, mode: 'set' }).then(setCart, () => load(at)).finally(() => edit(at, () => ({ busy: false }))) }
+  const clashes = (restaurant: string) => cart.items.length > 0 && cart.restaurant?.name !== restaurant
+  const choose = (d: { dish_id: string; name: string; restaurant: string }, label = dishName(d.name)) => { if (clashes(d.restaurant)) setClash({ dish_id: d.dish_id, name: d.name, restaurant: d.restaurant, label }); else void run({ action: 'add', dishId: d.dish_id }, label) }
+  const addHere = async (d: { id: string; name: string; restaurant: string }, quantity: number) => {
+    const ask = () => { setClash({ dish_id: d.id, name: d.name, restaurant: d.restaurant, quantity }); return '' }
+    if (clashes(d.restaurant)) return ask()
+    try { setCart(await api<Me['cart']>('/api/v1/cart', { dish_id: d.id, quantity })) } catch (e) { if (!(e instanceof ApiError && e.code === 'DIFFERENT_RESTAURANT')) throw e; await load(at); return ask() }
+    return `${quantity} × ${dishName(d.name)} added.`
+  }
+  const settle = async (c: Clash, apart: boolean) => {
+    setClash(null)
+    const id = apart ? await fresh(false, !c.quantity) : at
+    if (!c.quantity) return void run({ action: 'add', dishId: c.dish_id }, c.label ?? dishName(c.name), id)
+    const next = await api<Me['cart']>('/api/v1/cart', { dish_id: c.dish_id, quantity: c.quantity, replace_cart: !apart }, 'POST', id); edit(id, () => ({ cart: next }))
+  }
+  const home = (o: OrderView) => { const c = me.chats.find(c => c.order_id === o.order_id && c.id !== at); return c && (() => tryTo(go(c.id))) }
+  const rows = me.chats.map(c => { const t = talks[c.id]; return t ? { ...c, title: c.title ?? (t.cart.items[0] ? dishName(t.cart.items[0].name) : t.msgs.find(m => m.who === 'you')?.text) ?? null, items: t.cart.items.reduce((s, i) => s + i.quantity, 0), to_pay: t.cart.to_pay, restaurant: t.cart.restaurant?.name ?? null, order_id: t.orderId } : c })
+  const trouble = oops || offline, list = (problem: string) => <Chats chats={rows} at={at} orders={me.orders} answering={Object.keys(talks).filter(id => talks[id]!.busy && id !== at)} secret={secret} problem={problem} onOpen={id => tryTo(go(id))} onNew={() => tryTo(fresh())} onSecret={() => tryTo(fresh(true))} onDelete={async id => { await remove(id) }} />
+  const tiffin = <Tiffin key={at} cart={cart} order={own} others={others} incognito={incognito} busy={busy} waiting={waiting && view === 'chat'} onCart={() => void load(at)} onSet={view === 'chat' ? setQty : quietSet} onCheckout={() => { setSheet(null); send('Show my cart') }} onCancel={() => { setSheet(null); send('Cancel my order') }} onOther={home} />
+  const tonight = incognito ? undefined : me.plan.find(d => d.day === me.today && d.fits)
+  const peek = <button className="peek" onClick={() => setSheet('tiffin')}><Mark size={26} /><span>{count ? `${count} ${count === 1 ? 'item' : 'items'}, ${rupees(cart.to_pay)}` : next ? stageOf(next) : 'Tiffin is empty'}</span><b>Open tiffin</b></button>
+  const submit = (e: FormEvent) => { e.preventDefault(); spoken.current = false; send(talk.draft) }
+  const logOut = async () => { if (secret && !(await remove(secret))) return; keep(HERE, null); await api('/api/auth/logout', {}, 'POST', null); location.assign('/') }
+  return (
+    <div className={`app${incognito ? ' hushed' : ''}`}>
+      <header className="bar"><button className="icon open-chats" onClick={() => setSheet('chats')} aria-label="Chats"><ChatsIcon /></button><Link href="/" className="brand"><Mark size={34} /><span>Twiggy Genie</span></Link><nav className="tabs" aria-label="Ways to order">{([['chat', 'Ask Genie'], ['browse', 'Browse']] as const).map(([v, l]) => <button key={v} aria-current={view === v ? 'page' : undefined} onClick={() => setView(v)}>{l}</button>)}</nav><p className="who">{me.user.city}, {DIET_LABEL[me.user.diet]!.toLowerCase().replace('i eat everything', 'everything')}{me.user.allergens.length ? `, no ${me.user.allergens.map(a => (ALLERGEN_LABEL[a] ?? a).toLowerCase()).join(', ')}` : ''}</p><button className="icon" onClick={() => setSheet('profile')} aria-label="Profile and settings"><PersonIcon /></button></header>
+      <aside className="chatlist" aria-label="Chats">{list(view === 'browse' ? trouble : '')}</aside>
+      {view === 'browse' && <Browse me={{ ...me, cart }} onCart={setCart} onPlan={plan => setMe(m => m && { ...m, plan })} onOrder={choose} onAdd={addHere} onFresh={() => fresh(false, false)}>{peek}</Browse>}
+      <main className="chat" hidden={view !== 'chat'}>
+        {incognito && <div className="hush" role="status"><MaskIcon size={24} />{ending ? <><p>{own ? `Order ${own.order_id} is still on its way. Keep that id if you end now, because this is the only place that shows it.` : 'The food in this tiffin goes too.'}</p><button className="btn danger" disabled={busy} onClick={() => void remove(at)}>End and erase</button><button className="btn quiet" onClick={() => setEnding(false)}>Stay</button></> : <><p><b>Incognito.</b> <span>This chat is not saved to your list.</span></p><button className="btn quiet" disabled={busy} onClick={() => (own || count ? setEnding(true) : void remove(at))}>End and erase</button></>}</div>}
+        <div className="log" ref={log} role="log" aria-live="polite" aria-busy={busy} onScroll={e => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80 }}>
+          {!msgs.some(m => m.who !== 'news') && (incognito
+            ? <div className="empty"><h1>An order that stays out of your history</h1><p>This chat and its order stay out of your chats, past orders, usual dishes and savings, and apps you connected cannot list them. It closes when you end it, or after an hour unused.</p><p className="fine">The kitchen and the rider still get the order, Twiggy keeps a record of it for refunds, and Google’s AI still reads what you type. Incognito orders do not count towards your ₹75 off.</p></div>
+            : <div className="empty"><h1>What are you in the mood for this {me.ideas.part}?</h1><p>Say it the way you would to a friend, in English or Hinglish. Add a budget, a time or anything to avoid.</p><div className="chips">{me.ideas.chips.map(c => <button key={c} className="chip" onClick={() => send(c)}>{c}</button>)}</div>{tonight && <button className="smart" disabled={busy} onClick={() => choose(tonight)}><Katori name={tonight.name} size={40} /><span><b>{dishName(tonight.name)}</b><small>On your plan for tonight, {rupees(tonight.to_pay)} from {tonight.restaurant}</small></span></button>}</div>)}
+          {msgs.map(m => {
+            const live = m === last && m.who === 'genie'
+            return m.who === 'news' ? <p key={m.id} className="news"><Mark size={20} />{m.text}</p> : m.who === 'you' ? <p key={m.id} className="you">{m.text}</p> : (
+              <article key={m.id} className={`genie${m.failed ? ' failed' : ''}`}>
+                <Trace m={m} />
+                {m.guard && <p className="guard">{m.guard}</p>}
+                {m.text ? <p className="say">{m.text}</p> : live && busy && <Thinking label={m.tools?.length ? 'Choosing a dish' : 'Reading your order'} />}
+                {m.options && <ul className="dishes">{m.options.map(d => <Dish key={d.dish_id} d={d} busy={busy} onAdd={() => choose(d, `${dishName(d.name)} from ${d.restaurant}`)} />)}</ul>}
+                {live && !busy && m.separate && !incognito && <button className="smart" onClick={() => tryTo(settle({ ...m.separate!, label: `${dishName(m.separate!.name)} from ${m.separate!.restaurant}` }, true))}><Katori name={m.separate.name} size={40} /><span><b>Order {dishName(m.separate.name)} separately</b><small>{rupees(m.separate.price)} from {m.separate.restaurant}, in a chat of its own</small></span><PlusIcon size={18} /></button>}
+                {m.preview && <Bill p={m.preview} active={live} busy={busy} onYes={() => void run({ action: 'confirm' }, 'Yes, place it')} onNo={() => void run({ action: 'decline' }, 'Not now')} onSet={setQty} />}
+                {live && !busy && m.ask === 'cancel' && m.text.includes('?') && <div className="chips"><button className="btn danger" onClick={() => void run({ action: 'confirm' }, 'Yes, cancel it')}>Yes, cancel it</button><button className="btn quiet" onClick={() => void run({ action: 'decline' }, 'Keep my order')}>Keep my order</button></div>}
+                {live && m.chips && <div className="chips">{m.chips.map(c => <button key={c} className="chip" disabled={busy} onClick={() => send(c)}>{c}</button>)}</div>}
+                {m.retry && <button className="btn quiet" onClick={m.retry}>Send again</button>}
+                {m.stats && <p className="stats">{(m.stats.ms / 1000).toFixed(m.stats.ms < 100 ? 2 : 1)} s{m.stats.llm_calls ? `, ${m.stats.llm_calls} AI ${m.stats.llm_calls === 1 ? 'call' : 'calls'}` : ', no AI needed'}</p>}
+              </article>
+            )
+          })}
+        </div>
+        <div className="dock">
+          {peek}
+          {(voice.problem || trouble) && <p className="error" role="alert">{voice.problem || trouble}</p>}
+          {talk.check && talk.draft && !voice.listening && <p className="fine" role="status">Check what I heard, then send it.</p>}
+          {voice.listening && <p className="fine" role="status">{voice.state === 'writing' ? 'Writing down what you said…' : voice.heard ? 'I can hear you. Pause when you are done.' : 'Listening. Your voice goes to Google to be turned into text.'}</p>}
+          <form className="composer" onSubmit={submit}>
+            <label htmlFor="say" className="sr">Message Genie</label>
+            <textarea id="say" ref={field} rows={1} maxLength={600} value={talk.draft} placeholder={voice.state === 'writing' ? 'One moment…' : voice.listening ? 'Listening…' : waiting ? 'Yes, or change it' : 'Type or speak your order'} onChange={e => setDraft(e.target.value, talk.check)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); spoken.current = false; send(talk.draft) } }} enterKeyHint="send" />
+            {voice.supported && <button type="button" ref={voice.mic} className={`icon mic${voice.listening ? ' on' : ''}`} onClick={voice.listening ? voice.stop : voice.start} disabled={busy} aria-pressed={voice.listening} aria-label={voice.state === 'writing' ? 'Cancel' : voice.listening ? 'Stop listening' : 'Speak your order'}>{voice.listening ? <StopIcon /> : <MicIcon />}</button>}
+            <button className="icon send" disabled={busy || !talk.draft.trim()} aria-label="Send"><SendIcon /></button>
+          </form>
+        </div>
+      </main>
+      <aside className="side" aria-label="Your tiffin">{tiffin}</aside>
+      {clash && <Sheet title={incognito ? 'One kitchen at a time' : 'Two kitchens, two orders'} onClose={() => setClash(null)}>
+        <p>This tiffin has food from {cart.restaurant?.name}. {dishName(clash.name)} comes from {clash.restaurant}, and one order comes from one kitchen.</p>
+        <div className="sheet-foot">{!incognito && <button className="btn primary" onClick={() => tryTo(settle(clash, true))}>Order it separately</button>}<button className={`btn ${incognito ? 'primary' : 'quiet'}`} onClick={() => tryTo(settle(clash, false))}>Empty this tiffin and add it</button><button className="btn quiet" onClick={() => setClash(null)}>Keep my tiffin as it is</button></div>
+      </Sheet>}
+      {sheet === 'chats' && <Sheet title="Chats" onClose={() => setSheet(null)}>{list(trouble)}</Sheet>}
+      {sheet === 'tiffin' && <Sheet title="Your tiffin" onClose={() => setSheet(null)}>{tiffin}</Sheet>}
+      {sheet === 'profile' && <Sheet title="Your profile" onClose={() => setSheet(null)}><Setup mode="edit" me={me} onDone={() => { setSheet(null); void load(at) }} /><div className="sheet-foot"><button className="btn quiet" onClick={() => setSheet('connect')}><PlugIcon />Use Twiggy in Claude or Cursor</button>{!me.user.email && <p className="fine">You are a guest. Logging out loses this account.</p>}<button className="btn quiet" onClick={() => tryTo(logOut())}>Log out</button></div></Sheet>}
+      {sheet === 'connect' && <Sheet title="Use Twiggy elsewhere" onClose={() => setSheet(null)}><Connect /></Sheet>}
+    </div>
+  )
+}

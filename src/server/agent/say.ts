@@ -1,0 +1,30 @@
+import type { CartView } from '../commerce'
+
+const list = (c: CartView) => c.items.map(i => `${i.quantity} × ${i.name}`).join(', ')
+const rs = (n: number) => `₹${n.toLocaleString('en-IN')}`
+type Text = (h: boolean) => string
+const t = (en: string, hi: string): Text => h => (h ? hi : en)
+/** Every sentence about money, orders or confirmation is written here by code, never by the model. */
+export const say = {
+  preview: (c: CartView, twice: boolean, budget: number | null) => t(
+    `${list(c)} from ${c.restaurant!.name}. ${rs(c.to_pay)}${c.offer ? ` after ${rs(c.offer.saves)} off` : ''}, about ${c.eta_minutes} minutes.${budget && c.to_pay > budget ? ` That is over your usual ${rs(budget)}.` : ''} Shall I place it?${twice ? ' I will check once more before ordering.' : ''}`,
+    `${c.restaurant!.name} se ${list(c)}. ${rs(c.to_pay)}${c.offer ? `, ${rs(c.offer.saves)} ki bachat ke saath` : ''}, lagbhag ${c.eta_minutes} minute.${budget && c.to_pay > budget ? ` Yeh aapke ${rs(budget)} ke budget se zyada hai.` : ''} Order kar doon?`),
+  again: (total: number, above: boolean) => t(`Checking once more: this order is ${rs(total)}${above ? `, above ₹2,000${total > 2000 ? '' : ' before the discount'}` : ', over your usual budget'}. Do you still want it?`, `Ek baar aur pooch raha hoon: yeh order ${rs(total)} ka hai${above ? `, ${total > 2000 ? '' : 'discount se pehle '}₹2,000 se zyada` : ', budget se zyada'}. Pakka karoon?`),
+  placed: (id: string, eta: number, saved: number) => t(`Order ${id} is placed. It should reach you in about ${eta} minutes.${saved ? ` You saved ${rs(saved)}.` : ''}`, `Order ${id} ho gaya. Lagbhag ${eta} minute mein pahunch jayega.${saved ? ` Aapne ${rs(saved)} bachaye.` : ''}`),
+  twoKitchens: (dish: string, from: string, now: string) => t(`${dish} is from ${from}, and this tiffin has food from ${now}. One order comes from one kitchen. Should I empty this tiffin and add it instead?`, `${dish} ${from} se hai, aur is tiffin mein ${now} ka khana hai. Ek order ek hi kitchen se aata hai. Tiffin khali karke yeh daal doon?`),
+  kept: t('Not ordered. Your cart is saved if you want to change something.', 'Order nahi kiya. Cart saved hai, kuch badalna ho toh bataiye.'),
+  ofWhat: (n: number) => t(`${['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'][n] ?? n} of what? Your cart is empty, so tell me a dish and I will find it.`, `${n} kya? Cart khaali hai, dish ka naam bataiye.`),
+  which: t('Which dish should I change?', 'Kaunsi dish badalni hai?'), mood: (part: string) => t(`Happy to. What are you in the mood for this ${part}?`, 'Zaroor. Kya khane ka mann hai?'),
+  scope: t('I only handle food orders on Twiggy. What would you like to eat?', 'Main sirf Twiggy par khana order karne mein madad karta hoon. Kya khayenge?'),
+  cleared: t('Your cart is empty now. What would you like instead?', 'Cart khaali kar diya. Ab kya mangwayein?'), emptyCart: t('Your cart is empty. What would you like to eat?', 'Cart khaali hai. Kya khayenge?'),
+  cart: (c: CartView) => t(`You have ${list(c)} from ${c.restaurant!.name}. You pay ${rs(c.to_pay)}.`, `${c.restaurant!.name} se ${list(c)}. Total ${rs(c.to_pay)}.`),
+  status: (id: string, s: string) => t(`Order ${id}: ${({ PLACED: 'sent to the restaurant', ACCEPTED: 'accepted by the restaurant', PREPARING: 'being cooked', OUT_FOR_DELIVERY: 'on the way to you', DELIVERED: 'delivered', CANCELLED: 'cancelled' } as Record<string, string>)[s]}.`, `Order ${id}: ${({ PLACED: 'restaurant ko bhej diya', ACCEPTED: 'restaurant ne accept kiya', PREPARING: 'ban raha hai', OUT_FOR_DELIVERY: 'raste mein hai', DELIVERED: 'pahunch gaya', CANCELLED: 'cancel ho gaya' } as Record<string, string>)[s]}.`),
+  noOrders: t('You have no orders yet. What would you like to eat?', 'Abhi koi order nahi hai. Kya khayenge?'), askCancel: (id: string, name: string) => t(`Cancel order ${id} from ${name}?`, `${name} ka order ${id} cancel kar doon?`), keptOrder: t('Okay, the order stays as it is.', 'Theek hai, order chalu rahega.'),
+  noUsual: t("I don't have a usual for you there yet. What would you like to eat?", 'Wahan aapka koi usual nahi mila. Kya khayenge?'), backup: t('My language model is busy, so I searched directly. These fit your rules. Which one should I prepare?', 'Abhi thoda busy hoon, isliye seedha search kiya. Inme se kaunsa chahiye?'),
+  raise: (total: number, max: number) => t(`That makes it ${rs(total)}, over the ${rs(max)} you set for this order. Raise the limit to ${rs(total)}?`, `Isse total ${rs(total)} ho jayega, aapki ${rs(max)} ki limit se zyada. Limit ${rs(total)} kar doon?`),
+  closest: (allergy: boolean) => t(`${allergy ? 'What you asked for contains something you avoid' : 'I could not find exactly that near you'}. These are the closest dishes that fit you. Which one would you like?`, `${allergy ? 'Usme aisi cheez hai jo aap avoid karte hain' : 'Bilkul waisa kuch nahi mila'}. Yeh sabse kareeb options hain. Kaunsa chahiye?`),
+  noKitchen: (city: string, want: string, noMeat: number, inProfile: boolean) => t(
+    `${want === 'pure_veg' ? `No open kitchen in ${city} is fully vegetarian.${noMeat ? ` ${noMeat} cook no meat, but they do use egg.` : ' They all cook egg or meat too.'}` : `Every open kitchen in ${city} also cooks meat.`} ${inProfile ? 'You can change your kitchen choice in your profile.' : 'I can still find vegetarian dishes. Is that fine?'}`,
+    `${want === 'pure_veg' ? `${city} mein abhi koi pure veg kitchen khuli nahi hai.${noMeat ? ` ${noMeat} kitchens mein meat nahi banta, par egg use hota hai.` : ' Sabhi mein egg ya meat bhi banta hai.'}` : `${city} ki har khuli kitchen mein meat bhi banta hai.`} ${inProfile ? 'Aap profile mein yeh badal sakte hain.' : 'Veg dishes phir bhi mil jayengi. Chalega?'}`),
+  nothing: t('Nothing on Twiggy fits all of that right now. Try a different dish or a higher price.', 'Abhi aisa kuch nahi mila. Koi aur dish ya thoda zyada budget try karein.'), options: t('These fit what you asked for. Which dish would you like?', 'Yeh options hain. Kaunsi dish chahiye?'),
+}

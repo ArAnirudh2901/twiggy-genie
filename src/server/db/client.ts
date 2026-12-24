@@ -1,0 +1,54 @@
+import { attachDatabasePool } from '@vercel/functions'
+import { drizzle as drizzlePg } from 'drizzle-orm/node-postgres'
+import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core'
+import { Pool } from 'pg'
+import { log } from '../log'
+import * as schema from './schema'
+
+export type Db = PgDatabase<PgQueryResultHKT, typeof schema>
+const cache = globalThis as unknown as { twiggyDb?: Promise<Db> }
+
+/** Failures where nothing was saved and the same work can simply run again: lost connections, a restarting database, deadlocks. */
+const AGAIN = new Set(['40001', '40P01', '57P01', '57P02', '57P03', '53300', '08000', '08001', '08003', '08004', '08006', 'ECONNRESET', 'ECONNREFUSED', 'EPIPE'])
+/** The database is there but too slow to wait for. Trying again at once would only add to the load. */
+const SLOW = new Set(['57014', '55P03', '25P03', 'ETIMEDOUT']), SLOW_TEXT = /timeout exceeded when trying to connect|Query read timeout|due to connection timeout/
+const cause = (e: unknown) => ((e as Error)?.cause ?? e) as Error & { code?: string }
+const worthRetrying = (e: unknown) => { const c = cause(e); return AGAIN.has(c?.code ?? '') || (/^Connection terminated/.test(c?.message ?? '') && !SLOW_TEXT.test(c.message)) }
+export const isTransient = (e: unknown) => worthRetrying(e) || SLOW.has(cause(e)?.code ?? '') || SLOW_TEXT.test(cause(e)?.message ?? '')
+/** Runs work that is safe to repeat, up to three times, with a short random wait so that callers do not all return together. */
+export async function steady<T>(work: () => Promise<T>): Promise<T> {
+  for (let i = 0; ; i++) {
+    try { return await work() } catch (e) {
+      if (i === 2 || !worthRetrying(e)) throw e
+      log('warn', 'database retry', { attempt: i + 1 }, e)
+      await new Promise(r => setTimeout(r, 50 * 4 ** i * (0.5 + Math.random())))
+    }
+  }
+}
+
+export function openPool(url: string): Pool {
+  const pool = new Pool({ connectionString: url, max: 5, idleTimeoutMillis: 5000, connectionTimeoutMillis: 5000, query_timeout: 10_000 })
+  // Without a listener, one dropped idle connection ends the whole process.
+  pool.on('error', e => log('warn', 'idle database connection lost', {}, e))
+  return pool
+}
+async function connect(): Promise<Db> {
+  const url = process.env.DATABASE_URL
+  if (url) {
+    const pool = openPool(url)
+    attachDatabasePool(pool)
+    return drizzlePg(pool, { schema }) as unknown as Db
+  }
+  if (process.env.VERCEL) throw new Error('DATABASE_URL is not set')
+  // Tests never touch the database a developer is using.
+  return openLocalDb(process.env.NODE_ENV === 'test' ? undefined : '.data/pg')
+}
+/** Local development and tests run real Postgres compiled to WebAssembly, so no database install is needed. */
+export async function openLocalDb(dir?: string): Promise<Db> {
+  const [{ PGlite }, { drizzle }, { migrate }] = await Promise.all([import('@electric-sql/pglite'), import('drizzle-orm/pglite'), import('drizzle-orm/pglite/migrator')])
+  if (dir) await import('node:fs/promises').then(fs => fs.mkdir(dir, { recursive: true }))
+  const db = drizzle(new PGlite(dir), { schema })
+  await migrate(db, { migrationsFolder: './drizzle' })
+  return db as unknown as Db
+}
+export const getDb = () => (cache.twiggyDb ??= connect().catch(e => { cache.twiggyDb = undefined; throw e }))

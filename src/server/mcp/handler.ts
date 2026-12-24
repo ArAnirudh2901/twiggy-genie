@@ -1,0 +1,32 @@
+import { createMcpHandler } from '@modelcontextprotocol/server'
+import { authenticate, type Session } from '../auth'
+import { getDb, type Db } from '../db/client'
+import { spend, type Quota } from '../limits'
+import { log } from '../log'
+import { explain, serve, withQuota } from '../pipeline'
+import { buildServer } from './server'
+
+const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS', 'Access-Control-Allow-Headers': '*, Authorization', 'Access-Control-Expose-Headers': 'WWW-Authenticate, Mcp-Session-Id, Retry-After, RateLimit-Limit, RateLimit-Remaining, RateLimit-Reset, X-Request-Id', 'Access-Control-Max-Age': '86400' }
+const refuse = (status: number, message: string, headers: Record<string, string> = {}, data?: unknown) => Response.json({ jsonrpc: '2.0', id: null, error: { code: -32001, message, ...(data === undefined ? {} : { data }) } }, { status, headers: { 'Cache-Control': 'no-store', ...CORS, ...headers } })
+
+const mcp = createMcpHandler(({ authInfo }) => { const x = authInfo!.extra as { db: Db; session: Session }; return buildServer(x.db, x.session) }, { onerror: e => log('warn', 'mcp', {}, e) })
+
+async function answer(request: Request, chat: string | null, count?: (db: Db, session: Session) => Promise<Quota>): Promise<Response> {
+  const token = /^Bearer\s+(\S+)$/i.exec(request.headers.get('authorization') ?? '')?.[1]
+  if (!token) return refuse(401, 'Send your Twiggy token as "Authorization: Bearer <token>".', { 'WWW-Authenticate': 'Bearer realm="twiggy"' })
+  const db = await getDb(), session = await authenticate(db, token, undefined, undefined, chat)
+  if (!session) return refuse(401, 'This token is not valid or has expired.', { 'WWW-Authenticate': 'Bearer realm="twiggy", error="invalid_token"' })
+  const quota = await count?.(db, session)
+  const res = await mcp.fetch(request, { authInfo: { token, clientId: session.user.id, scopes: [], expiresAt: Math.floor(session.expiresAt.getTime() / 1000), extra: { db, session } } })
+  const headers = new Headers(res.headers)
+  for (const [k, v] of Object.entries(CORS)) headers.set(k, v)
+  const out = new Response(res.body, { status: res.status, headers })
+  return quota ? withQuota(out, quota) : out
+}
+/** Bearer tokens only. Cookies are ignored here, so a web page can never ride on a login. Outside clients always get the main cart. */
+export const handleMcp = serve(
+  async request => (request.method === 'OPTIONS' ? new Response(null, { status: 204, headers: CORS }) : answer(request, null, (db, session) => spend(db, 'mcp', session.user.id))),
+  e => { const { status, body, headers } = explain(e); return refuse(status, body.message, headers, body) },
+)
+/** Genie comes in here, because only our own code may name a chat. Its limit was already counted for the whole message. */
+export const serveMcp = (request: Request, chat: string | null) => answer(request, chat)

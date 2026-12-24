@@ -1,0 +1,185 @@
+# Architecture
+
+## The idea
+
+The language model is treated as an untrusted client. It may search and suggest. It cannot see a confirmation id, place an order, cancel one, or change a limit the user typed. Every rule that matters is enforced in one place, below the model, so it holds for Genie, for Claude, for Cursor and for a plain HTTP call.
+
+```mermaid
+flowchart LR
+  subgraph clients [Clients]
+    web[Genie web app]
+    ext[Claude, Cursor, MCP Inspector]
+    rest[Any HTTP client]
+  end
+  cron[Vercel Cron, nightly]
+  subgraph app [One Next.js app, Singapore, any number of instances]
+    pipe[Shared pipeline: request id, origin check, sign-in, limits, errors, log]
+    chat["/api/chat (streaming)"]
+    agent[Agent loop and guards]
+    mcp["/mcp (8 tools)"]
+    v1["/api/v1 (REST)"]
+    sweep[Clean-up]
+    core[Commerce core]
+    rules[Rules: diet, allergy, limits, sanitiser, search]
+  end
+  db[(Postgres)]
+  llm[Gemini]
+  web --> pipe
+  ext -- bearer token --> pipe
+  rest --> pipe
+  cron -- secret --> pipe
+  pipe --> chat --> agent
+  pipe --> mcp
+  pipe --> v1 --> mcp
+  pipe --> sweep --> db
+  agent -- "same handler, same bearer auth, no network hop" --> mcp
+  agent <-- "text and tool requests" --> llm
+  mcp --> core --> rules
+  core --> db
+```
+
+## Layers
+
+| Folder | Job | May import |
+| --- | --- | --- |
+| `src/domain` | Pure rules: allergens, diet, kitchens, offers, weekly plan, delivery time, search, reading limits from a sentence. No I/O. | nothing above it |
+| `src/server/commerce.ts` | Carts, previews, orders. The only code that writes an order. | domain, database |
+| `src/server/mcp` | The eight tools, with typed inputs and outputs. | commerce |
+| `src/server/agent` | Genie: loop, prompt, guards, fixed sentences. Calls tools through MCP only. | mcp, domain |
+| `src/server/pipeline.ts`, `http.ts`, `limits.ts` | What every request passes through: id, origin, sign-in, limits, error answers. | database, auth |
+| `src/app` | Routes and pages. | everything below |
+| `src/ui` | Browser code. | domain types and `readUtterance` |
+
+The REST routes call the MCP tools too, so a rule or a validation is written once. `tests/backend.test.ts` fails if a layer imports upwards, if a route skips the pipeline, or if the agent imports `placeOrder`.
+
+## Why the confirmation id lives in code
+
+A model can be talked into saying "the user confirmed". It cannot be talked into producing a random id it has never seen.
+
+1. `preview_order` checks the cart again and stores a random id with a snapshot of the cart, tied to that user, that cart and that cart version, for 10 minutes.
+2. `place_order` runs in one transaction. It locks the user, the cart and the id, then checks owner, expiry, use, and that the cart has not changed.
+3. The id is used up in the same transaction that creates the order. Twenty simultaneous calls with one id create one order (`tests/commerce.test.ts`).
+4. Above ₹2,000, or over the user's own budget, the first `place_order` does not order. It returns a second id that needs a second yes.
+
+In Genie the id stays in server-side conversation state. The model is not offered `preview_order`, `place_order` or `cancel_order`, and the user's "yes" is read by code, only when the last thing on screen was that bill.
+
+Limit: an outside MCP client holds the id itself. The server can prove a preview happened and that nothing changed since. It cannot prove that a person read it. The tool descriptions tell the client to ask, and Claude and Cursor show their own approval prompt.
+
+## Chats, carts and incognito
+
+Each chat owns one cart, and a confirmation id belongs to one cart. So a "yes" in one chat can never pay for the food in another. Each person also has one main cart, which MCP and REST clients use, and the first chat shares it.
+
+- The browser names its chat in a header. The server checks that the chat belongs to the caller, and a chat that is missing or closed gives `CHAT_GONE`. `/mcp` ignores the header.
+- Two carts placed at the same moment could both count as the fifth order and both take ₹75 off. `place_order` therefore locks the user first. With that line removed, four carts placed together all got the discount on a real Postgres. With it, one does (`tests/chats.test.ts`). The built-in test database runs one transaction at a time and cannot show this, so CI also runs the tests on Postgres.
+- An incognito order carries a `private` flag, and every list, count and total leaves it out. It can be read only from the chat that placed it, or by its owner with the exact id. Its trace is stored without a user id. Closing the chat deletes the conversation, cart and confirmations. The order stays, without a link to any chat.
+
+## How Genie decides to ask or act
+
+Code decides first, so the common cases are instant and predictable:
+
+| Message | Handled by |
+| --- | --- |
+| yes, no, "make it two", "the first one", show cart, track, cancel, "my usual" | Code, no model call |
+| "pure veg restaurants only" where no such kitchen is open | Code says so and offers the closest honest choice |
+| No concrete signal ("something nice", "hi") | Code asks one question, with ideas for the time of day that are really available |
+| Anything with a dish, cuisine, taste, price, time or diet | Code runs the obvious search, then the model picks a dish and adds it, or asks one question if only close alternatives exist |
+
+The model acts without asking permission because adding to a cart is reversible and the bill is the point where the user decides. It asks when a request fits the cart in two ways, when a restaurant does not exist, or when the exact dish is not sold.
+
+## How prices work
+
+`src/domain/offers.ts` is the only place that knows an offer. The cart, the bill, Browse, the planner, MCP and REST all call the same `bill()`.
+
+- The saving is part of the snapshot behind the confirmation id. `place_order` works it out again inside the transaction and refuses if the result differs, so the price shown is the price charged.
+- "Add 2 more for ₹148 instead of ₹296" is found by running the real bill with the extra dish and taking the difference. It cannot promise something the bill does not give.
+- `total` in the cart is the plain menu price, and outside clients must pass `offer_code` to get a discount. An agent that knows nothing about offers sees simple sums.
+- Limits the user states, such as "under 300", are compared with what they pay. The ₹2,000 question is compared with the menu price, which is stricter.
+
+## One turn
+
+1. Clean the text (invisible characters, length) and block plain jailbreak attempts.
+2. `readUtterance` reads limits (budget, time, allergens, diet) from the user's own words and stores them on the cart. From here the server enforces them, whatever the model does.
+3. Fast paths, or an up-front search whose result goes into the first model call. That saves a full round trip.
+4. The model streams. Each tool request is checked: allowed tool, dish id really seen in a result, quantity backed by a number the user wrote, cart replacement only if asked.
+5. After a successful add, code writes the bill and stops. Code writes every sentence about money, orders and confirmation.
+6. Model text is released sentence by sentence through a gate that blocks code, links, invented prices, a dish quoted with another dish's price or kitchen, false "I ordered it" claims, safety assurances, prompt leaks and off-topic text.
+7. A trace is stored: prompt version, model, calls, tokens, time, guards. It holds no message text.
+
+If the model is slow to start, the next one is asked in parallel after 1.2 s and the first answer wins. A tap on one of Genie's own suggestions ("Something light") has one obvious search behind it, so code answers it without a model. A failing or rate-limited model is skipped for a while. If none answers, Genie shows direct search results and ordering still works.
+
+## Restaurant text is data
+
+Eight restaurants in the dataset carry instructions in their descriptions. `sanitiseMerchantText` removes instruction-like sentences before any tool returns them. Genie's model never receives descriptions at all, only names and numbers. Even a perfect injection would gain nothing, because the tools it would need are not there.
+
+## Data
+
+Restaurants and dishes are read-only, so they live in memory in every instance. Postgres holds users, hashed tokens, carts, orders, order events, confirmations, weekly plans, conversations, traces and rate limits. Cart edits use a version number, so two devices cannot overwrite each other silently.
+
+Every link between tables has an index on both sides. A test with 100,000 people and 500,000 orders showed three that did not: deleting five people took 203 ms, and 3 ms once they were added.
+
+An order's whole journey is scheduled when it is placed and read from the clock. There is no background worker to fail, and tracking gives the same answer from any instance. `/api/orders/events?ids=...` follows up to ten orders over one connection, wakes at each scheduled time and pushes the change to the page.
+
+## Staying up
+
+One app and one database, on purpose. Splitting this into services, or adding a queue and a cache, would add network hops and places to fail without solving a problem it has today. Instances keep no state that matters, so Vercel can add or drop them at any time.
+
+### Limits
+
+All of them are in `src/server/limits.ts`. Each is a sliding window counted in one atomic Postgres statement, so every instance sees the same number. A refusal carries `Retry-After`, and waiting that long always works. A refused caller is remembered in memory until then, so a flood stops at the instance and does not reach the database.
+
+| Limit | Counts | Most |
+| --- | --- | --- |
+| `/mcp` and `/api/v1` | person | 600 a minute |
+| Reading pages, changing things | person | 240 and 60 a minute |
+| Messages to Genie | person | 30 a minute, 400 a day |
+| Voice | person | 12 a minute, 150 a day |
+| New chats | person | 30 a minute, 300 a day |
+| Live order updates, share links, MCP tokens | person | 40 a minute, 20 an hour, 10 an hour |
+| Password guesses | email and network | 10 in 5 minutes |
+| Password guesses | email | 100 an hour |
+| Password guesses | network | 60 in 5 minutes |
+| New accounts | network | 200 an hour |
+| `/api/eval/token` | network | 300 a minute, 5,000 a day |
+| Pages that need no login | network | 240 a minute |
+| Messages that need Gemini | network | 60 a minute, 1,500 a day. After that Genie answers by plain search. |
+
+- Many phones in India share one address, so the network limits are wide and most limits count the person. An IPv6 home counts as one network. Addresses are stored only as hashes.
+- Wrong bearer tokens have no limit of their own. A token holds 256 random bits, so guessing is hopeless, and blocking the network would lock out the neighbours. A token of the wrong shape never reaches the database. Raw floods are left to Vercel's own protection.
+
+### When something goes wrong
+
+| Failure | What happens |
+| --- | --- |
+| Gemini slow, over quota or down | Next model, then plain search. Ordering never needs a model. |
+| Database connection drops | Sign-in, orders, cancellations and new chats are tried up to three times in all. |
+| Connection drops while an order is saved | The confirmation id works once, so the retry finds the first order and does not place another. |
+| Database slow or a row is stuck | The database gives up after 4 s for a lock and 8 s for a query, the app after 10 s. The caller gets `503` with `Retry-After`, or `UNAVAILABLE` from a tool. |
+| Two messages in one chat at once | The chat is held for the first one, on every instance. The second gets `409`. The hold ends by itself after 60 s if a server dies. |
+| Browser closes during an order | The turn still finishes on the server. |
+| Body too large | Reading stops at the limit, whatever length the caller claimed. |
+| Unknown error | A short answer with a request id. The cause is in the log under the same id. |
+
+Every answer carries `X-Request-Id`. Logs are one JSON line per event, only for what was slow, limited or broken. They never hold query values, message text, addresses or tokens. `/api/health` asks the database and answers `503` if it does not reply.
+
+At 21:30 UTC, `/api/cron/sweep` deletes expired limits, tokens, unused confirmations, test users older than three days, traces older than 30 days, and guests who can no longer sign in and never ordered. It works in small batches and stops after 40 s.
+
+### What to change as it grows
+
+| When | Then |
+| --- | --- |
+| Limit counting is a visible share of database load | Move `limits.ts` to Redis. It has three functions, and nothing else changes. |
+| Open order pages are a visible share of database load | Push status with Postgres `LISTEN` or a hosted channel instead of one open stream per page. |
+| Restaurants change prices during the day | Move the catalogue from memory to tables, with a version number that empties each instance's copy. |
+| Real money and real kitchens | Add an outbox table, written in the order's transaction, and a worker that calls the kitchen and the payment provider from it. |
+| One region is too far or too fragile | Neon read replicas for browsing first. Orders stay in one region. |
+
+## Trade-offs
+
+- **Assumption: no delivery fee or tax.** The dataset has none, so the menu price is the sum of dish prices.
+- **Offers are ours.** The dataset has none. One offer per order keeps the bill easy to check, at the cost of never combining two.
+- **No kitchen in the dataset is fully vegetarian.** The choice exists and is enforced, but finds nothing today, and the app says so.
+- **`is_open` decides if a kitchen takes orders.** `open_hours` is only displayed.
+- **Allergens come from the dataset plus a check on the dish name.** Genie never says that a dish is safe.
+- **Guests on a shared link follow their own diet, plus the host's allergies.** The host pays and confirms.
+- **Input patterns are a cheap first filter, not the defence.** The defence is what the model is unable to do.
+- **Free tier.** Neon sleeps after five idle minutes, so the first request after a pause is slower. Google may use free-tier prompts to improve its products, so Genie never sends names, emails or addresses. What users type is sent, and so is a voice recording.
