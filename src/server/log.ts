@@ -10,6 +10,6 @@ function reason(e: unknown) {
   return { name, code, message: String(message ?? e).slice(0, 300), at: stack?.split('\n').find(l => l.includes('/src/') || l.includes('/server/'))?.trim() }
 }
 /** One JSON line per event, joined by request id. Never pass message text, names, addresses or tokens. */
-export function log(level: 'warn' | 'error', event: string, fields: Record<string, unknown> = {}, error?: unknown) {
+export function log(level: 'info' | 'warn' | 'error', event: string, fields: Record<string, unknown> = {}, error?: unknown) {
   console[level](JSON.stringify({ level, event, request_id: requestId(), ...fields, ...(error === undefined ? {} : { error: reason(error) }) }))
 }
