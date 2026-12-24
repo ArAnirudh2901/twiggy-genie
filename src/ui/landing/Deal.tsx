@@ -14,7 +14,7 @@ export function DealBill({ deals }: { deals: Deal[] }) {
       <div className="deal-now">
         <div className="deal-what"><div className="stepper" role="group" aria-label={`Quantity of ${d.name}`}><button type="button" disabled={count === 1} onClick={() => setCount(count - 1)} aria-label="One less"><MinusIcon size={22} /></button><output>{count}</output><button type="button" disabled={count === d.bills.length} onClick={() => setCount(count + 1)} aria-label="One more"><PlusIcon size={22} /></button></div><h3>{d.name}</h3></div>
         <p className="deal-pay" aria-live="polite" style={{ '--n': pay.length } as CSSProperties}><strong key={pay}>{pay}</strong></p>
-        <p className="deal-why">{b.pay < b.subtotal ? <><s><span className="sr">Menu price </span>{rupees(b.subtotal)}</s> {b.offer}.</> : 'Menu price. No offer fits yet.'}</p>
+        <p className="deal-why">{b.pay < b.subtotal ? <>{b.offer}<br />{rupees(b.subtotal)} without the offer</> : <>Menu price<br />No offer fits yet</>}</p>
       </div>
       <ul className="board" aria-label="Choose a dish">{deals.map((x, i) => <li key={x.name}><button type="button" aria-pressed={i === at} onClick={() => setAt(i)}><span>{x.name}</span><strong>{rupees(x.bills[count - 1]!.pay)}</strong></button></li>)}</ul>
     </div>

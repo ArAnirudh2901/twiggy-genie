@@ -1,4 +1,5 @@
 'use client'
+import Link from 'next/link'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { ALLERGEN_LABEL, api, dishSize, dishName, rupees } from './api'
 import { FoodMark, Katori, Mark, Spice, Thinking } from './art'
@@ -11,7 +12,7 @@ export function Join({ token }: { token: string }) {
   const [group, setGroup] = useState<Group | null>(null), [guest, setGuest] = useState<Guest | null>(null), [error, setError] = useState(''), [note, setNote] = useState(''), [busy, setBusy] = useState('')
   const load = useCallback(() => api<Group>(`/api/group/${token}`).then(g => { setGroup(g); setError('') }, e => setError(e.message)), [token])
   useEffect(() => { void load(); const t = setInterval(() => { if (!document.hidden) void load() }, 6000); return () => clearInterval(t) }, [load])
-  if (error && !guest) return <main className="gate"><div className="setup"><Mark size={52} /><p className="error" role="alert">{error}</p></div></main>
+  if (error && !guest) return <main className="gate"><div className="setup"><Mark size={52} /><p className="error" role="alert">{error}</p><Link href="/genie" className="btn primary">Order for yourself</Link></div></main>
   if (!group) return <main className="gate"><Thinking label="Opening the group order" /></main>
   if (!guest) return <main className="gate"><form className="setup" onSubmit={(e: FormEvent<HTMLFormElement>) => { e.preventDefault(); const f = new FormData(e.currentTarget); setGuest({ name: String(f.get('name')).trim(), ...readRules(f) }) }}><div className="setup-head"><Mark size={52} /><h1>{group.host} is ordering from {group.restaurant.name}</h1><p>Add your dishes. {group.host} sees them straight away and pays.</p></div><label className="field"><span>Your name</span><input name="name" required maxLength={40} autoComplete="given-name" /></label><FoodRulesFields /><button className="btn primary wide">See the menu</button></form></main>
   const pick = async (id: string, name: string, quantity: number) => { setBusy(id); setNote(''); try { setGroup(await api<Group>(`/api/group/${token}`, { dish_id: id, quantity, ...guest })); setNote(quantity ? `${dishName(name)} is in the tiffin.` : `${dishName(name)} removed.`) } catch (e) { setNote((e as Error).message) } setBusy('') }

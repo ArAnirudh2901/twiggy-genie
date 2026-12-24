@@ -2,7 +2,7 @@ import { drizzle } from 'drizzle-orm/node-postgres'
 import { migrate } from 'drizzle-orm/node-postgres/migrator'
 import pg from 'pg'
 
-// Run once per release against the direct (not pooled) Neon address: bun run db:migrate
+// Runs before every production build on Vercel, against the direct (not pooled) Neon address. By hand: bun run db:migrate
 const url = process.env.DATABASE_URL_UNPOOLED ?? process.env.DATABASE_URL
 if (!url) { console.error('Set DATABASE_URL_UNPOOLED or DATABASE_URL first.'); process.exit(1) }
 if (new URL(url).hostname.includes('-pooler')) { console.error('This is the pooled address. Set DATABASE_URL_UNPOOLED to the direct one.'); process.exit(1) }

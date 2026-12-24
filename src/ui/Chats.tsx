@@ -20,8 +20,8 @@ export function Chats({ chats, at, orders, answering, secret, problem, onOpen, o
   const about = (c: ChatRow) => {
     const o = orders.find(x => x.order_id === c.order_id)
     if (answering.includes(c.id)) return 'Genie is answering'
-    if (c.items) return `${c.items} ${c.items === 1 ? 'item' : 'items'}, ${rupees(c.to_pay)}, ${c.restaurant}`
-    return isLive(o) ? `${stageOf(o)}, ${o.restaurant.name}` : ago(c.updated_at)
+    if (c.items) return `${c.restaurant}, ${c.items > 1 ? `${c.items} items, ` : ''}${rupees(c.to_pay)}`
+    return isLive(o) ? `${o.restaurant.name}, ${stageOf(o).toLowerCase()}` : ago(c.updated_at)
   }
   return (
     <div className="chats">

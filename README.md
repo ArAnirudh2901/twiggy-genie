@@ -206,7 +206,7 @@ Vercel and Neon, both free, both in Singapore because Neon has no Mumbai region.
 
 1. Create a Neon project in `aws-ap-southeast-1`.
 2. In Vercel, set `GEMINI_API_KEY`, `DATABASE_URL` (pooled), `DATABASE_URL_UNPOOLED` (direct) and `CRON_SECRET` (any long random text, for the nightly clean-up).
-3. Run `bun run db:migrate` once with the direct address, then deploy.
+3. Deploy. The production build updates the database first, and stops if it cannot.
 
 ## Privacy and limits
 

@@ -14,7 +14,7 @@ const DISH_FILTERS: [string, (d: Item) => boolean][] = [['Under ₹200', d => d.
 const KITCHEN_LABEL = { any: '', no_meat: 'No meat cooked here, uses egg', pure_veg: 'Fully vegetarian kitchen' }
 const SHOWN = 3
 
-export const Deal = ({ b }: { b: BundlePrice }) => <span className="deal"><b>{b.count} for {rupees(b.pay)}</b> {rupees(b.each)} each</span>
+export const Deal = ({ b }: { b: BundlePrice }) => <span className="deal"><b>{b.count} for {rupees(b.pay)}</b>, {rupees(b.each)} each</span>
 export function Browse({ me, onCart, onPlan, onOrder, onAdd, onFresh, children }: { me: Me; onCart: (c: CartView) => void; onPlan: (p: PlanDay[]) => void; onOrder: (d: PlanDay) => void; onAdd: (d: { id: string; name: string; restaurant: string }, quantity: number) => Promise<string>; onFresh: () => Promise<unknown>; children: ReactNode }) {
   const [menu, setMenu] = useState<Menu | null>(null), [error, setError] = useState(''), [q, setQ] = useState(''), [on, setOn] = useState<string[]>([]), [kind, setKind] = useState<Kitchen['kitchen']>('any'), [open, setOpen] = useState<string[]>([]), [busy, setBusy] = useState(''), [note, setNote] = useState(''), [refused, setRefused] = useState<{ id: string; message: string } | null>(null)
   const rules = JSON.stringify([me.user.diet, me.user.allergens, me.user.city, me.user.kitchen, me.user.lat])
