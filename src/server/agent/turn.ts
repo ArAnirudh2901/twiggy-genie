@@ -5,8 +5,9 @@ import { getDish, menuOf, openKitchens } from '@/domain/catalog'
 import { search } from '@/domain/search'
 import { readUtterance, type Utterance } from '@/domain/utterance'
 import type { Session } from '../auth'
+import type { Talk } from '../chats'
 import { clearCart, rulesFor, setLimits, usuals, viewCart, type CartView, type OrderView } from '../commerce'
-import type { Db } from '../db/client'
+import { together, type Db } from '../db/client'
 import { carts, conversations, traces } from '../db/schema'
 import { log } from '../log'
 import { cleanInput, fits, isAttack, mentions, numbersIn, ReplyGate, type Offer } from './guard'
@@ -55,7 +56,7 @@ async function fastest(specs: ModelSpec[], req: Parameters<typeof open>[1], onOp
 export type TurnInput = { text: string } | { action: 'confirm' | 'decline' } | { action: 'add'; dishId: string } | { action: 'set'; dishId: string; quantity: number }
 type Pending = { kind: 'order'; id: string; step: 1 | 2 } | { kind: 'raise'; dishId: string; quantity: number; total: number } | { kind: 'swap'; dishId: string; quantity: number } | { kind: 'cancel'; orderId: string } | null
 interface State { history: { role: 'user' | 'assistant'; text: string }[]; options: OptionCard[]; pending: Pending; hinglish: boolean }
-export interface TurnContext { db: Db; token: string; session: Session; conversationId: string; models?: ModelSpec[]; now?: () => Date; /** Says whether this caller may still use the model. Without it Genie falls back to plain search. */ mayAskModel?: () => Promise<boolean>; background?: (p: Promise<unknown>) => void }
+export interface TurnContext { db: Db; token: string; session: Session; conversationId: string; /** What was said so far, when the caller has it already. */ talk?: Talk; models?: ModelSpec[]; now?: () => Date; /** Says whether this caller may still use the model. Without it Genie falls back to plain search. */ mayAskModel?: () => Promise<boolean>; background?: (p: Promise<unknown>) => void }
 
 const LABEL: Record<string, string> = { search_restaurants: 'Searching kitchens', get_menu: 'Reading the menu', add_to_cart: 'Updating the cart', preview_order: 'Checking the order', place_order: 'Placing the order', track_order: 'Finding the order', cancel_order: 'Cancelling the order' }
 const NUMBER_WORD = /\d|\b(?:two|three|four|five|six|seven|eight|nine|ten|dozen|couple|both|pair|teen|chaa?r|paanch|do)\b/i
@@ -64,7 +65,7 @@ const MAY_REPLACE = /\b(?:instead|replace|change|swap|different|another|rather|n
 /** One chat turn. Code reads limits, runs the tools, writes the money sentences and places the order; the model only searches and suggests. */
 export async function* runTurn(ctx: TurnContext, input: TurnInput): AsyncGenerator<GenieEvent> {
   const { db, token, session } = ctx, { user } = session, now = ctx.now ?? (() => new Date()), started = performance.now()
-  const [row] = await db.select({ state: conversations.state, title: conversations.title }).from(conversations).where(and(eq(conversations.id, ctx.conversationId), eq(conversations.userId, user.id)))
+  const row = ctx.talk ?? (await db.select({ state: conversations.state, title: conversations.title }).from(conversations).where(and(eq(conversations.id, ctx.conversationId), eq(conversations.userId, user.id))))[0]
   if (!row) throw new Error('conversation not found')
   const state: State = { history: [], options: [], pending: null, hinglish: false, ...(row.state as Partial<State>) }
   const text = 'text' in input ? cleanInput(input.text) : '', u = readUtterance(text)
@@ -294,11 +295,11 @@ export async function* runTurn(ctx: TurnContext, input: TurnInput): AsyncGenerat
   yield* handle()
   const history = [...state.history, { role: 'user' as const, text: text || ('action' in input ? { confirm: 'Yes, place it', decline: 'No', add: `Add ${('dishId' in input && getDish(input.dishId)?.name) || 'that dish'}`, set: 'Change the quantity' }[input.action] : '') }, { role: 'assistant' as const, text: reply.trim() }].slice(-12)
   const stats = { ms: Math.round(performance.now() - started), first_ms: firstMs, llm_calls: llmCalls, model, tools: toolNames.length, input_tokens: usage.input, output_tokens: usage.output }
-  await Promise.all([
-    named,
-    db.update(conversations).set({ state: { history, options: state.options, pending: nextPending, hinglish }, updatedAt: now() }).where(eq(conversations.id, ctx.conversationId)),
-    db.update(carts).set({ updatedAt: now() }).where(eq(carts.id, session.cart.id)),
-  ])
+  await named
+  await together(db, one => Promise.all([
+    one.update(conversations).set({ state: { history, options: state.options, pending: nextPending, hinglish }, updatedAt: now() }).where(eq(conversations.id, ctx.conversationId)),
+    one.update(carts).set({ updatedAt: now() }).where(eq(carts.id, session.cart.id)),
+  ]))
   const trace = db.insert(traces).values({ userId: session.cart.incognito ? null : user.id, promptVersion: PROMPT_VERSION, model, outcome, llmCalls, toolCalls: toolNames, guards, inputTokens: usage.input, cachedTokens: usage.cached, outputTokens: usage.output, firstEventMs: firstMs, latencyMs: stats.ms }).catch(e => log('warn', 'trace not saved', {}, e))
   if (ctx.background) ctx.background(trace); else await trace
   yield { type: 'done', stats }

@@ -1,12 +1,13 @@
-import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
-import { and, eq, gt, sql, type SQLWrapper } from 'drizzle-orm'
+import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto'
+import { and, eq, gt, inArray, sql, type SQLWrapper } from 'drizzle-orm'
 import { z } from 'zod'
 import { normaliseAllergens } from '@/domain/allergens'
 import { pinInCity } from '@/domain/geo'
 import { CITIES, DIETS, KITCHENS, type City, type Diet } from '@/domain/types'
-import { steady, type Db } from './db/client'
+import { atomic, isTaken, steady, together, type Db } from './db/client'
 import { carts, conversations, orderEvents, orders, tokens, users } from './db/schema'
 import { AppError } from './errors'
+import { assertNotBlocked, hit, settle, type LimitName, type Quota } from './limits'
 
 const DAY = 86_400_000
 const LIFETIME = { session: 30 * DAY, mcp: 90 * DAY, eval: 2 * DAY, group: DAY / 4 } as const
@@ -44,18 +45,21 @@ export const logInInput = z.object({ email: z.string().max(200).transform(e => e
 
 const place = (p: { city: City; address?: string | null; lat?: number | null; lng?: number | null }) => ({ address: p.address || `${p.city} city centre`, ...pinInCity(p.city, { lat: p.lat ?? NaN, lng: p.lng ?? NaN }) })
 
-export async function issueToken(db: Db, userId: string, kind: TokenKind, now = new Date(), cartId?: string) {
+function newToken(userId: string, kind: TokenKind, now = new Date(), cartId?: string) {
   const token = `twg_${kind}_${randomBytes(32).toString('base64url')}`
-  await db.insert(tokens).values({ hash: hashToken(token), userId, kind, cartId, expiresAt: new Date(now.getTime() + LIFETIME[kind]) })
+  return { token, row: { hash: hashToken(token), userId, kind, cartId, expiresAt: new Date(now.getTime() + LIFETIME[kind]) } }
+}
+export async function issueToken(db: Db, userId: string, kind: TokenKind, now?: Date, cartId?: string) {
+  const { token, row } = newToken(userId, kind, now, cartId)
+  await db.insert(tokens).values(row)
   return token
 }
 async function createUser(db: Db, values: typeof users.$inferInsert, kind: TokenKind) {
-  return db.transaction(async tx => {
-    const [u] = await tx.insert(users).values(values).onConflictDoNothing({ target: users.email }).returning({ id: users.id })
-    if (!u) throw new AppError('EMAIL_TAKEN', 'That email already has an account. Log in instead.')
-    await tx.insert(carts).values({ userId: u.id, main: true })
-    return { userId: u.id, token: await issueToken(tx as unknown as Db, u.id, kind) }
-  })
+  const userId = randomUUID(), { token, row } = newToken(userId, kind)
+  try {
+    await atomic(db, (tx, last) => last(tx.insert(users).values({ ...values, id: userId }), tx.insert(carts).values({ userId, main: true }), tx.insert(tokens).values(row)))
+  } catch (e) { throw isTaken(e, 'users_email_unique') ? new AppError('EMAIL_TAKEN', 'That email already has an account. Log in instead.') : e }
+  return { userId, token }
 }
 export async function signUp(db: Db, input: z.infer<typeof signUpInput>) {
   const { password, email, name, ...p } = input
@@ -73,25 +77,45 @@ export async function logIn(db: Db, input: z.infer<typeof logInInput>) {
 export const orderCount = (userId: SQLWrapper) => sql<number>`(select count(*)::int from ${orders} where ${orders.userId} = ${userId} and not ${orders.private} and not exists (select 1 from ${orderEvents} where ${orderEvents.orderId} = ${orders.id} and ${orderEvents.status} = 'CANCELLED'))`
 /** Tokens hold 256 random bits, so guessing one is hopeless. Anything of another shape is refused without asking the database. */
 const TOKEN_SHAPE = /^twg_[a-z]+_[\w-]{43}$/
+const ALL_KINDS: readonly TokenKind[] = ['session', 'mcp', 'eval']
 /**
  * One query returns the caller, their food rules and a cart, always fresh, for every request.
  * The cart is the chat's when a chat is named, the shared one for a group link, and otherwise the main cart.
  */
-export async function authenticate(db: Db, token: string | null | undefined, allow: readonly TokenKind[] = ['session', 'mcp', 'eval'], now = new Date(), chat?: string | null): Promise<Session | null> {
-  if (!token || !TOKEN_SHAPE.test(token)) return null
+async function lookUp(db: Db, hash: string, now: Date, chat?: string | null) {
   const cartId = chat ? sql`(select ${conversations.cartId} from ${conversations} where ${conversations.id} = ${chat} and ${conversations.userId} = ${users.id})` : sql`coalesce(${tokens.cartId}, (select m.id from carts m where m.user_id = ${users.id} and m.main))`
-  const [row] = await steady(async () => db.select({ user: users, cart: carts, orders: orderCount(users.id), kind: tokens.kind, expiresAt: tokens.expiresAt }).from(tokens).innerJoin(users, eq(users.id, tokens.userId)).leftJoin(carts, eq(carts.id, cartId)).where(and(eq(tokens.hash, hashToken(token)), gt(tokens.expiresAt, now))))
+  const [row] = await db.select({ user: users, cart: carts, orders: orderCount(users.id), kind: tokens.kind, expiresAt: tokens.expiresAt }).from(tokens).innerJoin(users, eq(users.id, tokens.userId)).leftJoin(carts, eq(carts.id, cartId)).where(and(eq(tokens.hash, hash), gt(tokens.expiresAt, now)))
+  return row
+}
+function sessionOf(row: Awaited<ReturnType<typeof lookUp>>, allow: readonly TokenKind[], now: Date): Session | null {
   if (!row || !allow.includes(row.kind)) return null
   const { cart } = row
   if (!cart || (cart.incognito && now.getTime() - cart.updatedAt.getTime() > INCOGNITO_MS)) throw new AppError('CHAT_GONE', 'That chat has closed. Start a new one.')
   return { ...row, cart, orders: cart.incognito ? 0 : row.orders }
 }
+export async function authenticate(db: Db, token: string | null | undefined, allow = ALL_KINDS, now = new Date(), chat?: string | null): Promise<Session | null> {
+  if (!token || !TOKEN_SHAPE.test(token)) return null
+  return sessionOf(await steady(() => lookUp(db, hashToken(token), now, chat)), allow, now)
+}
+/** Signs the caller in and counts the request against a limit, in one trip. A caller over the limit is refused by this server without asking the database again. */
+export async function admit(db: Db, token: string | null | undefined, limit: LimitName, allow = ALL_KINDS, chat?: string | null, now = new Date()): Promise<{ session: Session; quota: Quota } | null> {
+  if (!token || !TOKEN_SHAPE.test(token)) return null
+  const hash = hashToken(token), at = now.getTime()
+  assertNotBlocked(limit, hash, at)
+  const [row, hits] = await steady(() => together(db, one => {
+    const owner = one.select({ who: sql<string>`${tokens.userId}::text`.as('who') }).from(tokens).where(and(eq(tokens.hash, hash), gt(tokens.expiresAt, now), inArray(tokens.kind, [...allow])))
+    return Promise.all([lookUp(one, hash, now, chat), hit(one, limit, owner, at)])
+  }))
+  if (!row || !allow.includes(row.kind)) return null
+  const quota = await settle(db, limit, row.user.id, hits, at, hash), session = sessionOf(row, allow, now)
+  return session && { session, quota }
+}
 export const revokeToken = (db: Db, token: string) => db.delete(tokens).where(eq(tokens.hash, hashToken(token)))
 export const revokeKind = (db: Db, userId: string, kind: TokenKind, cartId?: string) => db.delete(tokens).where(and(eq(tokens.userId, userId), eq(tokens.kind, kind), cartId ? eq(tokens.cartId, cartId) : undefined))
 /** Changing the profile also bumps the cart version, so an old preview cannot be placed under new rules. */
 export async function updateProfile(db: Db, userId: string, p: z.infer<typeof profileInput>) {
-  await db.transaction(async tx => {
-    await tx.update(users).set({ name: p.name, diet: p.diet, allergens: p.allergens, city: p.city, budget: p.budget, kitchen: p.kitchen, ...place(p) }).where(eq(users.id, userId))
-    await tx.update(carts).set({ version: sql`${carts.version} + 1` }).where(eq(carts.userId, userId))
-  })
+  await atomic(db, (tx, last) => last(
+    tx.update(users).set({ name: p.name, diet: p.diet, allergens: p.allergens, city: p.city, budget: p.budget, kitchen: p.kitchen, ...place(p) }).where(eq(users.id, userId)),
+    tx.update(carts).set({ version: sql`${carts.version} + 1` }).where(eq(carts.userId, userId)),
+  ))
 }

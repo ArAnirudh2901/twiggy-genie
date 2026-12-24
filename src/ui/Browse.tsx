@@ -15,11 +15,22 @@ const KITCHEN_LABEL = { any: '', no_meat: 'No meat cooked here, uses egg', pure_
 const SHOWN = 3
 
 export const Deal = ({ b }: { b: BundlePrice }) => <span className="deal"><b>{b.count} for {rupees(b.pay)}</b>, {rupees(b.each)} each</span>
-export function Browse({ me, onCart, onPlan, onOrder, onAdd, onFresh, children }: { me: Me; onCart: (c: CartView) => void; onPlan: (p: PlanDay[]) => void; onOrder: (d: PlanDay) => void; onAdd: (d: { id: string; name: string; restaurant: string }, quantity: number) => Promise<string>; onFresh: () => Promise<unknown>; children: ReactNode }) {
+/** The menu is asked for as soon as someone reaches for the tab, and kept until something that decides it changes. */
+let held: { key: string; menu: Promise<Menu> } | null = null
+export function fetchMenu(key: string): Promise<Menu> {
+  if (held?.key === key) return held.menu
+  const menu = api<Menu>('/api/browse'), mine = { key, menu }
+  held = mine; menu.catch(() => { if (held === mine) held = null })
+  return menu
+}
+export function Browse({ me, menuKey, onCart, onPlan, onOrder, onAdd, onFresh, children }: { me: Me; menuKey: string; onCart: (c: CartView) => void; onPlan: (p: PlanDay[]) => void; onOrder: (d: PlanDay) => void; onAdd: (d: { id: string; name: string; restaurant: string }, quantity: number) => Promise<string>; onFresh: () => Promise<unknown>; children: ReactNode }) {
   const [menu, setMenu] = useState<Menu | null>(null), [error, setError] = useState(''), [q, setQ] = useState(''), [on, setOn] = useState<string[]>([]), [kind, setKind] = useState<Kitchen['kitchen']>('any'), [open, setOpen] = useState<string[]>([]), [busy, setBusy] = useState(''), [note, setNote] = useState(''), [refused, setRefused] = useState<{ id: string; message: string } | null>(null)
-  const rules = JSON.stringify([me.user.diet, me.user.allergens, me.user.city, me.user.kitchen, me.user.lat])
-  const load = useCallback(() => { setError(''); api<Menu>('/api/browse').then(setMenu, e => setError((e as Error).message)) }, [])
-  useEffect(load, [load, rules])
+  const load = useCallback(() => {
+    let old = false
+    setError(''); fetchMenu(menuKey).then(m => { if (!old) setMenu(m) }, e => { if (!old) setError((e as Error).message) })
+    return () => { old = true }
+  }, [menuKey])
+  useEffect(load, [load])
   const list = useMemo(() => {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean), tests = DISH_FILTERS.filter(([l]) => on.includes(l)).map(([, f]) => f)
     return (menu?.kitchens ?? []).filter(k => kind === 'any' || k.kitchen === kind || k.kitchen === 'pure_veg').map(k => { const home = `${k.name} ${k.cuisine}`.toLowerCase(); return { ...k, dishes: k.dishes.filter(d => tests.every(t => t(d)) && words.every(w => home.includes(w) || d.name.toLowerCase().includes(w))) } }).filter(k => k.dishes.length)

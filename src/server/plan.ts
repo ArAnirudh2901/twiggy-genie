@@ -7,7 +7,7 @@ import { violations } from '@/domain/policy'
 import type { Dish, Eater } from '@/domain/types'
 import type { Session, User } from './auth'
 import { rulesFor } from './commerce'
-import type { Db } from './db/client'
+import { atomic, type Db } from './db/client'
 import { plans } from './db/schema'
 import { AppError } from './errors'
 
@@ -28,10 +28,7 @@ export async function getPlan(db: Db, { user }: Owner, now = new Date()): Promis
 export async function makePlan(db: Db, s: Owner, maxPrice: number, now = new Date()): Promise<PlanDay[]> {
   const chosen: Dish[] = [], eater = eaterOf(s.user)
   for (let i = 0; i < WEEK; i++) { const d = pickDinner(eater, maxPrice, chosen, new Set()); if (!d) throw new AppError('NOT_FOUND', `No main dish up to ₹${maxPrice} fits your food rules here. Try a higher amount.`); chosen.push(d) }
-  await db.transaction(async tx => {
-    await tx.delete(plans).where(eq(plans.userId, s.user.id))
-    await tx.insert(plans).values(chosen.map((d, i) => ({ userId: s.user.id, day: indiaDay(now, i), dishId: d.id, maxPrice })))
-  })
+  await atomic(db, (tx, last) => last(tx.delete(plans).where(eq(plans.userId, s.user.id)), tx.insert(plans).values(chosen.map((d, i) => ({ userId: s.user.id, day: indiaDay(now, i), dishId: d.id, maxPrice })))))
   return getPlan(db, s, now)
 }
 /** Dishes already turned down for a day stay out, so swapping moves on instead of going back and forth. */

@@ -1,24 +1,39 @@
 import { cookies, headers } from 'next/headers'
 import { z } from 'zod'
-import { authenticate, type Session } from './auth'
+import { admit, authenticate, type Session, type TokenKind } from './auth'
 import { getDb, type Db } from './db/client'
 import { AppError } from './errors'
-import { assertNotBlocked, network, spend, type LimitName } from './limits'
+import { assertNotBlocked, network, spend, type LimitName, type Quota } from './limits'
+import { log } from './log'
 import { assertSameOrigin, serve, withQuota } from './pipeline'
+import { resume } from './screen'
 
 export const COOKIE = 'twiggy_session'
 /** Names the chat, and so the cart, that a page is working on. It counts only if the chat belongs to the caller. */
 const CHAT = 'x-twiggy-chat'
 export const chatFrom = (h: Headers) => { const id = h.get(CHAT); if (id && !z.uuid().safeParse(id).success) throw new AppError('CHAT_GONE', 'That chat has closed. Start a new one.'); return id }
-export const setSession = async (token: string) => { (await cookies()).set(COOKIE, token, { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', path: '/', maxAge: 30 * 86_400 }) }
+const setSession = async (token: string) => { (await cookies()).set(COOKIE, token, { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', path: '/', maxAge: 30 * 86_400 }) }
+
+/** Logs the browser in and answers with the first screen. If only the screen fails, the login still counts and the page loads it by itself. */
+export async function enter(db: Db, token: string, status = 200): Promise<Response> {
+  await setSession(token)
+  const session = await authenticate(db, token)
+  const first = session && (await resume(db, session).catch(e => { log('warn', 'first screen failed', {}, e); return null }))
+  return Response.json({ ok: true, ...first }, { status, headers: { 'Cache-Control': 'no-store' } })
+}
 
 export interface SignedIn { db: Db; session: Session; token: string }
-export async function checkToken(token: string, kinds?: Parameters<typeof authenticate>[2], chat?: string | null): Promise<SignedIn> {
-  const db = await getDb(), session = await authenticate(db, token, kinds, undefined, chat)
-  if (!session) throw new AppError('UNAUTHORISED', 'Please log in.')
-  return { db, session, token }
+const login = () => new AppError('UNAUTHORISED', 'Please log in.')
+/** Signs in and counts the request against `limit`, in one trip to the database. */
+export async function checkToken(token: string, limit: LimitName, chat: string | null, kinds?: readonly TokenKind[]): Promise<SignedIn & { quota: Quota }> {
+  const db = await getDb(), found = await admit(db, token, limit, kinds, chat)
+  if (!found) throw login()
+  return { db, token, ...found }
 }
-export const requireSession = async (chat?: string) => checkToken((await cookies()).get(COOKIE)?.value ?? '', ['session'], chat ?? chatFrom(await headers()))
+const cookieToken = async () => (await cookies()).get(COOKIE)?.value ?? ''
+export const requireSession = async (limit: LimitName, chat?: string) => checkToken(await cookieToken(), limit, chat ?? chatFrom(await headers()), ['session'])
+/** The same person again with the newest cart, for work that was already counted. */
+export async function refresh({ db, token }: SignedIn, chat: string): Promise<Session> { const s = await authenticate(db, token, ['session'], undefined, chat); if (!s) throw login(); return s }
 
 /** A route that needs no login. Its limit counts the caller's network. */
 export const open = <P = object>(limit: LimitName, work: (c: { request: Request; params: P; db: Db; net: string }) => Promise<Response>) => serve<P>(async (request, params) => {
@@ -30,6 +45,6 @@ export const open = <P = object>(limit: LimitName, work: (c: { request: Request;
 /** A route for a logged-in person. Its limit counts that person, on every device and server together. */
 export const signedIn = <P = object>(limit: LimitName, work: (c: SignedIn & { request: Request; params: P }) => Promise<Response>) => serve<P>(async (request, params) => {
   assertSameOrigin(request)
-  const who = await requireSession(), quota = await spend(who.db, limit, who.session.user.id)
-  return withQuota(await work({ ...who, request, params }), quota)
+  const who = await requireSession(limit)
+  return withQuota(await work({ ...who, request, params }), who.quota)
 })

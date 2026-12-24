@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { and, desc, eq, gt, inArray, isNull, or, sql, type SQL } from 'drizzle-orm'
+import { and, desc, eq, getTableColumns, gt, inArray, isNull, or, sql, type SQL } from 'drizzle-orm'
 import { getDish, getRestaurant, kitchenFits } from '@/domain/catalog'
 import { etaMinutes, travelMinutes } from '@/domain/geo'
 import { canCancel, schedule, STAGES, statusAt, type OrderEvent } from '@/domain/lifecycle'
@@ -7,7 +7,7 @@ import { bill, smartAdds, withCode, type AppliedOffer, type Bill, type Line, typ
 import { MAX_QTY, SECOND_CONFIRM_ABOVE, stepUpReasons, stricter, stricterKitchen, unverifiable, violations, type StepUpReason } from '@/domain/policy'
 import type { Diet, Dish, FoodRules, Kitchen, Restaurant } from '@/domain/types'
 import { orderCount, type Cart, type Session, type User } from './auth'
-import { steady, type Db } from './db/client'
+import { atomic, steady, together, type Db } from './db/client'
 import { carts, confirmations, orderEvents, orderItems, orders, users, type CartItem, type OrderSnapshot } from './db/schema'
 import { AppError } from './errors'
 
@@ -129,31 +129,37 @@ export type PlaceResult = { status: 'placed'; order: OrderView } | { status: 'se
 /** The only code that creates an order. The id must be this user's, unexpired, unused, and match its own cart exactly as previewed. */
 export async function placeOrder(db: Db, user: User, confirmationId: string, now = new Date()): Promise<PlaceResult> {
   // Safe to repeat: the confirmation id works once, so an order that did get through is found, not placed again.
-  return steady(() => db.transaction(async tx => {
-    // One order at a time per person. Two carts placed together must not both count as the fifth order.
-    await tx.select({ id: users.id }).from(users).where(eq(users.id, user.id)).for('no key update')
-    const [cart] = await tx.select().from(carts).where(inArray(carts.id, tx.select({ id: confirmations.cartId }).from(confirmations).where(and(eq(confirmations.id, confirmationId), eq(confirmations.userId, user.id))))).for('update')
-    const [c] = await tx.update(confirmations).set({ usedAt: now }).where(and(eq(confirmations.id, confirmationId), eq(confirmations.userId, user.id), isNull(confirmations.usedAt), gt(confirmations.expiresAt, now))).returning()
+  return steady(() => atomic(db, async (tx, last) => {
+    const mine = and(eq(confirmations.id, confirmationId), eq(confirmations.userId, user.id))
+    // Sent together, but the database runs them in this order, and each one sees what the one before it waited for.
+    const [, [cart], [c], [n]] = await Promise.all([
+      // One order at a time per person. Two carts placed together must not both count as the fifth order.
+      tx.select({ id: users.id }).from(users).where(eq(users.id, user.id)).for('no key update'),
+      tx.select().from(carts).where(inArray(carts.id, tx.select({ id: confirmations.cartId }).from(confirmations).where(mine))).for('update'),
+      tx.update(confirmations).set({ usedAt: now }).where(and(mine, isNull(confirmations.usedAt), gt(confirmations.expiresAt, now))).returning(),
+      tx.select({ orders: orderCount(sql`users.id`) }).from(users).where(eq(users.id, user.id)),
+    ])
     if (!c) {
-      const [old] = await tx.select().from(confirmations).where(and(eq(confirmations.id, confirmationId), eq(confirmations.userId, user.id)))
+      const [old] = await tx.select().from(confirmations).where(mine)
       if (!old) throw new AppError('CONFIRMATION_INVALID', 'That confirmation id is not valid. Call preview_order, show the user the result, and use the id it returns.')
       if (old.usedAt) throw new AppError('CONFIRMATION_USED', old.orderId ? `That confirmation was already used for order ${old.orderId}. No second order was placed.` : 'That confirmation was already used. Use the newest id or preview again.', old.orderId ? { order_id: old.orderId } : {})
       throw new AppError('CONFIRMATION_EXPIRED', 'That confirmation has expired. Preview the order again.')
     }
-    const [n] = await tx.select({ orders: orderCount(users.id) }).from(users).innerJoin(carts, eq(carts.id, cart!.id)).where(eq(users.id, user.id))
     const fresh = snapshot({ user, cart: cart!, orders: cart!.incognito ? 0 : n!.orders }, c.snapshot.offer?.code)
     if (c.cartVersion !== cart!.version || JSON.stringify(fresh) !== JSON.stringify(canonical(c.snapshot))) throw new AppError('CART_CHANGED', 'The cart or profile changed after the preview. Preview again and show the user the new total.')
     if (c.reasons.length && c.step === 1) {
       const id = newConfirmation(), expiresAt = new Date(now.getTime() + CONFIRMATION_TTL_MS)
-      await tx.insert(confirmations).values({ id, userId: user.id, cartId: c.cartId, cartVersion: c.cartVersion, snapshot: c.snapshot, reasons: c.reasons, step: 2, expiresAt })
+      await last(tx.insert(confirmations).values({ id, userId: user.id, cartId: c.cartId, cartVersion: c.cartVersion, snapshot: c.snapshot, reasons: c.reasons, step: 2, expiresAt }))
       return { status: 'second_confirmation_required', confirmationId: id, expiresAt, total: fresh.total, reasons: c.reasons }
     }
     const id = `TW${[...randomBytes(8)].map(b => 'ABCDEFGHJKMNPQRSTVWXYZ23456789'[b % 30]).join('')}`, events = schedule(now, fresh.prepMinutes, fresh.travelMinutes)
-    await tx.insert(orders).values({ id, userId: user.id, restaurantId: fresh.restaurantId, restaurantName: fresh.restaurantName, total: fresh.total, discount: fresh.offer?.saves ?? 0, offerCode: fresh.offer?.code ?? null, address: fresh.address, etaMinutes: fresh.prepMinutes + fresh.travelMinutes, placedAt: now, private: cart!.incognito, cartId: cart!.id })
-    await tx.insert(orderItems).values(fresh.lines.map((l, line) => ({ orderId: id, line, dishId: l.dishId, name: l.name, qty: l.qty, unitPrice: l.unitPrice, addedBy: l.by ?? null })))
-    await tx.insert(orderEvents).values(events.map(e => ({ orderId: id, ...e })))
-    await tx.update(confirmations).set({ orderId: id }).where(eq(confirmations.id, c.id))
-    await tx.update(carts).set({ items: [], restaurantId: null, maxTotal: null, maxEta: null, avoidAllergens: [], diet: null, kitchen: null, version: sql`${carts.version} + 1`, updatedAt: now }).where(eq(carts.id, cart!.id))
+    await last(
+      tx.insert(orders).values({ id, userId: user.id, restaurantId: fresh.restaurantId, restaurantName: fresh.restaurantName, total: fresh.total, discount: fresh.offer?.saves ?? 0, offerCode: fresh.offer?.code ?? null, address: fresh.address, etaMinutes: fresh.prepMinutes + fresh.travelMinutes, placedAt: now, private: cart!.incognito, cartId: cart!.id }),
+      tx.insert(orderItems).values(fresh.lines.map((l, line) => ({ orderId: id, line, dishId: l.dishId, name: l.name, qty: l.qty, unitPrice: l.unitPrice, addedBy: l.by ?? null }))),
+      tx.insert(orderEvents).values(events.map(e => ({ orderId: id, ...e }))),
+      tx.update(confirmations).set({ orderId: id }).where(eq(confirmations.id, c.id)),
+      tx.update(carts).set({ items: [], restaurantId: null, maxTotal: null, maxEta: null, avoidAllergens: [], diet: null, kitchen: null, version: sql`${carts.version} + 1`, updatedAt: now }).where(eq(carts.id, cart!.id)),
+    )
     return { status: 'placed', order: orderView({ id, restaurantId: fresh.restaurantId, restaurantName: fresh.restaurantName, total: fresh.total, discount: fresh.offer?.saves ?? 0, offerCode: fresh.offer?.code ?? null, address: fresh.address, etaMinutes: fresh.prepMinutes + fresh.travelMinutes, placedAt: now }, fresh.lines.map(l => ({ name: l.name, qty: l.qty })), events, now) }
   }))
 }
@@ -170,12 +176,14 @@ function orderView(o: Omit<typeof orders.$inferSelect, 'userId' | 'private' | 'c
     timeline: [...events].sort((a, b) => a.at.getTime() - b.at.getTime() || rank(a.status) - rank(b.status)).map(e => ({ status: e.status, at: e.at.toISOString(), done: e.at <= now })),
   }
 }
+const itemsOf = sql<{ name: string; qty: number }[]>`(select coalesce(json_agg(json_build_object('name', i.name, 'qty', i.qty) order by i.line), '[]') from order_items i where i.order_id = orders.id)`
+const eventsOf = sql<{ status: OrderEvent['status']; at: number }[]>`(select coalesce(json_agg(json_build_object('status', e.status, 'at', (extract(epoch from e.at) * 1000)::float8)), '[]') from order_events e where e.order_id = orders.id)`
+const orderRow = { ...getTableColumns(orders), items: itemsOf, events: eventsOf }
+const datesOf = (events: { status: OrderEvent['status']; at: number }[]): OrderEvent[] => events.map(e => ({ status: e.status, at: new Date(e.at) }))
+/** Orders with their dishes and stages in one query, so all three always belong together. */
 async function readOrders(db: Db, userId: string, which: SQL | undefined, limit: number, now: Date): Promise<OrderView[]> {
-  const rows = await db.select().from(orders).where(and(eq(orders.userId, userId), which)).orderBy(desc(orders.placedAt)).limit(limit)
-  if (!rows.length) return []
-  const ids = rows.map(r => r.id)
-  const [items, events] = await Promise.all([db.select().from(orderItems).where(inArray(orderItems.orderId, ids)), db.select().from(orderEvents).where(inArray(orderEvents.orderId, ids))])
-  return rows.map(r => orderView(r, items.filter(i => i.orderId === r.id).sort((a, b) => a.line - b.line), events.filter(e => e.orderId === r.id), now))
+  const rows = await db.select(orderRow).from(orders).where(and(eq(orders.userId, userId), which)).orderBy(desc(orders.placedAt)).limit(limit)
+  return rows.map(({ items, events, ...o }) => orderView(o, items, datesOf(events), now))
 }
 export const isLive = (o: OrderView) => o.status !== 'DELIVERED' && o.status !== 'CANCELLED'
 export const ordersById = (db: Db, userId: string, ids: string[], now = new Date()) => readOrders(db, userId, inArray(orders.id, ids), ids.length, now)
@@ -185,7 +193,7 @@ export const recentOrders = (db: Db, { user, cart }: Pick<Shopper, 'user' | 'car
 export const ownOrder = (db: Db, { user, cart }: Pick<Shopper, 'user' | 'cart'>, now = new Date()) => readOrders(db, user.id, eq(orders.cartId, cart.id), 1, now)
 /** With several orders about, "my order" means the one on its way from this chat, then any on its way, then the newest. */
 export async function currentOrder(db: Db, s: Pick<Shopper, 'user' | 'cart'>, now = new Date()): Promise<OrderView> {
-  const [[mine], all] = await Promise.all([ownOrder(db, s, now), recentOrders(db, s, 10, now)]), o = mine && isLive(mine) ? mine : (all.find(isLive) ?? all[0])
+  const [[mine], all] = await together(db, one => Promise.all([ownOrder(one, s, now), recentOrders(one, s, 10, now)])), o = mine && isLive(mine) ? mine : (all.find(isLive) ?? all[0])
   if (!o) throw new AppError('NOT_FOUND', 'There are no orders yet.')
   return o
 }
@@ -196,16 +204,15 @@ export async function trackOrder(db: Db, userId: string, orderId?: string, now =
   return o
 }
 export async function cancelOrder(db: Db, userId: string, orderId: string, now = new Date()) {
-  return steady(() => db.transaction(async tx => {
-    const [o] = await tx.select({ id: orders.id }).from(orders).where(and(eq(orders.userId, userId), eq(orders.id, orderId))).for('update')
-    if (!o) throw new AppError('NOT_FOUND', 'No order of yours has that id.')
-    const status = statusAt(await tx.select().from(orderEvents).where(eq(orderEvents.orderId, orderId)), now)
-    if (status !== 'CANCELLED') {
-      if (!canCancel(status)) throw new AppError('TOO_LATE', status === 'DELIVERED' ? 'That order was already delivered.' : 'The kitchen has started cooking, so the order can no longer be cancelled.', { status })
-      await tx.delete(orderEvents).where(and(eq(orderEvents.orderId, orderId), gt(orderEvents.at, now)))
-      await tx.insert(orderEvents).values({ orderId, status: 'CANCELLED', at: now })
-    }
-    return trackOrder(tx as unknown as Db, userId, orderId, now)
+  return steady(() => atomic(db, async (tx, last) => {
+    // The stages are read by a query of their own, after the lock, so a cancellation that got in first is seen.
+    const mine = and(eq(orders.userId, userId), eq(orders.id, orderId)), [[locked], [o]] = await Promise.all([tx.select({ id: orders.id }).from(orders).where(mine).for('update'), tx.select(orderRow).from(orders).where(mine)])
+    if (!locked || !o) throw new AppError('NOT_FOUND', 'No order of yours has that id.')
+    const { items, events, ...row } = o, stages = datesOf(events), status = statusAt(stages, now)
+    if (status === 'CANCELLED') return orderView(row, items, stages, now)
+    if (!canCancel(status)) throw new AppError('TOO_LATE', status === 'DELIVERED' ? 'That order was already delivered.' : 'The kitchen has started cooking, so the order can no longer be cancelled.', { status })
+    await last(tx.delete(orderEvents).where(and(eq(orderEvents.orderId, orderId), gt(orderEvents.at, now))), tx.insert(orderEvents).values({ orderId, status: 'CANCELLED', at: now }))
+    return orderView(row, items, [...stages.filter(e => e.at <= now), { status: 'CANCELLED', at: now }], now)
   }))
 }
 export async function reorder(db: Db, s: Shopper, orderId: string): Promise<{ cart: CartView; skipped: string[] }> {

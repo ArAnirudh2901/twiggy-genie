@@ -128,12 +128,22 @@ Measured on a laptop with the database on the same machine, so the network time 
 | Measure | Target | Result |
 | --- | --- | --- |
 | Dish search, 95th percentile | 5 ms | 0.3 ms |
-| MCP tool, one at a time, 95th percentile | 50 ms | 3.3 ms or less |
-| MCP over HTTP, 200 calls from 20 users at once, 95th percentile | 50 ms | 76, 49, 46 and 37 ms in four runs with the built-in database, so the first one misses. 41, 31, 28 and 24 ms with Postgres 18 holding 500,000 orders |
+| MCP tool, one at a time, 95th percentile | 50 ms | 4.6 ms or less |
+| MCP over HTTP, 200 calls from 20 users at once, 95th percentile | 50 ms | 126, 54, 47 and 44 ms in four runs with the built-in database, so the first two miss. 28, 27, 27 and 28 ms with Postgres 18 |
 | First visible response from Genie, median, without network time | 300 ms | 2 ms (what it is checking, not the answer) |
 | Model calls in one turn | 3 at most | 3 or fewer in 113 of 118 turns, 4 to 6 in the other five, when Gemini was slow and a second model was asked as well |
 | Web fonts on the landing page | 100 KB | 66 KB (was 489 KB) |
 | Size of the largest server function | 10 MB | 4.4 MB (was 25 MB) |
+
+On Vercel every question to the database crosses a network, so the number of trips matters more than the queries. This is the median time of one request with Postgres 18 behind a proxy that adds about 2 ms to each trip. The proxy counts the trips.
+
+| Request | Trips before | Trips now | Before | Now |
+| --- | --- | --- | --- | --- |
+| Open the app | 11 | 3 | 20 ms | 11 ms |
+| New test token | 7 | 2 | 18 ms | 7 ms |
+| `search_restaurants`, `view_cart` | 2 | 1 | 8 ms | 5 to 6 ms |
+| `place_order` | 13 | 3 | 40 ms | 14 ms |
+| `track_order` | 5 | 2 | 14 ms | 9 ms |
 
 `/ops` shows live figures for the last seven days: speed by model and prompt version, how turns ended, and what the guards stopped.
 

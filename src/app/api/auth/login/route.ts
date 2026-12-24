@@ -1,5 +1,5 @@
 import { logIn, logInInput } from '@/server/auth'
-import { open, setSession } from '@/server/http'
+import { enter, open } from '@/server/http'
 import { emailKey, spend } from '@/server/limits'
 import { readJson } from '@/server/pipeline'
 
@@ -7,6 +7,5 @@ import { readJson } from '@/server/pipeline'
 export const POST = open('loginNetwork', async ({ request, db, net }) => {
   const input = await readJson(request, logInInput), email = emailKey(input.email)
   await Promise.all([spend(db, 'login', `${email}@${net}`), spend(db, 'loginEmail', email)])
-  await setSession((await logIn(db, input)).token)
-  return Response.json({ ok: true })
+  return enter(db, (await logIn(db, input)).token)
 })

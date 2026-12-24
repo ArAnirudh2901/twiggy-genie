@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
-import { and, eq, sql } from 'drizzle-orm'
-import type { Db } from './db/client'
+import { and, eq, sql, type SQLWrapper } from 'drizzle-orm'
+import { together, type Db } from './db/client'
 import { rateLimits } from './db/schema'
 import { AppError } from './errors'
 import { log } from './log'
@@ -37,31 +37,42 @@ export function assertNotBlocked(name: LimitName, who: string, now = Date.now())
   if (until && until > now) throw tooMany(Math.ceil((until - now) / 1000))
 }
 
+interface Slot { name: LimitName; max: number; seconds: number; window: number; elapsed: number; inView: number }
+const slotsOf = (name: LimitName, now: number): Slot[] => LIMITS[name].map(([max, seconds]) => { const at = now / 1000, window = Math.floor(at / seconds), elapsed = at - window * seconds; return { name, max, seconds, window, elapsed, inView: 1 - elapsed / seconds } })
+const beforeOf = (s: Slot) => sql<number>`coalesce((select p.count from rate_limits p where p.key = rate_limits.key and p."window" = ${s.window - 1}), 0)`
+type Hit = { count: number; before: number } | undefined
 /**
- * Sliding window in one atomic statement, shared by every server. The previous window counts for the part of it that is still in view,
+ * Sliding window in one atomic statement per window, shared by every server. The previous window counts for the part of it that is still in view,
  * so nobody gets a double burst where two windows meet. A refused request is not counted, so waiting always helps.
+ * `who` is a query for one name, so a caller can be counted in the same trip that finds out who they are. If it finds nobody, nothing is counted.
  */
-async function take(db: Db, name: LimitName, who: string, max: number, seconds: number, now: number): Promise<Quota> {
-  const key = `${name}/${seconds}:${who}`, at = now / 1000, window = Math.floor(at / seconds), elapsed = at - window * seconds, inView = 1 - elapsed / seconds
-  const before = sql<number>`coalesce((select p.count from rate_limits p where p.key = ${key} and p."window" = ${window - 1}), 0)`
-  const [added] = await db.insert(rateLimits).values({ key, window, count: 1, expiresAt: new Date((window + 2) * seconds * 1000) })
-    .onConflictDoUpdate({ target: [rateLimits.key, rateLimits.window], set: { count: sql`${rateLimits.count} + 1` }, setWhere: sql`${rateLimits.count} + 1 + ${before} * ${inView}::float8 <= ${max}` })
+export const hit = (db: Db, name: LimitName, who: SQLWrapper, now = Date.now()): Promise<Hit[]> => Promise.all(slotsOf(name, now).map(async s => {
+  const before = beforeOf(s)
+  const [added] = await db.insert(rateLimits).select(sql`select ${`${name}/${s.seconds}:`}::text || o.who, ${s.window}::int, 1, ${new Date((s.window + 2) * s.seconds * 1000).toISOString()}::timestamptz from ${who} o`)
+    .onConflictDoUpdate({ target: [rateLimits.key, rateLimits.window], set: { count: sql`${rateLimits.count} + 1` }, setWhere: sql`${rateLimits.count} + 1 + ${before} * ${s.inView}::float8 <= ${s.max}` })
     .returning({ count: rateLimits.count, before })
-  if (added && added.count + added.before * inView <= max) return { limit: max, remaining: Math.floor(max - added.count - added.before * inView), reset: Math.ceil(seconds - elapsed) }
-  const [r] = added ? [added] : await db.select({ count: rateLimits.count, before }).from(rateLimits).where(and(eq(rateLimits.key, key), eq(rateLimits.window, window)))
-  const count = r?.count ?? max, room = max - 1 - count
-  const wait = Math.max(1, Math.ceil(room >= 0 && r?.before ? seconds * (1 - room / r.before) - elapsed : seconds - elapsed + seconds * (1 - (max - 1) / count)))
-  // One line per blocked caller and server, not one per refused request.
-  log('warn', 'limit reached', { limit: name, wait })
-  if (blocked.size > 10_000) blocked.clear()
-  blocked.set(`${name}:${who}`, now + wait * 1000)
-  throw tooMany(wait)
+  return added
+}))
+/** Turns the counts into what is left, or refuses with the wait in seconds. `mark` is the name under which this server remembers a refused caller. */
+export async function settle(db: Db, name: LimitName, who: string, hits: Hit[], now = Date.now(), mark = who): Promise<Quota> {
+  const all = await Promise.all(slotsOf(name, now).map(async (s, i): Promise<Quota> => {
+    const { max, seconds, elapsed, inView } = s, added = hits[i]
+    if (added && added.count + added.before * inView <= max) return { limit: max, remaining: Math.floor(max - added.count - added.before * inView), reset: Math.ceil(seconds - elapsed) }
+    const [r] = added ? [added] : await db.select({ count: rateLimits.count, before: beforeOf(s) }).from(rateLimits).where(and(eq(rateLimits.key, `${name}/${seconds}:${who}`), eq(rateLimits.window, s.window)))
+    const count = r?.count ?? max, room = max - 1 - count
+    const wait = Math.max(1, Math.ceil(room >= 0 && r?.before ? seconds * (1 - room / r.before) - elapsed : seconds - elapsed + seconds * (1 - (max - 1) / count)))
+    // One line per blocked caller and server, not one per refused request.
+    log('warn', 'limit reached', { limit: name, wait })
+    if (blocked.size > 10_000) blocked.clear()
+    blocked.set(`${name}:${mark}`, now + wait * 1000)
+    throw tooMany(wait)
+  }))
+  return all.reduce((a, b) => (b.remaining < a.remaining ? b : a))
 }
 /** Counts one request against every window of a limit. Throws RATE_LIMITED, with the wait in seconds, when one is full. */
 export async function spend(db: Db, name: LimitName, who: string, now = Date.now()): Promise<Quota> {
   assertNotBlocked(name, who, now)
-  const all = await Promise.all(LIMITS[name].map(([max, seconds]) => take(db, name, who, max, seconds, now)))
-  return all.reduce((a, b) => (b.remaining < a.remaining ? b : a))
+  return settle(db, name, who, await together(db, one => hit(one, name, sql`(select ${who}::text as who)`, now)), now)
 }
 /** For limits that make the service simpler instead of refusing. */
 export const within = (db: Db, name: LimitName, who: string, now = Date.now()) => spend(db, name, who, now).then(() => true, e => { if (e instanceof AppError) return false; throw e })

@@ -5,7 +5,7 @@ import type { GenieEvent, OptionCard, PreviewCard } from '@/domain/events'
 import type { OrderView } from '@/server/commerce'
 import { ALLERGEN_LABEL, api, ApiError, DIET_LABEL, dishName, dishSize, isLive, rupees, scope, sendTurn, type Me } from './api'
 import { ChatsIcon, ClockIcon, FoodMark, Katori, Mark, MaskIcon, MicIcon, PersonIcon, PlugIcon, PlusIcon, SendIcon, Spice, StopIcon, Thinking } from './art'
-import { Browse, Deal } from './Browse'
+import { Browse, Deal, fetchMenu } from './Browse'
 import { Chats, stageOf } from './Chats'
 import { Connect } from './Connect'
 import { Setup } from './Setup'
@@ -67,11 +67,11 @@ export function Genie() {
   const edit = (id: string, f: (t: Talk) => Partial<Talk>) => setTalks(ts => (ts[id] ? { ...ts, [id]: { ...ts[id], ...f(ts[id]) } } : ts))
   const post = (id: string, text: string) => edit(id, t => ({ msgs: [...t.msgs, { id: nextId++, who: 'news', text }] }))
 
-  /** Reads one chat. With `open` it also comes on screen, unless something else was opened meanwhile. Without an id the server picks up the last one. */
-  const load = useCallback(async (id: string | null, open = false): Promise<Me | null> => {
+  /** Reads one chat, or takes the answer another request already brought. With `open` it also comes on screen, unless something else was opened meanwhile. Without an id the server picks up the last one. */
+  const load = useCallback(async (id: string | null, open = false, ready?: Me): Promise<Me | null> => {
     const mine = open ? ++opening.current : 0
     try {
-      const m = await api<Me>('/api/me', undefined, 'GET', id), c = m.chat
+      const m = ready ?? (await api<Me>('/api/me', undefined, 'GET', id)), c = m.chat
       setTalks(ts => ({ ...ts, [c.id]: ts[c.id] && !open ? { ...ts[c.id]!, cart: m.cart, orderId: c.order_id } : talkFrom(m) }))
       if (open && mine === opening.current) { here.current = scope.chat = c.id; setAt(c.id); keep(HERE, c.id); stick.current = true; if (c.incognito) { setSecret(c.id); keep(SECRET, c.id) } }
       // What is on screen, orders included, always belongs to the chat on screen.
@@ -89,15 +89,15 @@ export function Genie() {
     if (here.current && here.current !== id) return load(here.current)
     const m = await load(null, true); if (m && why) post(m.chat.id, why); return m
   }
-  const go = async (id: string, show = true) => {
+  const go = async (id: string, show = true, ready?: Me) => {
     voice.cancel(); setSheet(null); setOops(''); setEnding(false); if (show) setView('chat')
-    if (!book.current[id]) return void (await load(id, true))
+    if (!book.current[id]) return void (await load(id, true, ready))
     if (book.current[here.current]?.incognito && id !== here.current) setMe(m => m && { ...m, orders: [] })
-    opening.current++; here.current = scope.chat = id; setAt(id); keep(HERE, id); stick.current = true; await load(id)
+    opening.current++; here.current = scope.chat = id; setAt(id); keep(HERE, id); stick.current = true; await load(id, false, ready)
   }
   const fresh = async (incognito = false, show = true) => {
     if (incognito && secret) { await go(secret, show); return secret }
-    const { id } = await api<{ id: string }>('/api/chats', { incognito, used: Object.keys(book.current).filter(k => book.current[k]!.msgs.some(m => m.who === 'you')).slice(-50) }, 'POST', null); await go(id, show)
+    const m = await api<Me & { id: string }>('/api/chats', { incognito, used: Object.keys(book.current).filter(k => book.current[k]!.msgs.some(m => m.who === 'you')).slice(-50) }, 'POST', null), { id } = m; await go(id, show, m)
     if (show && matchMedia('(pointer: fine)').matches) field.current?.focus()
     return id
   }
@@ -170,7 +170,7 @@ export function Genie() {
     return () => es.close()
   }, [liveIds])
 
-  if (gate) return <main className="gate"><Setup mode="guest" onDone={() => void load(null, true).then(m => { if (m) void first(m) })} /></main>
+  if (gate) return <main className="gate"><Setup mode="guest" onDone={ready => void load(null, true, ready).then(m => { if (m) void first(m) })} /></main>
   if (!me || !talk) return <main className="gate">{offline ? <div className="setup"><p className="error" role="alert">{offline}</p><button className="btn primary" onClick={() => void load(kept(HERE), true)}>Try again</button></div> : <Thinking label="Opening your tiffin" />}</main>
   const { cart, incognito } = talk, waiting = !!last?.preview && last.who === 'genie', count = cart.items.reduce((s, i) => s + i.quantity, 0), live = me.orders.filter(isLive), own = live.find(o => o.order_id === talk.orderId) ?? null, others = live.filter(o => o !== own), next = own ?? others[0]
   const setCart = (c: Me['cart']) => edit(at, () => ({ cart: c })), setQty = (dishId: string, name: string, quantity: number) => void run({ action: 'set', dishId, quantity }, quantity ? `Make it ${quantity} × ${dishName(name)}` : `Remove ${dishName(name)}`)
@@ -193,15 +193,17 @@ export function Genie() {
   const rows = me.chats.map(c => { const t = talks[c.id]; return t ? { ...c, title: c.title ?? (t.cart.items[0] ? dishName(t.cart.items[0].name) : t.msgs.find(m => m.who === 'you')?.text) ?? null, items: t.cart.items.reduce((s, i) => s + i.quantity, 0), to_pay: t.cart.to_pay, restaurant: t.cart.restaurant?.name ?? null, order_id: t.orderId } : c })
   const trouble = oops || offline, list = (problem: string) => <Chats chats={rows} at={at} orders={me.orders} answering={Object.keys(talks).filter(id => talks[id]!.busy && id !== at)} secret={secret} problem={problem} onOpen={id => tryTo(go(id))} onNew={() => tryTo(fresh())} onSecret={() => tryTo(fresh(true))} onDelete={async id => { await remove(id) }} />
   const tiffin = <Tiffin key={at} cart={cart} order={own} others={others} incognito={incognito} busy={busy} waiting={waiting && view === 'chat'} onCart={() => void load(at)} onSet={view === 'chat' ? setQty : quietSet} onCheckout={() => { setSheet(null); send('Show my cart') }} onCancel={() => { setSheet(null); send('Cancel my order') }} onOther={home} />
+  // Food rules, the chat and anything said in it can change which dishes are shown.
+  const menuKey = JSON.stringify([me.user.diet, me.user.allergens, me.user.city, me.user.kitchen, me.user.lat, at, msgs.length])
   const tonight = incognito ? undefined : me.plan.find(d => d.day === me.today && d.fits)
   const peek = <button className="peek" onClick={() => setSheet('tiffin')}><Mark size={26} /><span>{count ? `${count} ${count === 1 ? 'item' : 'items'}, ${rupees(cart.to_pay)}` : next ? stageOf(next) : 'Tiffin is empty'}</span><b>Open tiffin</b></button>
   const submit = (e: FormEvent) => { e.preventDefault(); spoken.current = false; send(talk.draft) }
   const logOut = async () => { if (secret && !(await remove(secret))) return; keep(HERE, null); await api('/api/auth/logout', {}, 'POST', null); location.assign('/') }
   return (
     <div className={`app${incognito ? ' hushed' : ''}`}>
-      <header className="bar"><button className="icon open-chats" onClick={() => setSheet('chats')} aria-label="Chats"><ChatsIcon /></button><Link href="/" className="brand"><Mark size={34} /><span>Twiggy Genie</span></Link><nav className="tabs" aria-label="Ways to order">{([['chat', 'Ask Genie'], ['browse', 'Browse']] as const).map(([v, l]) => <button key={v} aria-current={view === v ? 'page' : undefined} onClick={() => setView(v)}>{l}</button>)}</nav><p className="who">{me.user.city}, {DIET_LABEL[me.user.diet]!.toLowerCase().replace('i eat everything', 'everything')}{me.user.allergens.length ? `, no ${me.user.allergens.map(a => (ALLERGEN_LABEL[a] ?? a).toLowerCase()).join(', ')}` : ''}</p><button className="icon" onClick={() => setSheet('profile')} aria-label="Profile and settings"><PersonIcon /></button></header>
+      <header className="bar"><button className="icon open-chats" onClick={() => setSheet('chats')} aria-label="Chats"><ChatsIcon /></button><Link href="/" className="brand"><Mark size={34} /><span>Twiggy Genie</span></Link><nav className="tabs" aria-label="Ways to order">{([['chat', 'Ask Genie'], ['browse', 'Browse']] as const).map(([v, l]) => <button key={v} aria-current={view === v ? 'page' : undefined} onPointerEnter={v === 'browse' ? () => fetchMenu(menuKey) : undefined} onFocus={v === 'browse' ? () => fetchMenu(menuKey) : undefined} onClick={() => setView(v)}>{l}</button>)}</nav><p className="who">{me.user.city}, {DIET_LABEL[me.user.diet]!.toLowerCase().replace('i eat everything', 'everything')}{me.user.allergens.length ? `, no ${me.user.allergens.map(a => (ALLERGEN_LABEL[a] ?? a).toLowerCase()).join(', ')}` : ''}</p><button className="icon" onClick={() => setSheet('profile')} aria-label="Profile and settings"><PersonIcon /></button></header>
       <aside className="chatlist" aria-label="Chats">{list(view === 'browse' ? trouble : '')}</aside>
-      {view === 'browse' && <Browse me={{ ...me, cart }} onCart={setCart} onPlan={plan => setMe(m => m && { ...m, plan })} onOrder={choose} onAdd={addHere} onFresh={() => fresh(false, false)}>{peek}</Browse>}
+      {view === 'browse' && <Browse me={{ ...me, cart }} menuKey={menuKey} onCart={setCart} onPlan={plan => setMe(m => m && { ...m, plan })} onOrder={choose} onAdd={addHere} onFresh={() => fresh(false, false)}>{peek}</Browse>}
       <main className="chat" hidden={view !== 'chat'}>
         {incognito && <div className="hush" role="status"><MaskIcon size={24} />{ending ? <><p>{own ? `Order ${own.order_id} is still on its way. Keep that id if you end now, because this is the only place that shows it.` : 'The food in this tiffin goes too.'}</p><button className="btn danger" disabled={busy} onClick={() => void remove(at)}>End and erase</button><button className="btn quiet" onClick={() => setEnding(false)}>Stay</button></> : <><p><b>Incognito.</b> <span>This chat is not saved to your list.</span></p><button className="btn quiet" disabled={busy} onClick={() => (own || count ? setEnding(true) : void remove(at))}>End and erase</button></>}</div>}
         <div className="log" ref={log} role="log" aria-live="polite" aria-busy={busy} onScroll={e => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80 }}>

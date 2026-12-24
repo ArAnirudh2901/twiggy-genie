@@ -90,8 +90,8 @@ describe('several chats, several orders', () => {
     expect([await host(la), await host(lb)]).toEqual([ca, cb]); await revokeKind(db, p.userId, 'group', cb); expect(await host(la)).toBe(ca); expect(await host(lb)).toBeUndefined()
   })
   test('comes back to the last chat, or to one with food waiting, and otherwise starts clean', async () => {
-    const p = await person(), a = await p.open(); await p.add(a, one.id); await Bun.sleep(5); const b = await p.open(); expect(await recentChat(db, p.userId)).toBe(b); expect(await recentChat(db, p.userId, later(7 * 3_600_000))).toBe(a)
-    await deleteChat(db, p.userId, a); expect(await recentChat(db, p.userId, later(7 * 3_600_000))).toBeUndefined()
+    const p = await person(), a = await p.open(); await p.add(a, one.id); await Bun.sleep(5); const b = await p.open(); expect((await recentChat(db, p.userId))?.id).toBe(b); expect((await recentChat(db, p.userId, later(7 * 3_600_000)))?.id).toBe(a)
+    await deleteChat(db, p.userId, a); expect((await recentChat(db, p.userId, later(7 * 3_600_000)))?.id).toBeUndefined()
   })
   test('my order means the one on its way', async () => {
     const p = await person(), a = await p.open(), old = await p.buy(a, one.id); await db.update(orders).set({ placedAt: later(-60_000) }).where(eq(orders.id, old.order_id)); const b = await p.open(), live = await p.buy(b, two.id)
@@ -135,7 +135,7 @@ describe('incognito', () => {
     expect(await listed()).not.toContain(secret.order_id); expect(await listed(a)).not.toContain(secret.order_id); expect(await listed(x)).toContain(secret.order_id)
     expect({ usual: await usuals(db, p.userId), saved: await savedSoFar(db, p.userId), count: (await p.at()).orders }).toEqual(before); expect((await listChats(db, await p.at())).map(c => c.id)).toEqual([a])
     expect((await callTool(p.token, 'track_order')).data.order_id).not.toBe(secret.order_id); expect((await callTool(p.token, 'search_restaurants', { past_favourites: true })).data.favourites.map((f: any) => f.dish_id)).not.toContain(two.id)
-    expect((await currentOrder(db, await p.at(x))).order_id).toBe(secret.order_id); expect((await trackOrder(db, p.userId, secret.order_id)).restaurant.id).toBe(two.restaurantId); expect(await recentChat(db, p.userId)).toBe(a)
+    expect((await currentOrder(db, await p.at(x))).order_id).toBe(secret.order_id); expect((await trackOrder(db, p.userId, secret.order_id)).restaurant.id).toBe(two.restaurantId); expect((await recentChat(db, p.userId))?.id).toBe(a)
   })
   test('it earns no fifth-order discount, because it is not counted', async () => { const p = await person(); for (let i = 0; i < 4; i++) await p.buy(undefined, one.id); const x = await p.open(true); expect([(await p.at()).orders, (await p.at(x)).orders]).toEqual([4, 0]); await p.add(undefined, one.id, 20); expect(await code(previewOrder(db, await p.at(), new Date(), 'FIFTH75'))).toBe('OK'); await p.add(x, one.id, 20); expect(await code(previewOrder(db, await p.at(x), new Date(), 'FIFTH75'))).toBe('OFFER_INVALID') })
   test('ending it erases the talk, the cart and the bills, and the order loses its link', async () => {

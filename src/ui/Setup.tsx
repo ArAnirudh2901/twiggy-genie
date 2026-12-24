@@ -23,7 +23,7 @@ export const readRules = (f: FormData) => ({ diet: String(f.get('diet')), allerg
 
 /** The city a visitor already chose on the landing page. */
 const startCity = () => { try { const c = sessionStorage.getItem('twiggy-city'); return CITIES.find(x => x === c) ?? CITIES[0] } catch { return CITIES[0] } }
-export function Setup({ mode: initial, me, onDone }: { mode: Mode; me?: Me; onDone: () => void }) {
+export function Setup({ mode: initial, me, onDone }: { mode: Mode; me?: Me; onDone: (first?: Me) => void }) {
   const [mode, setMode] = useState(initial), [error, setError] = useState(''), [busy, setBusy] = useState(false), [pin, setPin] = useState<{ lat: number; lng: number } | null>(null), [pinNote, setPinNote] = useState('')
   const u = me?.user, account = mode === 'signup' || mode === 'edit'
   const submit = async (e: FormEvent<HTMLFormElement>) => {
@@ -31,11 +31,13 @@ export function Setup({ mode: initial, me, onDone }: { mode: Mode; me?: Me; onDo
     const f = new FormData(e.currentTarget), s = (k: string) => String(f.get(k) ?? '').trim()
     const profile = { ...readRules(f), city: s('city'), kitchen: s('kitchen') || 'any', budget: s('budget') ? Number(s('budget')) : null, ...(pin ?? (u && u.city === s('city') ? { lat: u.lat, lng: u.lng } : {})) }
     try {
-      if (mode === 'login') await api('/api/auth/login', { email: s('email'), password: String(f.get('password')) })
-      else if (mode === 'guest') await api('/api/auth/guest', profile)
-      else if (mode === 'signup') await api('/api/auth/signup', { ...profile, name: s('name'), address: s('address'), email: s('email'), password: String(f.get('password')) })
+      const enter = async (path: string, body: object) => { const m = await api<Me>(path, body); return m.chat ? m : undefined }
+      let first: Me | undefined
+      if (mode === 'login') first = await enter('/api/auth/login', { email: s('email'), password: String(f.get('password')) })
+      else if (mode === 'guest') first = await enter('/api/auth/guest', profile)
+      else if (mode === 'signup') first = await enter('/api/auth/signup', { ...profile, name: s('name'), address: s('address'), email: s('email'), password: String(f.get('password')) })
       else await api('/api/me', { ...profile, name: s('name'), address: s('address') }, 'PUT')
-      onDone()
+      onDone(first)
     } catch (x) { setError((x as Error).message); setBusy(false) }
   }
   const locate = () => { setPinNote('Finding you…'); navigator.geolocation.getCurrentPosition(p => { setPin({ lat: p.coords.latitude, lng: p.coords.longitude }); setPinNote('Location set. It is used only for delivery times.') }, () => setPinNote('Location is blocked in your browser. The city centre will be used.'), { timeout: 8000 }) }

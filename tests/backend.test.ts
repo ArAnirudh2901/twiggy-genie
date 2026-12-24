@@ -6,10 +6,10 @@ import { menuOf } from '@/domain/catalog'
 import type { GenieEvent } from '@/domain/events'
 import { ideas, themeSearch } from '@/server/agent/quick'
 import { runTurn } from '@/server/agent/turn'
-import { authenticate, createEvalUser, createGuest, evalProfile, issueToken, signUp, signUpInput } from '@/server/auth'
+import { admit, authenticate, createEvalUser, createGuest, evalProfile, issueToken, signUp, signUpInput } from '@/server/auth'
 import { claimTurn, openChat } from '@/server/chats'
 import { addToCart, placeOrder, previewOrder } from '@/server/commerce'
-import { isTransient, steady, type Db } from '@/server/db/client'
+import { atomic, isTransient, steady, together, type Db } from '@/server/db/client'
 import { confirmations, orders, rateLimits, tokens, traces, users } from '@/server/db/schema'
 import { AppError } from '@/server/errors'
 import { LIMITS, network, spend, within } from '@/server/limits'
@@ -67,6 +67,38 @@ describe('rate limits', () => {
     const ask = (token: string) => handleMcp(new Request('http://t/mcp', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: `Bearer ${token}` }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }) }))
     const no = await ask(a.token), yes = await ask(b.token); expect(no.status).toBe(429); expect(Number(no.headers.get('retry-after'))).toBeGreaterThan(0); expect((await no.json()).error.data.code).toBe('RATE_LIMITED')
     expect([yes.status, yes.headers.get('ratelimit-limit'), yes.headers.get('ratelimit-remaining')]).toEqual([200, String(max), String(max - 1)]); expect(yes.headers.get('x-request-id')).toBeTruthy()
+  })
+})
+
+describe('many queries in one trip', () => {
+  const row = (key: string) => ({ key, window: 1, count: 1, expiresAt: new Date(Date.now() + 1e6) }), saved = async (key: string) => (await db.select().from(rateLimits).where(eq(rateLimits.key, key))).length
+  test('a transaction saves everything or nothing, wherever it fails, and its connection stays usable', async () => {
+    // More rounds than the pool has connections, so a connection left in a bad state would show.
+    for (let i = 0; i < 12; i++) {
+      const a = someone(), b = someone(), c = someone(), d = someone()
+      await expect(atomic(db, (tx, last) => last(tx.insert(rateLimits).values(row(a)), tx.insert(rateLimits).values(row(a)), tx.insert(rateLimits).values(row(b))))).rejects.toThrow()
+      expect([await saved(a), await saved(b)]).toEqual([0, 0])
+      expect(await code(atomic(db, async tx => { await tx.insert(rateLimits).values(row(c)); throw new AppError('CONFLICT', 'no') }))).toBe('CONFLICT'); expect(await saved(c)).toBe(0)
+      expect(await atomic(db, async (tx, last) => { const [x] = await tx.insert(rateLimits).values(row(c)).returning(), [[y]] = await last(tx.insert(rateLimits).values(row(d)).returning()); return [x!.key, y!.key] })).toEqual([c, d]); expect([await saved(c), await saved(d)]).toEqual([1, 1])
+    }
+  })
+  test('answers come back to the query that asked, and one bad query does not spoil later ones', async () => {
+    const keys = Array.from({ length: 30 }, someone); await db.insert(rateLimits).values(keys.map(row))
+    const read = (k: string) => together(db, one => Promise.all([one.select({ key: rateLimits.key }).from(rateLimits).where(eq(rateLimits.key, k)), one.select({ key: rateLimits.key }).from(rateLimits).where(eq(rateLimits.key, k + '?'))]))
+    expect((await Promise.all(keys.map(read))).map(([[x], none]) => [x!.key, none.length])).toEqual(keys.map(k => [k, 0]))
+    await Promise.all(keys.slice(0, 8).map(k => expect(together(db, one => Promise.all([one.insert(rateLimits).values(row(k)), one.select().from(rateLimits).where(eq(rateLimits.key, k))]))).rejects.toThrow())); expect((await read(keys[0]!))[0]).toHaveLength(1)
+  })
+  test('sign-in counts only real callers, lets exactly the limit in, and then refuses without the database', async () => {
+    const { token, userId } = await createEvalUser(db, profile()), [max] = LIMITS.voice[0], at = new Date(Math.ceil(Date.now() / 60_000) * 60_000), used = async () => (await db.select().from(rateLimits)).filter(r => r.key.endsWith(userId)).length
+    for (const t of [null, 'x', token.slice(0, -1) + (token.endsWith('A') ? 'B' : 'A')]) expect(await admit(db, t, 'voice', undefined, null, at)).toBeNull()
+    expect(await admit(db, token, 'voice', ['session'], null, at)).toBeNull(); expect(await admit(db, token, 'voice', undefined, null, new Date(at.getTime() + 3 * 86_400_000))).toBeNull(); expect(await used()).toBe(0)
+    const got = await Promise.all(Array.from({ length: 40 }, () => code(admit(db, token, 'voice', undefined, null, at)))); expect(got.filter(g => g === 'OK')).toHaveLength(max); expect(new Set(got)).toEqual(new Set(['OK', 'RATE_LIMITED']))
+    const select = spyOn(db, 'select'), insert = spyOn(db, 'insert'); expect(await code(admit(db, token, 'voice', undefined, null, at))).toBe('RATE_LIMITED'); expect(select).not.toHaveBeenCalled(); expect(insert).not.toHaveBeenCalled(); select.mockRestore(); insert.mockRestore()
+    expect((await admit(db, token, 'chat', undefined, null, at))!.session.user.id).toBe(userId)
+  })
+  test('an email can be used once, and a refused sign-up leaves nothing behind', async () => {
+    const email = `${someone()}@example.com`, p = signUpInput.parse({ ...profile(), name: 'A', address: '1 Long Street', email, password: 'long enough' }), all = await Promise.all(Array.from({ length: 6 }, () => code(signUp(db, p))))
+    expect(all.filter(x => x === 'OK')).toHaveLength(1); expect(all.filter(x => x === 'EMAIL_TAKEN')).toHaveLength(5); expect(await db.select().from(users).where(eq(users.email, email))).toHaveLength(1)
   })
 })
 

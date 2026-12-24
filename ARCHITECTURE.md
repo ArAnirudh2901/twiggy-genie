@@ -146,6 +146,15 @@ All of them are in `src/server/limits.ts`. Each is a sliding window counted in o
 - Many phones in India share one address, so the network limits are wide and most limits count the person. An IPv6 home counts as one network. Addresses are stored only as hashes.
 - Wrong bearer tokens have no limit of their own. A token holds 256 random bits, so guessing is hopeless, and blocking the network would lock out the neighbours. A token of the wrong shape never reaches the database. Raw floods are left to Vercel's own protection.
 
+### Few trips to the database
+
+Functions and the database share a region (Singapore), but each trip still costs a millisecond or more, and an order used to need 13 of them.
+
+- **Queries that do not depend on each other are sent together** over one connection (`together` in `src/server/db/client.ts`). It uses the driver's pipeline mode, and Postgres still runs them one after the other.
+- **A transaction sends BEGIN with its first query and COMMIT with its last writes** (`atomic`). If a write fails, that COMMIT rolls back. Placing an order takes two trips after sign-in: lock and check, then write. Locks are still taken in the same order.
+- **Sign-in and the rate limit are one trip** (`admit`). The limit finds the person by the same token, so a wrong token counts for nobody.
+- **The browser asks once.** Starting a chat or logging in answers with the whole first screen. The Browse menu is fetched when the pointer reaches the tab.
+
 ### When something goes wrong
 
 | Failure | What happens |
@@ -167,7 +176,7 @@ At 21:30 UTC, `/api/cron/sweep` deletes expired limits, tokens, unused confirmat
 
 | When | Then |
 | --- | --- |
-| Limit counting is a visible share of database load | Move `limits.ts` to Redis. It has three functions, and nothing else changes. |
+| Limit counting is a visible share of database load | Move `limits.ts` to Redis. Sign-in then waits for two services instead of one. |
 | Open order pages are a visible share of database load | Push status with Postgres `LISTEN` or a hosted channel instead of one open stream per page. |
 | Restaurants change prices during the day | Move the catalogue from memory to tables, with a version number that empties each instance's copy. |
 | Real money and real kitchens | Add an outbox table, written in the order's transaction, and a worker that calls the kitchen and the payment provider from it. |

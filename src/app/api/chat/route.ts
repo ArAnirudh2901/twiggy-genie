@@ -3,8 +3,8 @@ import { z } from 'zod'
 import type { GenieEvent } from '@/domain/events'
 import { runTurn, type TurnInput } from '@/server/agent/turn'
 import { claimTurn, openChat } from '@/server/chats'
-import { requireSession } from '@/server/http'
-import { network, spend, within } from '@/server/limits'
+import { refresh, requireSession } from '@/server/http'
+import { network, within } from '@/server/limits'
 import { log } from '@/server/log'
 import { assertSameOrigin, readJson, serve, withQuota } from '@/server/pipeline'
 
@@ -14,10 +14,10 @@ const body = z.object({ conversation_id: z.uuid().nullish(), input: z.union([z.o
 
 export const POST = serve(async request => {
   assertSameOrigin(request)
-  const { conversation_id: named, input } = await readJson(request, body), first = await requireSession(named ?? undefined), { db, token } = first, { id } = first.session.user
-  const quota = await spend(db, 'chat', id), conversationId = named ?? (await openChat(db, id)), turn = await claimTurn(db, id, conversationId)
+  const { conversation_id: named, input } = await readJson(request, body), first = await requireSession('chat', named ?? undefined), { db, token, quota } = first, { id } = first.session.user
+  const conversationId = named ?? (await openChat(db, id)), turn = await claimTurn(db, id, conversationId)
   let { session } = first
-  try { if (!named || turn.cartVersion !== session.cart.version) session = (await requireSession(conversationId)).session } catch (e) { await turn.release(); throw e }
+  try { if (!named || turn.cartVersion !== session.cart.version) session = await refresh(first, conversationId) } catch (e) { await turn.release(); throw e }
   const encoder = new TextEncoder(), net = network(request)
   let open = true
   const stream = new ReadableStream<Uint8Array>({
@@ -28,7 +28,7 @@ export const POST = serve(async request => {
         let last: GenieEvent | undefined
         try {
           // The final event waits for the release, so the next message is never refused by the one before it.
-          for await (const e of runTurn({ db, token, session, conversationId, background: waitUntil, mayAskModel: () => within(db, 'aiNetwork', net) }, input as TurnInput)) if (e.type === 'done') last = e; else send(e)
+          for await (const e of runTurn({ db, token, session, conversationId, talk: turn.talk, background: waitUntil, mayAskModel: () => within(db, 'aiNetwork', net) }, input as TurnInput)) if (e.type === 'done') last = e; else send(e)
         } catch (e) { log('error', 'turn failed', {}, e); await turn.release(); send({ type: 'error', message: 'Something failed on our side. Nothing new was ordered. Try again.' }) }
         if (last) { await turn.release(); send(last) }
         if (open) { open = false; out.close() }
