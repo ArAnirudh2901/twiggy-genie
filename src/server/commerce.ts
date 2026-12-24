@@ -146,7 +146,7 @@ export async function placeOrder(db: Db, user: User, confirmationId: string, now
       throw new AppError('CONFIRMATION_EXPIRED', 'That confirmation has expired. Preview the order again.')
     }
     const fresh = snapshot({ user, cart: cart!, orders: cart!.incognito ? 0 : n!.orders }, c.snapshot.offer?.code)
-    if (c.cartVersion !== cart!.version || JSON.stringify(fresh) !== JSON.stringify(canonical(c.snapshot))) throw new AppError('CART_CHANGED', 'The cart or profile changed after the preview. Preview again and show the user the new total.')
+    if (c.cartVersion !== cart!.version || JSON.stringify(fresh) !== JSON.stringify(canonical(c.snapshot))) throw new AppError('CART_CHANGED', 'The cart or profile changed after this bill was made. Preview the order again for a new bill.')
     if (c.reasons.length && c.step === 1) {
       const id = newConfirmation(), expiresAt = new Date(now.getTime() + CONFIRMATION_TTL_MS)
       await last(tx.insert(confirmations).values({ id, userId: user.id, cartId: c.cartId, cartVersion: c.cartVersion, snapshot: c.snapshot, reasons: c.reasons, step: 2, expiresAt }))

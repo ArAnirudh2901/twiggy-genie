@@ -138,6 +138,7 @@ All of them are in `src/server/limits.ts`. Each is a sliding window counted in o
 | Password guesses | email and network | 10 in 5 minutes |
 | Password guesses | email | 100 an hour |
 | Password guesses | network | 60 in 5 minutes |
+| Guesses at the current password, when changing it | person | 10 in 5 minutes |
 | New accounts | network | 200 an hour |
 | `/api/eval/token` | network | 300 a minute, 5,000 a day |
 | Pages that need no login | network | 240 a minute |
@@ -189,6 +190,7 @@ At 21:30 UTC, `/api/cron/sweep` deletes expired limits, tokens, unused confirmat
 - **No kitchen in the dataset is fully vegetarian.** The choice exists and is enforced, but finds nothing today, and the app says so.
 - **`is_open` decides if a kitchen takes orders.** `open_hours` is only displayed.
 - **Allergens come from the dataset plus a check on the dish name.** Genie never says that a dish is safe.
+- **A guest becomes an account in place.** Signing up fills in the same row in `users`, only if it has no email yet, so two sign-ups at once cannot both win. Every earlier login of the guest ends. The cart version rises, because the address changed, so a bill shown before cannot be placed.
 - **Guests on a shared link follow their own diet, plus the host's allergies.** The host pays and confirms.
 - **Input patterns are a cheap first filter, not the defence.** The defence is what the model is unable to do.
 - **Free tier.** Neon sleeps after five idle minutes, so the first request after a pause is slower. Google may use free-tier prompts to improve its products, so Genie never sends names, emails or addresses. What users type is sent, and so is a voice recording.

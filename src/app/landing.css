@@ -8,7 +8,8 @@ html:has(.landing) { scroll-behavior: smooth; scroll-padding-top: 4rem; }
 .landing .btn.go { min-height: 56px; padding-inline: 1.5rem; border-radius: 12px; background: #0b2d34; color: #fffdf7; font-size: 1.1875rem; font-weight: 700; white-space: nowrap; } .night .btn.go { background: #f5b31b; color: #0b2d34; }
 
 .top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: max(.5rem, env(safe-area-inset-top)) max(var(--side), env(safe-area-inset-right)) .5rem max(var(--side), env(safe-area-inset-left)); }
-.top .brand { font-size: 1.375rem; min-height: 48px; } .top nav { display: flex; gap: clamp(.5rem, 2vw, 1.5rem); } .top nav a { display: flex; align-items: center; min-height: 44px; padding-inline: .5rem; color: inherit; font-weight: 600; white-space: nowrap; text-decoration: none; }
+.top .brand { font-size: 1.375rem; min-height: 48px; } .top nav { display: flex; gap: clamp(.5rem, 2vw, 1.5rem); } .top nav a { display: flex; align-items: center; min-height: 44px; padding-inline: .5rem; color: inherit; font-weight: 600; white-space: nowrap; text-decoration: none; } .top nav .join-up { padding-inline: 1rem; border: 2px solid var(--haldi); border-radius: 10px; }
+.top nav .back, [data-known] .top nav .new { display: none; } [data-known] .top nav .back { display: flex; }
 
 .landing h2 { font-size: clamp(2.375rem, 1rem + 5.4vw, 5.25rem); font-weight: 800; font-stretch: 125%; letter-spacing: -.03em; line-height: .94; max-width: 13ch; }
 .part { padding: clamp(3.5rem, 8vw, 7rem) var(--side); } .part.steel { background: var(--steel); } .part > div > p, .wall-note { font-size: 1.25rem; line-height: 1.4; max-width: 30rem; }
@@ -66,9 +67,11 @@ html:has(.landing) { scroll-behavior: smooth; scroll-padding-top: 4rem; }
 @media (hover: hover) { .top nav a:hover { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 6px; } .board button:hover span { text-decoration: underline; text-underline-offset: 6px; } .wall-rules label:hover span { border-color: var(--ink); } }
 @media (max-width: 900px) { .bill-board, .weekly, .never, .dev { grid-template-columns: minmax(0, 1fr); } .bill-board { align-items: start; } }
 @media (max-width: 700px) {
-  .top nav a:not(:last-child) { display: none; } .top .brand { font-size: 1.1875rem; }
+  .top nav a[href^='#'] { display: none; } .top .brand { font-size: 1.1875rem; }
   .hero { grid-template-columns: minmax(0, 1fr); min-height: 0; } .landing h1 { font-size: min(6.5vw, 2.75rem); margin-top: .5rem; } .meal { font-size: 24vw; } [data-meal=breakfast] .meal { font-size: 16vw; } [data-meal=lunch] .meal { font-size: 27vw; }
   .hero > .thali { position: relative; left: auto; top: auto; width: min(94vw, 30rem); margin: .5rem 0 -10.25rem auto; translate: 7vw; } .thali { --sink: 0px; } .deal-dish { right: -1.75rem; width: 7rem; } .feast span:nth-child(1) { right: -2.5rem; top: auto; bottom: 5.5rem; --d: 60; } .feast span:nth-child(2) { right: 1.25rem; top: 1rem; bottom: auto; width: 4.5rem; } .feast span:nth-child(n + 3) { display: none; } .ask { margin-top: 0; } .ask textarea { font-size: 1.25rem; } .ask-row { flex-direction: column; align-items: stretch; } .ask-row ul { min-height: 1.5rem; }
   .wall { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .5rem; } .wall .katori { width: 100%; height: auto; } .found-in { font-size: min(1.0625rem, 4.5vw); } .wall li > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .wall li { position: relative; }
 }
+/* Two buttons and the name do not fit on a small phone. The login screen links to the sign-up. */
+@media (max-width: 400px) { .top nav .join-up { display: none; } .top nav a:not(.join-up).new { padding-inline: 1rem; border: 2px solid var(--haldi); border-radius: 10px; } }
 @media (forced-colors: active) { .wall .shut div { outline: 3px dashed; border-radius: 50%; } .wall-rules input:checked + span, .board [aria-pressed=true] { outline: 3px solid Highlight; } .ask { border: 1px solid; } }

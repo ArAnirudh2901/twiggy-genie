@@ -8,7 +8,7 @@ import { ChatsIcon, ClockIcon, FoodMark, Katori, Mark, MaskIcon, MicIcon, Person
 import { Browse, Deal, fetchMenu } from './Browse'
 import { Chats, stageOf } from './Chats'
 import { Connect } from './Connect'
-import { Setup } from './Setup'
+import { ChangePassword, Setup, type Mode } from './Setup'
 import { Sheet } from './Sheet'
 import { SmartAdd, Tiffin } from './Tiffin'
 import { useVoice } from './useVoice'
@@ -24,6 +24,8 @@ let nextId = 1
 const HERE = 'twiggy-chat', SECRET = 'twiggy-incognito'
 const kept = (key: string) => { try { return sessionStorage.getItem(key) } catch { return null } }
 const keep = (key: string, value: string | null) => { try { if (value) sessionStorage.setItem(key, value); else sessionStorage.removeItem(key) } catch { /* private mode */ } }
+/** Lets the front page, one static file, offer the app or the login. See the script in layout.tsx. */
+const known = (yes: boolean) => { try { if (yes) localStorage.setItem('twiggy-known', '1'); else localStorage.removeItem('twiggy-known') } catch { /* private mode */ } document.documentElement.toggleAttribute('data-known', yes) }
 function talkFrom(m: Me): Talk {
   const msgs = m.chat.history.map((x): Msg => ({ id: nextId++, who: x.role === 'user' ? 'you' : 'genie', text: x.text })), tail = msgs.at(-1)
   if (tail && m.chat.waiting === 'order' && m.cart.items.length) tail.preview = { cart: m.cart, address: m.user.address, expires_at: '', ask: m.chat.ask, note: m.cart.warnings[0] ?? null }
@@ -60,7 +62,7 @@ const Trace = ({ m }: { m: Msg }) => (!m.tools?.length && !m.heard?.length ? nul
 ))
 
 export function Genie() {
-  const [me, setMe] = useState<Me | null>(null), [talks, setTalks] = useState<Record<string, Talk>>({}), [at, setAt] = useState(''), [secret, setSecret] = useState<string | null>(null), [gate, setGate] = useState(false), [offline, setOffline] = useState(''), [oops, setOops] = useState(''), [sheet, setSheet] = useState<'tiffin' | 'profile' | 'connect' | 'chats' | null>(null), [view, setView] = useState<'chat' | 'browse'>('chat'), [clash, setClash] = useState<Clash | null>(null), [ending, setEnding] = useState(false)
+  const [me, setMe] = useState<Me | null>(null), [talks, setTalks] = useState<Record<string, Talk>>({}), [at, setAt] = useState(''), [secret, setSecret] = useState<string | null>(null), [gate, setGate] = useState(false), [offline, setOffline] = useState(''), [oops, setOops] = useState(''), [sheet, setSheet] = useState<'tiffin' | 'profile' | 'connect' | 'chats' | 'password' | 'login' | 'keep' | null>(null), [door, setDoor] = useState<Mode>('guest'), [view, setView] = useState<'chat' | 'browse'>('chat'), [clash, setClash] = useState<Clash | null>(null), [ending, setEnding] = useState(false)
   const here = useRef(''), book = useRef(talks), opening = useRef(0), locks = useRef(new Set<string>()), seen = useRef(new Map<string, string>()), log = useRef<HTMLDivElement>(null), stick = useRef(true), field = useRef<HTMLTextAreaElement>(null), spoken = useRef(false)
   book.current = talks
   const talk = talks[at], msgs = talk?.msgs ?? [], busy = talk?.busy ?? false, last = msgs.findLast(m => m.who !== 'news')
@@ -76,9 +78,9 @@ export function Genie() {
       if (open && mine === opening.current) { here.current = scope.chat = c.id; setAt(c.id); keep(HERE, c.id); stick.current = true; if (c.incognito) { setSecret(c.id); keep(SECRET, c.id) } }
       // What is on screen, orders included, always belongs to the chat on screen.
       if (here.current === c.id) setMe(was => ({ ...m, ideas: open || !was ? m.ideas : was.ideas }))
-      setGate(false); setOffline(''); return m
+      known(true); setGate(false); setOffline(''); return m
     } catch (e) {
-      if (e instanceof ApiError && e.status === 401) setGate(true)
+      if (e instanceof ApiError && e.status === 401) { known(false); setGate(true) }
       else if (e instanceof ApiError && e.code === 'CHAT_GONE' && id) return forget(id, 'That chat has closed, so here is your latest one.')
       else setOffline((e as Error).message)
       return null
@@ -146,7 +148,12 @@ export function Genie() {
     if (final && !hold) { spoken.current = true; send(t) } else { setDraft(t, final); if (final) field.current?.focus() }
   })
 
-  useEffect(() => { setSecret(kept(SECRET)); void load(kept(HERE), true).then(m => { if (m) void first(m) }) }, [load]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    // The front page links to the login and the sign-up.
+    const link = new URLSearchParams(location.search), way = link.has('login') ? 'login' : link.has('signup') ? 'signup' : null
+    if (way) { setDoor(way); history.replaceState(null, '', location.pathname) }
+    setSecret(kept(SECRET)); void load(kept(HERE), true).then(m => { if (!m) return; if (way && !m.user.email) setSheet(way === 'login' ? 'login' : 'keep'); void first(m) })
+  }, [load]) // eslint-disable-line react-hooks/exhaustive-deps
   const first = async (m: Me) => {
     const t = kept('twiggy-first'), city = kept('twiggy-city'); keep('twiggy-first', null); keep('twiggy-city', null)
     if (!t && !city) return
@@ -170,7 +177,7 @@ export function Genie() {
     return () => es.close()
   }, [liveIds])
 
-  if (gate) return <main className="gate"><Setup mode="guest" onDone={ready => void load(null, true, ready).then(m => { if (m) void first(m) })} /></main>
+  if (gate) return <main className="gate"><Setup key={door} mode={door} onMode={setDoor} onDone={ready => void load(null, true, ready).then(m => { if (m) void first(m) })} /></main>
   if (!me || !talk) return <main className="gate">{offline ? <div className="setup"><p className="error" role="alert">{offline}</p><button className="btn primary" onClick={() => void load(kept(HERE), true)}>Try again</button></div> : <Thinking label="Opening your tiffin" />}</main>
   const { cart, incognito } = talk, waiting = !!last?.preview && last.who === 'genie', count = cart.items.reduce((s, i) => s + i.quantity, 0), live = me.orders.filter(isLive), own = live.find(o => o.order_id === talk.orderId) ?? null, others = live.filter(o => o !== own), next = own ?? others[0]
   const setCart = (c: Me['cart']) => edit(at, () => ({ cart: c })), setQty = (dishId: string, name: string, quantity: number) => void run({ action: 'set', dishId, quantity }, quantity ? `Make it ${quantity} × ${dishName(name)}` : `Remove ${dishName(name)}`)
@@ -198,10 +205,10 @@ export function Genie() {
   const tonight = incognito ? undefined : me.plan.find(d => d.day === me.today && d.fits)
   const peek = <button className="peek" onClick={() => setSheet('tiffin')}><Mark size={26} /><span>{count ? `${count} ${count === 1 ? 'item' : 'items'}, ${rupees(cart.to_pay)}` : next ? stageOf(next) : 'Tiffin is empty'}</span><b>Open tiffin</b></button>
   const submit = (e: FormEvent) => { e.preventDefault(); spoken.current = false; send(talk.draft) }
-  const logOut = async () => { if (secret && !(await remove(secret))) return; keep(HERE, null); await api('/api/auth/logout', {}, 'POST', null); location.assign('/') }
+  const logOut = async () => { if (secret && !(await remove(secret))) return; keep(HERE, null); known(false); await api('/api/auth/logout', {}, 'POST', null); location.assign('/') }
   return (
     <div className={`app${incognito ? ' hushed' : ''}`}>
-      <header className="bar"><button className="icon open-chats" onClick={() => setSheet('chats')} aria-label="Chats"><ChatsIcon /></button><Link href="/" className="brand"><Mark size={34} /><span>Twiggy Genie</span></Link><nav className="tabs" aria-label="Ways to order">{([['chat', 'Ask Genie'], ['browse', 'Browse']] as const).map(([v, l]) => <button key={v} aria-current={view === v ? 'page' : undefined} onPointerEnter={v === 'browse' ? () => fetchMenu(menuKey) : undefined} onFocus={v === 'browse' ? () => fetchMenu(menuKey) : undefined} onClick={() => setView(v)}>{l}</button>)}</nav><p className="who">{me.user.city}, {DIET_LABEL[me.user.diet]!.toLowerCase().replace('i eat everything', 'everything')}{me.user.allergens.length ? `, no ${me.user.allergens.map(a => (ALLERGEN_LABEL[a] ?? a).toLowerCase()).join(', ')}` : ''}</p><button className="icon" onClick={() => setSheet('profile')} aria-label="Profile and settings"><PersonIcon /></button></header>
+      <header className="bar"><button className="icon open-chats" onClick={() => setSheet('chats')} aria-label="Chats"><ChatsIcon /></button><Link href="/" className="brand"><Mark size={34} /><span>Twiggy Genie</span></Link><nav className="tabs" aria-label="Ways to order">{([['chat', 'Ask Genie'], ['browse', 'Browse']] as const).map(([v, l]) => <button key={v} aria-current={view === v ? 'page' : undefined} onPointerEnter={v === 'browse' ? () => fetchMenu(menuKey) : undefined} onFocus={v === 'browse' ? () => fetchMenu(menuKey) : undefined} onClick={() => setView(v)}>{l}</button>)}</nav><p className="who">{me.user.city}, {DIET_LABEL[me.user.diet]!.toLowerCase().replace('i eat everything', 'everything')}{me.user.allergens.length ? `, no ${me.user.allergens.map(a => (ALLERGEN_LABEL[a] ?? a).toLowerCase()).join(', ')}` : ''}</p>{!me.user.email && <div className="enter"><button className="btn" onClick={() => setSheet('login')}>Log in</button><button className="btn" onClick={() => setSheet('keep')}>Sign up</button></div>}<button className="icon" onClick={() => setSheet('profile')} aria-label="Profile and settings"><PersonIcon /></button></header>
       <aside className="chatlist" aria-label="Chats">{list(view === 'browse' ? trouble : '')}</aside>
       {view === 'browse' && <Browse me={{ ...me, cart }} menuKey={menuKey} onCart={setCart} onPlan={plan => setMe(m => m && { ...m, plan })} onOrder={choose} onAdd={addHere} onFresh={() => fresh(false, false)}>{peek}</Browse>}
       <main className="chat" hidden={view !== 'chat'}>
@@ -248,7 +255,9 @@ export function Genie() {
       </Sheet>}
       {sheet === 'chats' && <Sheet title="Chats" onClose={() => setSheet(null)}>{list(trouble)}</Sheet>}
       {sheet === 'tiffin' && <Sheet title="Your tiffin" onClose={() => setSheet(null)}>{tiffin}</Sheet>}
-      {sheet === 'profile' && <Sheet title="Your profile" onClose={() => setSheet(null)}><Setup mode="edit" me={me} onDone={() => { setSheet(null); void load(at) }} /><div className="sheet-foot"><button className="btn quiet" onClick={() => setSheet('connect')}><PlugIcon />Use Twiggy in Claude or Cursor</button>{!me.user.email && <p className="fine">You are a guest. Logging out loses this account.</p>}<button className="btn quiet" onClick={() => tryTo(logOut())}>Log out</button></div></Sheet>}
+      {sheet === 'profile' && <Sheet title="Your profile" onClose={() => setSheet(null)}>{me.user.email ? <p>Logged in as <b>{me.user.email}</b></p> : <><p>You are ordering as a guest. Sign up to keep your chats and orders on any device.</p><div className="two"><button className="btn primary" onClick={() => setSheet('keep')}>Sign up</button><button className="btn quiet" onClick={() => setSheet('login')}>Log in</button></div></>}<Setup mode="edit" me={me} onDone={() => { setSheet(null); void load(at) }} /><div className="sheet-foot"><button className="btn quiet" onClick={() => setSheet('connect')}><PlugIcon />Use Twiggy in Claude or Cursor</button>{me.user.email ? <button className="btn quiet" onClick={() => setSheet('password')}>Change password</button> : <p className="fine">Logging out as a guest loses your chats and orders.</p>}<button className="btn quiet" onClick={() => tryTo(logOut())}>Log out</button></div></Sheet>}
+      {(sheet === 'keep' || sheet === 'login') && <Sheet title={sheet === 'keep' ? 'Sign up' : 'Log in'} onClose={() => setSheet(null)}><Setup key={sheet} mode={sheet} me={me} onMode={m => setSheet(m === 'login' ? 'login' : 'keep')} onDone={() => { if (sheet === 'login') { keep(HERE, null); keep(SECRET, null); return location.replace('/genie') } setSheet(null); post(at, 'You are signed up. Log in with your email on any device.'); void load(at) }} /></Sheet>}
+      {sheet === 'password' && me.user.email && <Sheet title="Change password" onClose={() => setSheet(null)}><ChangePassword email={me.user.email} onDone={() => { setSheet(null); post(at, 'Your password is changed. Every other browser is logged out.') }} /></Sheet>}
       {sheet === 'connect' && <Sheet title="Use Twiggy elsewhere" onClose={() => setSheet(null)}><Connect /></Sheet>}
     </div>
   )

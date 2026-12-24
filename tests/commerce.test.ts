@@ -3,7 +3,7 @@ import * as fc from 'fast-check'
 import { eq } from 'drizzle-orm'
 import { dishes, getDish, menuOf, restaurants } from '@/domain/catalog'
 import { ALLERGENS, DIETS } from '@/domain/types'
-import { authenticate, createEvalUser, evalProfile, logIn, revokeToken, signUp, signUpInput, updateProfile, type Session } from '@/server/auth'
+import { authenticate, changePassword, createEvalUser, createGuest, evalProfile, issueToken, keepGuest, logIn, passwordInput, revokeToken, signUp, signUpInput, updateProfile, type Session } from '@/server/auth'
 import { addToCart, cancelOrder, CONFIRMATION_TTL_MS, placeOrder, previewOrder, reorder, trackOrder, usuals, viewCart } from '@/server/commerce'
 import { getPlan, makePlan, swapDay } from '@/server/plan'
 import type { Db } from '@/server/db/client'
@@ -26,6 +26,33 @@ describe('accounts', () => {
     expect(await code(signUp(db, input))).toBe('EMAIL_TAKEN'); expect(await code(logIn(db, { email: 'a@test.dev', password: 'nope' }))).toBe('BAD_LOGIN'); expect(await code(logIn(db, { email: 'ghost@test.dev', password: 'nope' }))).toBe('BAD_LOGIN')
     expect((await logIn(db, { email: 'a@test.dev', password: 'correct horse' })).token).toStartWith('twg_session_')
     await revokeToken(db, token); expect(await authenticate(db, token)).toBeNull()
+  })
+  test('a guest who signs up keeps the tiffin, orders and apps, and an old bill cannot be placed', async () => {
+    const { userId, token } = await createGuest(db, evalProfile.parse({ diet: 'nonveg', city: 'Bengaluru' })), app = await issueToken(db, userId, 'mcp')
+    let s = await again(token); await addToCart(db, s, { dishId: cheap.id, quantity: 1 }); s = await again(token)
+    const first = await placeOrder(db, s.user, (await previewOrder(db, s)).confirmationId); s = await again(token)
+    await addToCart(db, s, { dishId: cheap.id, quantity: 2 }); s = await again(token); const bill = await previewOrder(db, s)
+    const input = signUpInput.parse({ email: 'keep@test.dev', password: 'correct horse', name: 'K', diet: 'veg', allergens: [], city: 'Bengaluru', address: '9 New Road' })
+    const all = await Promise.all(Array.from({ length: 5 }, async () => { try { return await keepGuest(db, userId, input) } catch (e) { return (e as AppError).code } })), won = all.filter(x => typeof x === 'object')
+    expect(won).toHaveLength(1); expect(all.filter(x => x === 'EMAIL_TAKEN')).toHaveLength(4)
+    const now = await again((won[0] as { token: string }).token); expect([now.user.id, now.user.email, now.user.diet, now.user.address, now.orders, now.cart.items[0]!.qty]).toEqual([userId, 'keep@test.dev', 'veg', '9 New Road', 1, 2])
+    expect(await authenticate(db, token)).toBeNull(); expect((await again(app)).user.id).toBe(userId)
+    expect(await code(placeOrder(db, now.user, bill.confirmationId))).toBe('CART_CHANGED'); if (first.status !== 'placed') throw new Error('not placed'); expect((await trackOrder(db, userId, first.order.order_id)).order_id).toBe(first.order.order_id)
+    expect((await logIn(db, { email: 'keep@test.dev', password: 'correct horse' })).userId).toBe(userId)
+  })
+  test('a guest cannot take an email that is in use, and stays a guest', async () => {
+    const taken = signUpInput.parse({ email: 'mine@test.dev', password: 'correct horse', name: 'M', diet: 'veg', city: 'Delhi', address: '1 Long Road' }); await signUp(db, taken)
+    const { userId, token } = await createGuest(db, evalProfile.parse({ diet: 'nonveg', city: 'Pune' }))
+    expect(await code(keepGuest(db, userId, taken))).toBe('EMAIL_TAKEN'); const s = await again(token); expect([s.user.email, s.user.city, s.user.name]).toEqual([null, 'Pune', 'Guest'])
+  })
+  test('a new password needs the old one and logs out every other browser', async () => {
+    const { userId, token } = await signUp(db, signUpInput.parse({ email: 'change@test.dev', password: 'first password', name: 'C', diet: 'veg', city: 'Delhi', address: '1 Long Road' })), other = await issueToken(db, userId, 'session'), app = await issueToken(db, userId, 'mcp'), { user } = await again(token)
+    expect(passwordInput.safeParse({ current: 'x', password: 'short' }).success).toBe(false)
+    expect(await code(changePassword(db, user, token, { current: 'wrong password', password: 'second password' }))).toBe('BAD_LOGIN'); expect(await authenticate(db, other)).not.toBeNull()
+    await changePassword(db, user, token, { current: 'first password', password: 'second password' })
+    expect(await authenticate(db, other)).toBeNull(); expect(await authenticate(db, token)).not.toBeNull(); expect(await authenticate(db, app)).not.toBeNull()
+    expect(await code(logIn(db, { email: 'change@test.dev', password: 'first password' }))).toBe('BAD_LOGIN'); expect(await code(logIn(db, { email: 'change@test.dev', password: 'second password' }))).toBe('OK')
+    const guest = await createGuest(db, evalProfile.parse({ diet: 'veg', city: 'Delhi' })); expect(await code(changePassword(db, (await again(guest.token)).user, guest.token, { current: '', password: 'second password' }))).toBe('BAD_LOGIN')
   })
   test('bad, expired and wrong-kind tokens are refused', async () => {
     const { token } = await person()

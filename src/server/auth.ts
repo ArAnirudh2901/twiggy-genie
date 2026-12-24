@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto'
-import { and, eq, gt, inArray, sql, type SQLWrapper } from 'drizzle-orm'
+import { and, eq, gt, inArray, isNull, ne, sql, type SQLWrapper } from 'drizzle-orm'
 import { z } from 'zod'
 import { normaliseAllergens } from '@/domain/allergens'
 import { pinInCity } from '@/domain/geo'
@@ -41,9 +41,11 @@ const profile = {
 export const evalProfile = z.object({ ...profile, diet: diet.default('nonveg'), city: city.default('Bengaluru') })
 export const profileInput = z.object({ ...profile, name: z.string().trim().min(1).max(60), address: z.string().trim().min(5).max(200) })
 export const signUpInput = profileInput.extend({ email: z.email().max(200).transform(e => e.toLowerCase()), password: z.string().min(10, 'Use at least 10 characters.').max(200) })
+export const passwordInput = z.object({ current: z.string().max(200), password: signUpInput.shape.password })
 export const logInInput = z.object({ email: z.string().max(200).transform(e => e.trim().toLowerCase()), password: z.string().max(200) })
 
 const place = (p: { city: City; address?: string | null; lat?: number | null; lng?: number | null }) => ({ address: p.address || `${p.city} city centre`, ...pinInCity(p.city, { lat: p.lat ?? NaN, lng: p.lng ?? NaN }) })
+const rulesOf = (p: Omit<z.infer<typeof evalProfile>, 'name'>) => ({ diet: p.diet, allergens: p.allergens, city: p.city, budget: p.budget, kitchen: p.kitchen, ...place(p) })
 
 function newToken(userId: string, kind: TokenKind, now = new Date(), cartId?: string) {
   const token = `twg_${kind}_${randomBytes(32).toString('base64url')}`
@@ -54,25 +56,50 @@ export async function issueToken(db: Db, userId: string, kind: TokenKind, now?: 
   await db.insert(tokens).values(row)
   return token
 }
+const orTaken = (e: unknown) => (isTaken(e, 'users_email_unique') ? new AppError('EMAIL_TAKEN', 'That email already has an account. Log in instead.') : e)
 async function createUser(db: Db, values: typeof users.$inferInsert, kind: TokenKind) {
   const userId = randomUUID(), { token, row } = newToken(userId, kind)
   try {
     await atomic(db, (tx, last) => last(tx.insert(users).values({ ...values, id: userId }), tx.insert(carts).values({ userId, main: true }), tx.insert(tokens).values(row)))
-  } catch (e) { throw isTaken(e, 'users_email_unique') ? new AppError('EMAIL_TAKEN', 'That email already has an account. Log in instead.') : e }
+  } catch (e) { throw orTaken(e) }
   return { userId, token }
 }
 export async function signUp(db: Db, input: z.infer<typeof signUpInput>) {
   const { password, email, name, ...p } = input
-  return createUser(db, { email, name, passwordHash: await hashPassword(password), diet: p.diet, allergens: p.allergens, city: p.city, budget: p.budget, kitchen: p.kitchen, ...place(p) }, 'session')
+  return createUser(db, { email, name, passwordHash: await hashPassword(password), ...rulesOf(p) }, 'session')
 }
-export const createEvalUser = (db: Db, p: z.infer<typeof evalProfile>) => createUser(db, { name: 'Eval user', isEval: true, diet: p.diet, allergens: p.allergens, city: p.city, budget: p.budget, kitchen: p.kitchen, ...place(p) }, 'eval')
+/**
+ * Turns a guest into an account in place, so the chats, orders and tiffin stay. The guest's earlier logins end.
+ * The address changes too, so a bill shown before cannot be placed any more.
+ */
+export async function keepGuest(db: Db, userId: string, { password, email, name, ...p }: z.infer<typeof signUpInput>) {
+  const passwordHash = await hashPassword(password), { token, row } = newToken(userId, 'session')
+  try {
+    await atomic(db, async (tx, last) => {
+      const [kept] = await tx.update(users).set({ email, name, passwordHash, ...rulesOf(p) }).where(and(eq(users.id, userId), isNull(users.email))).returning({ id: users.id })
+      if (!kept) throw new AppError('EMAIL_TAKEN', 'This account is already saved. Log in instead.')
+      await last(tx.delete(tokens).where(and(eq(tokens.userId, userId), eq(tokens.kind, 'session'))), tx.insert(tokens).values(row), tx.update(carts).set({ version: sql`${carts.version} + 1` }).where(eq(carts.userId, userId)))
+    })
+  } catch (e) { throw orTaken(e) }
+  return { userId, token }
+}
+export const createEvalUser = (db: Db, p: z.infer<typeof evalProfile>) => createUser(db, { name: 'Eval user', isEval: true, ...rulesOf(p) }, 'eval')
 /** A real account without an email, so people can try Genie before signing up. */
-export const createGuest = (db: Db, p: z.infer<typeof evalProfile>) => createUser(db, { name: 'Guest', diet: p.diet, allergens: p.allergens, city: p.city, budget: p.budget, kitchen: p.kitchen, ...place(p) }, 'session')
+export const createGuest = (db: Db, p: z.infer<typeof evalProfile>) => createUser(db, { name: 'Guest', ...rulesOf(p) }, 'session')
 export async function logIn(db: Db, input: z.infer<typeof logInInput>) {
   const [u] = await db.select({ id: users.id, hash: users.passwordHash }).from(users).where(eq(users.email, input.email))
   const ok = await checkPassword(input.password, u?.hash ?? DECOY)
   if (!u?.hash || !ok) throw new AppError('BAD_LOGIN', 'Email or password is wrong.')
   return { userId: u.id, token: await issueToken(db, u.id, 'session') }
+}
+/** Logs out every other browser, because a password is often changed when someone else may know it. */
+export async function changePassword(db: Db, user: User, token: string, input: z.infer<typeof passwordInput>) {
+  if (!user.passwordHash || !(await checkPassword(input.current, user.passwordHash))) throw new AppError('BAD_LOGIN', 'Your current password is wrong.')
+  const passwordHash = await hashPassword(input.password)
+  await atomic(db, (tx, last) => last(
+    tx.update(users).set({ passwordHash }).where(eq(users.id, user.id)),
+    tx.delete(tokens).where(and(eq(tokens.userId, user.id), eq(tokens.kind, 'session'), ne(tokens.hash, hashToken(token)))),
+  ))
 }
 export const orderCount = (userId: SQLWrapper) => sql<number>`(select count(*)::int from ${orders} where ${orders.userId} = ${userId} and not ${orders.private} and not exists (select 1 from ${orderEvents} where ${orderEvents.orderId} = ${orders.id} and ${orderEvents.status} = 'CANCELLED'))`
 /** Tokens hold 256 random bits, so guessing one is hopeless. Anything of another shape is refused without asking the database. */
@@ -115,7 +142,7 @@ export const revokeKind = (db: Db, userId: string, kind: TokenKind, cartId?: str
 /** Changing the profile also bumps the cart version, so an old preview cannot be placed under new rules. */
 export async function updateProfile(db: Db, userId: string, p: z.infer<typeof profileInput>) {
   await atomic(db, (tx, last) => last(
-    tx.update(users).set({ name: p.name, diet: p.diet, allergens: p.allergens, city: p.city, budget: p.budget, kitchen: p.kitchen, ...place(p) }).where(eq(users.id, userId)),
+    tx.update(users).set({ name: p.name, ...rulesOf(p) }).where(eq(users.id, userId)),
     tx.update(carts).set({ version: sql`${carts.version} + 1` }).where(eq(carts.userId, userId)),
   ))
 }

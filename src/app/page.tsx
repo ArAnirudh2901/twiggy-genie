@@ -28,7 +28,7 @@ export default function Home() {
     <div className="landing">
       <header className="top night">
         <Link href="/" className="brand"><Mark size={40} />Twiggy Genie</Link>
-        <nav aria-label="Main"><a href="#price">Prices</a><a href="#rules">Food rules</a><Link href="/genie">Open Genie</Link></nav>
+        <nav aria-label="Main"><a href="#price">Prices</a><a href="#rules">Food rules</a><Link href="/genie?login" className="new">Log in</Link><Link href="/genie?signup" className="new join-up">Sign up</Link><Link href="/genie" className="back">Open Genie</Link></nav>
       </header>
       <main>
         <Hero pool={pool} />
