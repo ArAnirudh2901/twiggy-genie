@@ -64,8 +64,11 @@ export async function atomic<T>(db: Db, work: (tx: Db, last: Last) => Promise<T>
   } catch (e) { await send('rollback').then(() => client.release(), () => client.release(true)); throw e }
 }
 
+/** Neon's address says `require`, which the next major version of pg will read as "do not check the certificate". */
+export const checkedTls = (url: string) => url.replace(/\bsslmode=(?:prefer|require|verify-ca)\b/, 'sslmode=verify-full')
+
 export function openPool(url: string): Pool {
-  const pool = new Pool({ connectionString: url, pipeline: true, max: 5, idleTimeoutMillis: 5000, connectionTimeoutMillis: 5000, query_timeout: 10_000 })
+  const pool = new Pool({ connectionString: checkedTls(url), pipeline: true, max: 5, idleTimeoutMillis: 5000, connectionTimeoutMillis: 5000, query_timeout: 10_000 })
   // Without a listener, one dropped idle connection ends the whole process.
   pool.on('error', e => log('warn', 'idle database connection lost', {}, e))
   return pool

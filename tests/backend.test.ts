@@ -9,7 +9,7 @@ import { runTurn } from '@/server/agent/turn'
 import { admit, authenticate, createEvalUser, createGuest, evalProfile, issueToken, signUp, signUpInput } from '@/server/auth'
 import { claimTurn, openChat } from '@/server/chats'
 import { addToCart, placeOrder, previewOrder } from '@/server/commerce'
-import { atomic, isTransient, steady, together, type Db } from '@/server/db/client'
+import { atomic, checkedTls, isTransient, steady, together, type Db } from '@/server/db/client'
 import { confirmations, orders, rateLimits, tokens, traces, users } from '@/server/db/schema'
 import { AppError } from '@/server/errors'
 import { LIMITS, network, spend, within } from '@/server/limits'
@@ -68,6 +68,11 @@ describe('rate limits', () => {
     const no = await ask(a.token), yes = await ask(b.token); expect(no.status).toBe(429); expect(Number(no.headers.get('retry-after'))).toBeGreaterThan(0); expect((await no.json()).error.data.code).toBe('RATE_LIMITED')
     expect([yes.status, yes.headers.get('ratelimit-limit'), yes.headers.get('ratelimit-remaining')]).toEqual([200, String(max), String(max - 1)]); expect(yes.headers.get('x-request-id')).toBeTruthy()
   })
+})
+
+test('the database certificate is always checked', () => {
+  expect(checkedTls('postgres://u:p@h/db?sslmode=require&channel_binding=require')).toBe('postgres://u:p@h/db?sslmode=verify-full&channel_binding=require')
+  expect(checkedTls('postgres://u:p@localhost/db')).toBe('postgres://u:p@localhost/db')
 })
 
 describe('many queries in one trip', () => {

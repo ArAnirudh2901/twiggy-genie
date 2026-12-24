@@ -8,11 +8,14 @@ Three pieces in one Next.js app:
 - **Twiggy MCP server** at `/mcp`: eight tools for Claude, Cursor or any MCP client.
 - **Genie**: a chat app that uses the same MCP tools, with live tool calls, a live cart and live order tracking.
 
+**Live:** https://twiggy-genie-mu-mocha.vercel.app
+
 How it is built and why: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Get a test token
 
 ```bash
+URL=https://twiggy-genie-mu-mocha.vercel.app
 curl -X POST $URL/api/eval/token \
   -H 'content-type: application/json' \
   -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
@@ -37,13 +40,13 @@ npx @modelcontextprotocol/inspector --cli $URL/mcp --transport http \
 Cursor, in `.cursor/mcp.json`:
 
 ```json
-{ "mcpServers": { "twiggy": { "url": "URL/mcp", "headers": { "Authorization": "Bearer TOKEN" } } } }
+{ "mcpServers": { "twiggy": { "url": "https://twiggy-genie-mu-mocha.vercel.app/mcp", "headers": { "Authorization": "Bearer TOKEN" } } } }
 ```
 
 Claude Desktop, in `claude_desktop_config.json`:
 
 ```json
-{ "mcpServers": { "twiggy": { "command": "npx", "args": ["-y", "mcp-remote", "URL/mcp", "--header", "Authorization:${AUTH}"], "env": { "AUTH": "Bearer TOKEN" } } } }
+{ "mcpServers": { "twiggy": { "command": "npx", "args": ["-y", "mcp-remote", "https://twiggy-genie-mu-mocha.vercel.app/mcp", "--header", "Authorization:${AUTH}"], "env": { "AUTH": "Bearer TOKEN" } } } }
 ```
 
 | Tool | What it does |
@@ -144,6 +147,18 @@ On Vercel every question to the database crosses a network, so the number of tri
 | `search_restaurants`, `view_cart` | 2 | 1 | 8 ms | 5 to 6 ms |
 | `place_order` | 13 | 3 | 40 ms | 14 ms |
 | `track_order` | 5 | 2 | 14 ms | 9 ms |
+
+The live site, measured from India on 24 December 2026. `/api/health` does almost no work, so its time is mostly the distance to Singapore. Eight people ordered at the same time, 24 orders in all.
+
+| Request | Median | 95th percentile |
+| --- | --- | --- |
+| `/api/health` | 138 ms | 177 ms |
+| `search_restaurants` | 141 ms | 1,040 ms (first calls, while new servers start) |
+| `place_order` | 144 ms | 190 ms |
+| `track_order` | 136 ms | 226 ms |
+| Landing page | 51 ms | 108 ms |
+
+A server that has just started takes about one second for its first answer.
 
 `/ops` shows live figures for the last seven days: speed by model and prompt version, how turns ended, and what the guards stopped.
 
