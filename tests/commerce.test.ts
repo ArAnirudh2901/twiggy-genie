@@ -45,12 +45,12 @@ describe('accounts', () => {
     const { userId, token } = await createGuest(db, evalProfile.parse({ diet: 'nonveg', city: 'Pune' }))
     expect(await code(keepGuest(db, userId, taken))).toBe('EMAIL_TAKEN'); const s = await again(token); expect([s.user.email, s.user.city, s.user.name]).toEqual([null, 'Pune', 'Guest'])
   })
-  test('a new password needs the old one and logs out every other browser', async () => {
+  test('a new password needs the old one and ends every other login, app tokens included', async () => {
     const { userId, token } = await signUp(db, signUpInput.parse({ email: 'change@test.dev', password: 'first password', name: 'C', diet: 'veg', city: 'Delhi', address: '1 Long Road' })), other = await issueToken(db, userId, 'session'), app = await issueToken(db, userId, 'mcp'), { user } = await again(token)
     expect(passwordInput.safeParse({ current: 'x', password: 'short' }).success).toBe(false)
     expect(await code(changePassword(db, user, token, { current: 'wrong password', password: 'second password' }))).toBe('BAD_LOGIN'); expect(await authenticate(db, other)).not.toBeNull()
     await changePassword(db, user, token, { current: 'first password', password: 'second password' })
-    expect(await authenticate(db, other)).toBeNull(); expect(await authenticate(db, token)).not.toBeNull(); expect(await authenticate(db, app)).not.toBeNull()
+    expect(await authenticate(db, other)).toBeNull(); expect(await authenticate(db, token)).not.toBeNull(); expect(await authenticate(db, app)).toBeNull()
     expect(await code(logIn(db, { email: 'change@test.dev', password: 'first password' }))).toBe('BAD_LOGIN'); expect(await code(logIn(db, { email: 'change@test.dev', password: 'second password' }))).toBe('OK')
     const guest = await createGuest(db, evalProfile.parse({ diet: 'veg', city: 'Delhi' })); expect(await code(changePassword(db, (await again(guest.token)).user, guest.token, { current: '', password: 'second password' }))).toBe('BAD_LOGIN')
   })

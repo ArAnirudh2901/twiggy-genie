@@ -1,4 +1,4 @@
-import googleG from './google-g.png'
+import googleG from './google-g.webp'
 import type { CSSProperties, ReactNode } from 'react'
 
 /** Everything drawn in the app comes from one object: a steel tiffin carrier and the food inside it. */
@@ -38,6 +38,8 @@ export const PlugIcon = (p: P) => <Ico {...p}><path d="M9 3v5M15 3v5M6.500 8h11v
 export const ChatsIcon = (p: P) => <Ico {...p}><path d="M4 5h11a1.500 1.500 0 0 1 1.500 1.500v5A1.500 1.500 0 0 1 15 13H8.500L5 16v-3H4a1.500 1.500 0 0 1-1.500-1.500v-5A1.500 1.500 0 0 1 4 5z" /><path d="M19.500 9.500h.5a1.500 1.500 0 0 1 1.500 1.500v5a1.500 1.500 0 0 1-1.500 1.500h-1v3l-3.500-3H11" /></Ico>
 export const TrashIcon = (p: P) => <Ico {...p}><path d="M5 7h14M9.500 7V4.500h5V7M7 7l.8 12.500h8.400L17 7M10.500 11v5M13.500 11v5" /></Ico>
 export const MaskIcon = (p: P) => <Ico {...p}><path d="M3 8.500C6 7 9 7 12 8.500c3-1.500 6-1.500 9 0 .3 4.800-1.700 8-4.800 8-2 0-2.700-2.300-4.200-2.300S9.800 16.500 7.800 16.500c-3.100 0-5.100-3.200-4.800-8z" /><path d="M6.800 11.800c1-.6 2-.6 3 0M14.200 11.800c1-.6 2-.6 3 0" /></Ico>
+export const HeartIcon = (p: P) => <Ico {...p}><path d="M12 20C6.500 16 3.500 12.800 3.500 9.200A4.500 4.500 0 0 1 12 7a4.500 4.500 0 0 1 8.500 2.200c0 3.600-3 6.800-8.500 10.800z" /></Ico>
+export const NeverIcon = (p: P) => <Ico {...p}><circle cx="12" cy="12" r="8.500" /><path d="m6 6 12 12" /></Ico>
 export const StopIcon = (p: P) => <Ico {...p}><rect x="7" y="7" width="10" height="10" rx="1.500" fill="currentColor" /></Ico>
 
 /** The food marks printed on every packet in India: green dot, brown triangle. Egg is shown with its own shape. */

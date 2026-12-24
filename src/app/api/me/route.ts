@@ -1,7 +1,10 @@
 import { waitUntil } from '@vercel/functions'
-import { profileInput, updateProfile } from '@/server/auth'
+import { cookies } from 'next/headers'
+import { z } from 'zod'
+import { deleteAccount, profileInput, updateProfile } from '@/server/auth'
 import { sweepNowAndThen } from '@/server/chats'
-import { chatFrom, signedIn } from '@/server/http'
+import { chatFrom, COOKIE, signedIn } from '@/server/http'
+import { spend } from '@/server/limits'
 import { readJson } from '@/server/pipeline'
 import { resume, screen } from '@/server/screen'
 
@@ -13,5 +16,14 @@ export const GET = signedIn('read', async ({ request, db, session }) => {
 })
 export const PUT = signedIn('write', async ({ request, db, session }) => {
   await updateProfile(db, session.user.id, await readJson(request, profileInput))
+  return Response.json({ ok: true })
+})
+const goodbye = z.object({ password: z.string().max(200).optional() })
+/** Deletes the account and everything in it. Guesses at the password count as login tries. */
+export const DELETE = signedIn('write', async ({ request, db, session }) => {
+  const { password } = await readJson(request, goodbye)
+  if (session.user.passwordHash) await spend(db, 'login', session.user.id)
+  await deleteAccount(db, session.user, password);
+  (await cookies()).delete(COOKIE)
   return Response.json({ ok: true })
 })

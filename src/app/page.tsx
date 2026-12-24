@@ -2,17 +2,20 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { CITIES } from '@/domain/types'
 import { examplePool } from '@/server/agent/suggest'
+import { hasGoogle } from '@/server/google'
 import { counts, deals, noMeat, proof, refusals, wall, week } from '@/server/landing'
+import { SOURCE } from '@/site'
 import { rupees } from '@/ui/api'
 import { Mark } from '@/ui/art'
 import { Command } from '@/ui/landing/Command'
+import { Door } from '@/ui/landing/Door'
 import { DealBill } from '@/ui/landing/Deal'
 import { Katori } from '@/ui/Katori'
 import { Hero } from '@/ui/landing/Hero'
 import { Wall } from '@/ui/landing/Wall'
 import './landing.css'
 
-export const metadata: Metadata = { title: { absolute: 'Twiggy Genie: order food in one sentence' } }
+export const metadata: Metadata = { title: { absolute: 'Twiggy Genie: order food in one sentence' }, alternates: { canonical: '/' } }
 
 // Built once with the page. Each visitor's browser picks its own example from it.
 const pool = examplePool()
@@ -28,7 +31,7 @@ export default function Home() {
     <div className="landing">
       <header className="top night">
         <Link href="/" className="brand"><Mark size={40} />Twiggy Genie</Link>
-        <nav aria-label="Main"><a href="#price">Prices</a><a href="#rules">Food rules</a><Link href="/genie?login" className="new">Log in</Link><Link href="/genie?signup" className="new join-up">Sign up</Link><Link href="/genie" className="back">Open Genie</Link></nav>
+        <nav aria-label="Main"><a href="#price">Prices</a><a href="#rules">Food rules</a><Door google={hasGoogle()} /></nav>
       </header>
       <main>
         <Hero pool={pool} />
@@ -69,7 +72,7 @@ export default function Home() {
       </main>
       <footer className="foot night">
         <p className="brand"><Mark size={40} />Twiggy Genie</p>
-        <nav aria-label="Footer"><a href="#price">Prices</a><a href="#rules">Food rules</a><a href="#developers">Developers</a></nav>
+        <nav aria-label="Footer"><a href="#price">Prices</a><a href="#rules">Food rules</a><a href="#developers">Developers</a><Link href="/help">Help</Link><Link href="/privacy">Privacy</Link><Link href="/terms">Terms</Link><a href={SOURCE} rel="noreferrer">Source code</a></nav>
         <p className="fine">Twiggy is a demo in {listed(CITIES)}. Its {counts.restaurants} restaurants, {counts.dishes.toLocaleString('en-IN')} dishes, prices and deliveries are simulated, and no real money or food changes hands. If an allergy is serious, always check with the restaurant.</p>
       </footer>
     </div>

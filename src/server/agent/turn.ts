@@ -6,7 +6,7 @@ import { search } from '@/domain/search'
 import { readUtterance, type Utterance } from '@/domain/utterance'
 import type { Session } from '../auth'
 import type { Talk } from '../chats'
-import { clearCart, rulesFor, setLimits, usuals, viewCart, type CartView, type OrderView } from '../commerce'
+import { clearCart, eaterFor, rulesFor, setLimits, usuals, viewCart, type CartView, type OrderView } from '../commerce'
 import { together, type Db } from '../db/client'
 import { carts, conversations, traces } from '../db/schema'
 import { log } from '../log'
@@ -76,7 +76,7 @@ export async function* runTurn(ctx: TurnContext, input: TurnInput): AsyncGenerat
   let reply = '', firstMs = 0, llmCalls = 0, model = 'code', outcome = 'answered', nextPending: Pending = null, hinglish = text ? u.hinglish : state.hinglish
   const mark = () => { firstMs ||= Math.max(1, Math.round(performance.now() - started)) }
   const speak = (s: (h: boolean) => string): GenieEvent => { mark(); const line = s(hinglish); reply = reply ? `${reply.trim()} ${line}` : line; return { type: 'text', delta: (reply === line ? '' : ' ') + line } }
-  const eater = () => ({ ...rulesFor(user, session.cart), city: user.city, location: { lat: user.lat, lng: user.lng } })
+  const eater = () => eaterFor(user, session.cart)
   let seq = 0
   async function* use(name: string, args: Record<string, unknown> = {}): AsyncGenerator<GenieEvent, ToolOutcome> {
     const id = `t${++seq}`, t0 = performance.now(); mark(); toolNames.push(name)

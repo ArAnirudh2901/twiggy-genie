@@ -1,11 +1,11 @@
 import { randomBytes } from 'node:crypto'
 import { and, desc, eq, getTableColumns, gt, inArray, isNull, or, sql, type SQL } from 'drizzle-orm'
-import { getDish, getRestaurant, kitchenFits } from '@/domain/catalog'
+import { getDish, getRestaurant, kitchenFits, twinsOf } from '@/domain/catalog'
 import { etaMinutes, travelMinutes } from '@/domain/geo'
 import { canCancel, schedule, STAGES, statusAt, type OrderEvent } from '@/domain/lifecycle'
 import { bill, smartAdds, withCode, type AppliedOffer, type Bill, type Line, type SmartAdd } from '@/domain/offers'
 import { MAX_QTY, SECOND_CONFIRM_ABOVE, stepUpReasons, stricter, stricterKitchen, unverifiable, violations, type StepUpReason } from '@/domain/policy'
-import type { Diet, Dish, FoodRules, Kitchen, Restaurant } from '@/domain/types'
+import type { Diet, Dish, Eater, FoodRules, Kitchen, Restaurant } from '@/domain/types'
 import { orderCount, type Cart, type Session, type User } from './auth'
 import { atomic, steady, together, type Db } from './db/client'
 import { carts, confirmations, orderEvents, orderItems, orders, users, type CartItem, type OrderSnapshot } from './db/schema'
@@ -19,6 +19,8 @@ export interface AddInput { dishId: string; quantity: number; mode?: 'add' | 'se
 type Rules = Pick<Cart, 'avoidAllergens' | 'diet' | 'kitchen'>
 export type Shopper = Pick<Session, 'user' | 'cart' | 'orders'>
 export const rulesFor = (user: User, cart: Rules, by?: CartItem['by']): FoodRules => ({ diet: by?.diet ?? stricter(user.diet, cart.diet), allergens: [...new Set([...user.allergens, ...cart.avoidAllergens, ...(by?.allergens ?? [])])], kitchen: stricterKitchen(user.kitchen, cart.kitchen) })
+/** Everything a search needs to know about a person: their rules, where they are and what they like. */
+export const eaterFor = (user: User, cart: Rules): Eater => ({ ...rulesFor(user, cart), city: user.city, location: { lat: user.lat, lng: user.lng }, loved: new Set(user.loved.flatMap(twinsOf)), disliked: new Set(user.disliked.flatMap(twinsOf)) })
 const linesOf = (items: readonly CartItem[]): Line[] => items.map(i => ({ dish: getDish(i.dishId)!, qty: i.qty }))
 const offerContext = (orders: number) => ({ fifth: orders % 5 === 4 })
 const billOf = (restaurantId: string | null, items: readonly CartItem[], orders: number): Bill => (restaurantId && items.length ? bill(restaurantId, linesOf(items), offerContext(orders)) : { subtotal: 0, best: null, to_pay: 0 })
@@ -83,9 +85,11 @@ export function addToCart(db: Db, s: Shopper, input: AddInput): Promise<Cart> {
   if (!Number.isInteger(input.quantity) || input.quantity < 0 || input.quantity > MAX_QTY || (input.quantity === 0 && input.mode !== 'set')) throw new AppError('QUANTITY_LIMIT', `Quantity must be between 1 and ${MAX_QTY} for each dish.`)
   return editCart(db, s, cart => {
     const limits = { avoidAllergens: [...new Set([...cart.avoidAllergens, ...(input.limits?.avoidAllergens ?? [])])].sort(), maxTotal: input.limits?.maxTotal === undefined ? cart.maxTotal : input.limits.maxTotal, maxEta: input.limits?.maxEta === undefined ? cart.maxEta : input.limits.maxEta, diet: cart.diet, kitchen: cart.kitchen }
-    const same = (i: CartItem) => i.dishId === dish.id && i.by?.name === input.by?.name
+    const own = (i: CartItem) => i.dishId === dish.id && (input.by?.id ? i.by?.id === input.by.id : i.by?.name === input.by?.name)
+    // The owner of the cart may also change a dish that a friend added. The friend's own food rules still hold for it.
+    const target = cart.items.find(own) ?? (!input.by && input.mode === 'set' ? cart.items.find(i => i.dishId === dish.id) : undefined), by = target?.by ?? input.by, same = (i: CartItem) => (target ? i === target : own(i))
     if (input.quantity === 0) { const items = cart.items.filter(i => !same(i)); return { ...limits, items, restaurantId: items.length ? cart.restaurantId : null } }
-    assertServable(s.user, limits, dish, restaurant, input.by)
+    assertServable(s.user, limits, dish, restaurant, by)
     let items = cart.items
     if (cart.restaurantId && cart.restaurantId !== restaurant.id && items.length) {
       if (!input.replaceCart) throw new AppError('DIFFERENT_RESTAURANT', `The cart already has food from ${getRestaurant(cart.restaurantId)?.name}. One order is one restaurant. Ask the user, then call again with replace_cart: true.`)
@@ -93,7 +97,7 @@ export function addToCart(db: Db, s: Shopper, input: AddInput): Promise<Cart> {
     }
     const existing = items.find(same), qty = input.mode === 'set' ? input.quantity : (existing?.qty ?? 0) + input.quantity
     if (qty > MAX_QTY || (!existing && items.length >= MAX_LINES)) throw new AppError('QUANTITY_LIMIT', `At most ${MAX_QTY} of one dish and ${MAX_LINES} different dishes fit in one order.`)
-    items = existing ? items.map(i => (same(i) ? { ...i, qty } : i)) : [...items, { dishId: dish.id, qty, ...(input.by ? { by: input.by } : {}) }]
+    items = existing ? items.map(i => (same(i) ? { ...i, qty } : i)) : [...items, { dishId: dish.id, qty, ...(by ? { by } : {}) }]
     assertLimits(items, limits, restaurant, s.user, billOf(restaurant.id, items, s.orders).to_pay)
     return { ...limits, items, restaurantId: restaurant.id }
   })
@@ -181,7 +185,7 @@ const eventsOf = sql<{ status: OrderEvent['status']; at: number }[]>`(select coa
 const orderRow = { ...getTableColumns(orders), items: itemsOf, events: eventsOf }
 const datesOf = (events: { status: OrderEvent['status']; at: number }[]): OrderEvent[] => events.map(e => ({ status: e.status, at: new Date(e.at) }))
 /** Orders with their dishes and stages in one query, so all three always belong together. */
-async function readOrders(db: Db, userId: string, which: SQL | undefined, limit: number, now: Date): Promise<OrderView[]> {
+export async function readOrders(db: Db, userId: string, which: SQL | undefined, limit: number, now: Date): Promise<OrderView[]> {
   const rows = await db.select(orderRow).from(orders).where(and(eq(orders.userId, userId), which)).orderBy(desc(orders.placedAt)).limit(limit)
   return rows.map(({ items, events, ...o }) => orderView(o, items, datesOf(events), now))
 }

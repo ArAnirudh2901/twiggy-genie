@@ -50,6 +50,13 @@
       "when": 1798120416101,
       "tag": "0006_complete_inhumans",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798128525300,
+      "tag": "0007_taste",
+      "breakpoints": true
     }
   ]
 }

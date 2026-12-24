@@ -10,7 +10,7 @@ const TITLE = { guest: 'What should Genie know about you?', google: 'What should
 const ACTION: Record<Mode, string> = { guest: 'Start ordering', google: 'Start ordering', signup: 'Sign up', login: 'Log in', keep: 'Sign up', edit: 'Save changes' }
 const DIET_MARK: Record<string, string> = { veg: 'veg', jain: 'veg', eggetarian: 'egg', nonveg: 'nonveg' }
 const Field = ({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) => <label className="field"><span>{label}</span>{children}{hint && <small>{hint}</small>}</label>
-function Password({ label, name = 'password', fresh = false, google = false }: { label: string; name?: string; fresh?: boolean; google?: boolean }) {
+export function Password({ label, name = 'password', fresh = false, google = false }: { label: string; name?: string; fresh?: boolean; google?: boolean }) {
   const id = useId(), [shown, setShown] = useState(false)
   return <div className="field"><label htmlFor={id}>{label}</label><div className="secret"><input id={id} name={name} type={shown ? 'text' : 'password'} required minLength={fresh ? 10 : 1} maxLength={200} autoComplete={fresh ? 'new-password' : 'current-password'} autoCapitalize="none" spellCheck={false} aria-describedby={fresh ? `${id}-hint` : undefined} /><button type="button" aria-pressed={shown} aria-label="Show password" onClick={() => setShown(!shown)}>{shown ? 'Hide' : 'Show'}</button></div>{fresh && <small id={`${id}-hint`}>At least 10 characters. Save it in your browser. {google ? 'If you forget it, only a Gmail or Google Workspace address can still get in, with the Google button.' : 'A forgotten password cannot be reset yet.'}</small>}</div>
 }
@@ -21,7 +21,7 @@ export function ChangePassword({ email, google, onDone }: { email: string; googl
     const f = new FormData(e.currentTarget)
     try { await api('/api/auth/password', { current: String(f.get('current')), password: String(f.get('password')) }); onDone() } catch (x) { setError((x as Error).message); setBusy(false) }
   }
-  return <form className="setup" onSubmit={submit}><input type="email" autoComplete="username" value={email} readOnly hidden /><Password label="Current password" name="current" /><Password label="New password" fresh google={google} /><p className="fine">Every other browser is logged out.</p>{error && <p className="error" role="alert">{error}</p>}<button className="btn primary wide" disabled={busy}>Change password</button></form>
+  return <form className="setup" onSubmit={submit}><input type="email" autoComplete="username" value={email} readOnly hidden /><Password label="Current password" name="current" /><Password label="New password" fresh google={google} /><p className="fine">Every other browser and connected app is logged out.</p>{error && <p className="error" role="alert">{error}</p>}<button className="btn primary wide" disabled={busy}>Change password</button></form>
 }
 
 export function FoodRulesFields({ diet, allergens }: { diet?: string; allergens?: string[] }) {
@@ -39,7 +39,7 @@ export const readRules = (f: FormData) => ({ diet: String(f.get('diet')), allerg
 
 /** The city a visitor already chose on the landing page. */
 const startCity = () => { try { const c = sessionStorage.getItem('twiggy-city'); return CITIES.find(x => x === c) ?? CITIES[0] } catch { return CITIES[0] } }
-export function Setup({ mode, me, google = false, problem = '', onMode, onDone }: { mode: Mode; me?: Me; google?: boolean; problem?: string; onMode?: (m: Mode) => void; onDone: (first?: Me) => void }) {
+export function Setup({ mode, me, bare = false, google = false, problem = '', onMode, onDone }: { mode: Mode; me?: Me; bare?: boolean; google?: boolean; problem?: string; onMode?: (m: Mode) => void; onDone: (first?: Me) => void }) {
   const [error, setError] = useState(problem), [busy, setBusy] = useState(false), [pin, setPin] = useState<{ lat: number; lng: number } | null>(null), [pinNote, setPinNote] = useState('')
   const u = me?.user, account = mode === 'signup' || mode === 'edit' || mode === 'keep', rules = mode !== 'login' && mode !== 'keep', byEmail = mode === 'login' || mode === 'signup' || mode === 'keep'
   const others: Mode[] = mode === 'edit' ? [] : mode === 'google' ? ['guest'] : me ? [mode === 'keep' ? 'login' : 'keep'] : (['login', 'signup', 'guest'] as const).filter(m => m !== mode)
@@ -61,7 +61,7 @@ export function Setup({ mode, me, google = false, problem = '', onMode, onDone }
   const locate = () => { setPinNote('Finding you…'); navigator.geolocation.getCurrentPosition(p => { setPin({ lat: p.coords.latitude, lng: p.coords.longitude }); setPinNote('Location set. It is used only for delivery times.') }, () => setPinNote('Location is blocked in your browser. The city centre will be used.'), { timeout: 8000 }) }
   return (
     <form className="setup" onSubmit={submit}>
-      {mode !== 'edit' && mode !== 'keep' && !me && <div className="setup-head"><Mark size={52} /><h1>{TITLE[mode]}</h1>{mode === 'google' && <p>Google knows your name and email, but not what you eat. This is the last step.</p>}{(mode === 'guest' || mode === 'google') && <p>Genie follows these on every order. You can change them later.</p>}</div>}
+      {mode !== 'edit' && mode !== 'keep' && !me && !bare && <div className="setup-head"><Mark size={52} /><h1>{TITLE[mode]}</h1>{mode === 'google' && <p>Google knows your name and email, but not what you eat. This is the last step.</p>}{(mode === 'guest' || mode === 'google') && <p>Genie follows these on every order. You can change them later.</p>}</div>}
       {mode === 'keep' && <p>Your chats, orders and tiffin stay as they are, and you can log in on any device.</p>}
       {me && mode === 'login' && <p className="warn">The chats and orders you made as a guest stay behind when you log in. To keep them, sign up instead.</p>}
       {others.length > 0 && <p className="switch">{others.map(m => <button key={m} type="button" onClick={() => onMode?.(m)}>{m === 'login' ? 'Log in' : m === 'guest' ? 'Order as a guest' : 'Sign up'}</button>)}</p>}

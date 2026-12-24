@@ -1,29 +1,17 @@
 'use client'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import type { BundlePrice } from '@/domain/offers'
-import type { CartView } from '@/server/commerce'
 import type { PlanDay } from '@/server/plan'
-import { api, dishName, dishSize, rupees, type Me } from './api'
-import { ClockIcon, FoodMark, Katori, Spice, Thinking } from './art'
+import { dishName, dishSize, rupees, type Me, type Verdict } from './api'
+import { ClockIcon, FoodMark, HeartIcon, Katori, Spice, Thinking } from './art'
+import { fetchMenu, type Item, type Kitchen, type Menu } from './menu'
+import { Deal } from './Tiffin'
 import { Week } from './Week'
 
-interface Item { id: string; name: string; price: number; veg_type: string; spice: number; eta: number; rating: number; course: string; light: boolean; bundle: BundlePrice | null }
-interface Kitchen { id: string; name: string; cuisine: string; rating: number; km: number; kitchen: 'any' | 'no_meat' | 'pure_veg'; offer: string; dishes: Item[] }
-interface Menu { kitchens: Kitchen[]; hidden: number; no_meat: number; pure_veg: number }
 const DISH_FILTERS: [string, (d: Item) => boolean][] = [['Under ₹200', d => d.price <= 200], ['Within 30 min', d => d.eta <= 30], ['Light', d => d.light], ['Spicy', d => d.spice >= 3], ['Not spicy', d => d.spice <= 1], ['Something sweet', d => d.course === 'dessert']]
 const KITCHEN_LABEL = { any: '', no_meat: 'No meat cooked here, uses egg', pure_veg: 'Fully vegetarian kitchen' }
-const SHOWN = 3
+const SHOWN = 3, LOVED = 'Loved'
 
-export const Deal = ({ b }: { b: BundlePrice }) => <span className="deal"><b>{b.count} for {rupees(b.pay)}</b>, {rupees(b.each)} each</span>
-/** The menu is asked for as soon as someone reaches for the tab, and kept until something that decides it changes. */
-let held: { key: string; menu: Promise<Menu> } | null = null
-export function fetchMenu(key: string): Promise<Menu> {
-  if (held?.key === key) return held.menu
-  const menu = api<Menu>('/api/browse'), mine = { key, menu }
-  held = mine; menu.catch(() => { if (held === mine) held = null })
-  return menu
-}
-export function Browse({ me, menuKey, onCart, onPlan, onOrder, onAdd, onFresh, children }: { me: Me; menuKey: string; onCart: (c: CartView) => void; onPlan: (p: PlanDay[]) => void; onOrder: (d: PlanDay) => void; onAdd: (d: { id: string; name: string; restaurant: string }, quantity: number) => Promise<string>; onFresh: () => Promise<unknown>; children: ReactNode }) {
+export function Browse({ me, menuKey, onPlan, onOrder, onAdd, onAgain, onTaste, children }: { me: Me; menuKey: string; onPlan: (p: PlanDay[]) => void; onOrder: (d: PlanDay) => void; onAdd: (d: { id: string; name: string; restaurant: string }, quantity: number) => Promise<string>; onAgain: (id: string) => Promise<string>; onTaste: (dish: string, verdict: Verdict | null) => Promise<void>; children: ReactNode }) {
   const [menu, setMenu] = useState<Menu | null>(null), [error, setError] = useState(''), [q, setQ] = useState(''), [on, setOn] = useState<string[]>([]), [kind, setKind] = useState<Kitchen['kitchen']>('any'), [open, setOpen] = useState<string[]>([]), [busy, setBusy] = useState(''), [note, setNote] = useState(''), [refused, setRefused] = useState<{ id: string; message: string } | null>(null)
   const load = useCallback(() => {
     let old = false
@@ -31,25 +19,27 @@ export function Browse({ me, menuKey, onCart, onPlan, onOrder, onAdd, onFresh, c
     return () => { old = true }
   }, [menuKey])
   useEffect(load, [load])
+  const { loved, disliked } = me.user
   const list = useMemo(() => {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean), tests = DISH_FILTERS.filter(([l]) => on.includes(l)).map(([, f]) => f)
-    return (menu?.kitchens ?? []).filter(k => kind === 'any' || k.kitchen === kind || k.kitchen === 'pure_veg').map(k => { const home = `${k.name} ${k.cuisine}`.toLowerCase(); return { ...k, dishes: k.dishes.filter(d => tests.every(t => t(d)) && words.every(w => home.includes(w) || d.name.toLowerCase().includes(w))) } }).filter(k => k.dishes.length)
-  }, [menu, q, on, kind])
+    if (on.includes(LOVED)) tests.push(d => loved.includes(d.id))
+    return (menu?.kitchens ?? []).filter(k => kind === 'any' || k.kitchen === kind || k.kitchen === 'pure_veg').map(k => { const home = `${k.name} ${k.cuisine}`.toLowerCase(); return { ...k, dishes: k.dishes.filter(d => tests.every(t => t(d)) && words.every(w => home.includes(w) || d.name.toLowerCase().includes(w))).sort((a, b) => Number(disliked.includes(a.id)) - Number(disliked.includes(b.id))) } }).filter(k => k.dishes.length)
+  }, [menu, q, on, kind, loved, disliked])
   const add = async (d: Item, restaurant: string, quantity: number) => {
     setBusy(d.id); setRefused(null); setNote('')
     try { setNote(await onAdd({ id: d.id, name: d.name, restaurant }, quantity)) } catch (e) { setRefused({ id: d.id, message: (e as Error).message }) }
     setBusy('')
   }
-  // Ordering again fills an empty tiffin, so a tiffin with food in it stays as it is and a new chat takes the order.
-  const again = async (id: string) => { setBusy(id); try { if (me.cart.items.length) await onFresh(); const r = await api<{ cart: CartView; skipped: string[] }>('/api/reorder', { order_id: id }); onCart(r.cart); setNote(r.skipped.length ? `Added, except ${r.skipped.join(', ')}.` : 'Your order is back in the tiffin.') } catch (e) { setNote((e as Error).message) } setBusy('') }
+  const again = async (id: string) => { setBusy(id); try { setNote(await onAgain(id)) } catch (e) { setNote((e as Error).message) } setBusy('') }
+  const taste = async (id: string, v: Verdict | null) => { setRefused(null); try { await onTaste(id, v) } catch (e) { setRefused({ id, message: (e as Error).message }) } }
   const past = me.orders.filter((o, i, a) => o.status !== 'CANCELLED' && a.findIndex(x => JSON.stringify(x.items) === JSON.stringify(o.items)) === i).slice(0, 3), left = 5 - (me.stats.orders % 5), narrowed = !!q.trim() || on.length > 0 || kind !== 'any'
   const dish = (d: Item, kitchen: string) => {
-    const mine = me.cart.items.find(i => i.dish_id === d.id)?.quantity ?? 0
+    const mine = me.cart.items.find(i => i.dish_id === d.id)?.quantity ?? 0, love = loved.includes(d.id), never = disliked.includes(d.id)
     return (
       <li key={d.id}>
-        <div className="dish-card">
+        <div className={`dish-card${never ? ' never' : ''}`}>
           <Katori name={d.name} size={56} />
-          <div><b><FoodMark type={d.veg_type} />{dishName(d.name)}</b><small>{[dishSize(d.name), kitchen].filter(Boolean).join(', ')}</small><span className="facts"><Spice level={d.spice} /><span><ClockIcon size={14} />{d.eta} min</span></span>{d.bundle && <button className="deal-add" disabled={busy === d.id} onClick={() => void add(d, kitchen, d.bundle!.count)} aria-label={`Add ${d.bundle.count} ${dishName(d.name)} from ${kitchen} for ${rupees(d.bundle.pay)} instead of ${rupees(d.bundle.instead)}`}><Deal b={d.bundle} /></button>}</div>
+          <div><b><FoodMark type={d.veg_type} />{dishName(d.name)}</b><small>{[dishSize(d.name), kitchen].filter(Boolean).join(', ')}</small><span className="facts"><Spice level={d.spice} /><span><ClockIcon size={14} />{d.eta} min</span><button className="heart" aria-pressed={love} aria-label={`Love ${dishName(d.name)} from ${kitchen}`} onClick={() => void taste(d.id, love ? null : 'loved')}><HeartIcon size={18} /></button></span>{never && <small>You said not again. <button className="undo" onClick={() => void taste(d.id, null)}>Undo</button></small>}{!never && d.bundle && <button className="deal-add" disabled={busy === d.id} onClick={() => void add(d, kitchen, d.bundle!.count)} aria-label={`Add ${d.bundle.count} ${dishName(d.name)} from ${kitchen} for ${rupees(d.bundle.pay)} instead of ${rupees(d.bundle.instead)}`}><Deal b={d.bundle} /></button>}</div>
           <button className={`btn add${mine ? ' in' : ''}`} disabled={busy === d.id} onClick={() => void add(d, kitchen, 1)} aria-label={`Add ${d.name} from ${kitchen}, ${rupees(d.price)}`}><strong>{rupees(d.price)}</strong>{mine ? `${mine} added` : 'Add'}</button>
         </div>
         {refused?.id === d.id && <p className="refused error" role="alert">{refused.message}</p>}
@@ -64,6 +54,7 @@ export function Browse({ me, menuKey, onCart, onPlan, onOrder, onAdd, onFresh, c
           <label><span className="sr">Search dishes, kitchens or cuisines</span><input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Dish, kitchen or cuisine" maxLength={60} /></label>
           <div className="chips" role="group" aria-label="Filters">
             {(['pure_veg', 'no_meat'] as const).map(k => <button key={k} className="chip" aria-pressed={kind === k} onClick={() => setKind(kind === k ? 'any' : k)}>{k === 'pure_veg' ? 'Pure veg kitchens' : 'No-meat kitchens'}</button>)}
+            {loved.length > 0 && <button className="chip" aria-pressed={on.includes(LOVED)} onClick={() => setOn(on.includes(LOVED) ? on.filter(x => x !== LOVED) : [...on, LOVED])}>{LOVED}</button>}
             {DISH_FILTERS.map(([l]) => <button key={l} className="chip" aria-pressed={on.includes(l)} onClick={() => setOn(on.includes(l) ? on.filter(x => x !== l) : [...on, l])}>{l}</button>)}
           </div>
         </div>

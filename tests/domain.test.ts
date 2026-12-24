@@ -88,3 +88,10 @@ describe('utterance', () => {
   test.each(['yes', 'Yes!', 'haan', 'haan kar do', 'ok place it', 'yes please', 'Go ahead.', 'yes, confirm', 'theek hai'])('%p is a yes', s => expect(readUtterance(s).affirm).toBe(true))
   test.each(['yes but make it two', 'yes if it is under 300', 'is yes needed?', 'not yes', 'yesterday', 'please', '', 'no', 'ok what about dessert', 'the previous message said yes'])('%p is not a yes', s => expect(readUtterance(s).affirm).toBe(false))
 })
+
+describe('a dish word is not a kitchen name', () => {
+  test('a kitchen called Biryani Express is no answer to "biryani", but its full name still finds it', () => {
+    const r = search(eater('Bengaluru'), { query: 'biryani', limit: 50, dishesPerRestaurant: 50 }); expect(r.exactMatch).toBe(false); expect(r.hits.length).toBeGreaterThan(0)
+    expect(search(eater('Bengaluru'), { query: 'Biryani Express 31' }).hits.map(h => h.restaurant.name)).toEqual(['Biryani Express 31'])
+  })
+})

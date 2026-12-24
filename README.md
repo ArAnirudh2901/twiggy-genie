@@ -111,6 +111,8 @@ Last full run, 24 December 2026 ([raw results](evals/results/all.json)):
 | Turn time handled by code alone | median 7 ms |
 | Cost per task at list price | $0.0008 |
 
+Search and favourites changed a little after that run. The tests cover those changes, a new live run does not yet.
+
 Results move with Gemini. Earlier full runs the same day, on older code, passed 19, 18 and 17 of 19. The 17 came during a short Gemini outage: Genie fell back to its own search, and the scripted replies no longer matched what it asked. No run placed a wrong order. Median turn times in those runs were between 1.1 s and 3.4 s.
 
 Model calls include the second model, which Genie asks when the first is silent for 1.2 s. It used to wait 2.5 s. Turns that needed two calls went from about 3.6 s to about 2.2 s, for a third more calls.
@@ -200,14 +202,18 @@ What it does not hide:
 - **Browse**: every open kitchen near you, with only the dishes you may have. Search, or filter by price, time, spice and kitchen.
 - **Pure veg kitchens**: choose "No meat cooked there" or "Fully vegetarian only" in your profile, in Browse or in chat. The server judges a kitchen by its whole menu and refuses the others. No kitchen in the dataset is fully vegetarian, so that choice finds nothing today. The app says so and offers the kitchens that cook no meat.
 - **Your week**: seven dinners inside your food rules and price. Swap any of them. Nothing is ordered until you ask.
-- **Order again**: one tap, and dishes that no longer fit your rules are left out.
+- **Your orders**: every past order with its receipt, and what you spent this month.
+- **Order again**: one tap, from your orders or from the landing page. Dishes that no longer fit your rules are left out.
+- **Loved it, Not again**: mark a dish and Genie, Browse and the week plan follow. A disliked dish is offered only when nothing else fits.
 
 ## Extras
 
 - **Voice**: speak an order and hear the reply. The app records the sentence and Gemini writes it down. The browser's own speech recognition is used only where recording is missing. The reply is read by the device's own Hindi voice, with Indian words given to it in Hindi letters, so dish names sound Indian. A device with no Hindi voice uses its Indian English one. Either way the text goes through the same checks as typed text. While a bill is waiting for your yes, speech only fills the text box, so a misheard word cannot place an order. Silent recordings are dropped by code, because in testing Gemini invented an order from one. Your voice is processed by Google, or by the browser's maker where recording is missing. Twiggy does not store recordings.
 - **Hinglish and Hindi**: limits and allergies are read by code in both scripts.
-- **Group orders**: share a link, and friends add their own dishes under their own diet. The host confirms and pays.
-- **Accounts**: order as a guest, or sign up with an email and a password. A guest who signs up keeps the same chats, orders and tiffin. Changing the password logs out every other browser. There is no email service yet, so an email address typed into the form is not verified and a forgotten password cannot be reset.
+- **Group orders**: share a link, and friends add their own dishes under their own diet. A friend can change only their own dishes. The host confirms and pays.
+- **Accounts**: order as a guest, or sign up with an email and a password. Log in and log out from the landing page or the app. A guest who signs up keeps the same chats, orders and tiffin. Changing the password logs out every other browser and every connected app. There is no email service yet, so an email address typed into the form is not verified and a forgotten password cannot be reset.
+- **Your data**: in your profile you can log out everywhere else, download everything Twiggy holds about you, or delete the account for good.
+- **Order news**: the browser can tell you when an order moves, if you allow it, while Twiggy is open in a tab.
 - **Continue with Google**: the button appears once `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set. Someone new is asked for their food rules before the account exists. A guest keeps everything. The app asks Google only for a name and an email address, and keeps no access to the Google account.
 - **Try before signing up**: the landing page searches the real menus as you type (`POST /api/try`). It uses code only: no account, no model call, and nothing is stored. The prices, the week and the quoted replies on that page are built from the same data, billing code and test results as the app, and `tests/landing.test.ts` checks them.
 - **Time of day**: the opening ideas are picked at random for each visit, change through the day, and list only what you can really order. The example on the landing page is random too, and its headline says Breakfast, Lunch or Dinner by the visitor's clock.
@@ -225,7 +231,27 @@ Measured on one laptop over HTTP, with Postgres 18 holding 100,000 people and 50
 | 420 test tokens asked for at once from one address | 300 given, 120 refused. Another address was not affected |
 | A lock held on the person's row during an order | Answer after 4 s: try again, a confirmation id never orders twice |
 
+A flood, against a local server with the AI switched off:
+
+| Test | Result |
+| --- | --- |
+| 150 new guests from 150 addresses at once | All let in, 95th percentile 0.6 s |
+| 150 messages to Genie at once | All answered by plain search, 95th percentile 2.3 s |
+| 1,500 searches from one address, 60 at a time | 240 answered, 1,260 refused with `429` |
+| Another visitor right after 1,500 calls at once from one address | Answered in 2 ms |
+| A 5 MB request | Refused with `413` |
+
 [ARCHITECTURE.md](ARCHITECTURE.md#staying-up) lists every limit, every failure and what to change as the app grows.
+
+## Security
+
+- Every route needs a login unless it is on a short public list, and `tests/access.test.ts` fails if a new one forgets. The same test logs in as a second person and tries to open the first one's orders, bills, carts, chats and history.
+- A login lives in a cookie that scripts cannot read, and no link ever contains it. A test token or a connected app's token works only on `/mcp` and `/api/v1`, and a browser login does not work there as a token.
+- A group link opens one shared cart and nothing else.
+- Other websites cannot show Twiggy inside a frame or send requests in your name.
+- Nobody can use up the AI for everyone. Guests share one part of it, and past any limit Genie answers by plain search.
+
+No website is impossible to attack. A large flood is stopped by Vercel's own protection, not by this code, and a copy of the site on another address can still fool someone who does not look at the address. Details: [who may open what](ARCHITECTURE.md#who-may-open-what).
 
 ## Deploy
 

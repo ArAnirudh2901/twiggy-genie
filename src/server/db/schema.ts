@@ -7,7 +7,8 @@ import type { City, Diet, Kitchen } from '@/domain/types'
 
 const at = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' })
 const none = sql`'{}'::text[]`
-export interface CartItem { dishId: string; qty: number; by?: { name: string; diet: Diet; allergens: string[] } }
+/** `by` is the friend who added the dish through a group link. `id` is a hash of a secret only their browser holds, so one friend cannot pass for another. */
+export interface CartItem { dishId: string; qty: number; by?: { id?: string; name: string; diet: Diet; allergens: string[] } }
 export interface OrderLine { dishId: string; name: string; qty: number; unitPrice: number; by?: string }
 export interface OrderSnapshot { restaurantId: string; restaurantName: string; lines: OrderLine[]; subtotal: number; offer: AppliedOffer | null; total: number; address: string; lat: number; lng: number; prepMinutes: number; travelMinutes: number }
 
@@ -15,6 +16,7 @@ export const users = pgTable('users', {
   id: uuid('id').primaryKey().defaultRandom(), email: text('email').unique(), name: text('name').notNull(), passwordHash: text('password_hash'), googleId: text('google_id').unique(),
   diet: text('diet').$type<Diet>().notNull(), allergens: text('allergens').array().notNull().default(none), city: text('city').$type<City>().notNull(),
   address: text('address').notNull(), lat: doublePrecision('lat').notNull(), lng: doublePrecision('lng').notNull(), budget: integer('budget'), kitchen: text('kitchen').$type<Kitchen>().notNull().default('any'),
+  loved: text('loved').array().notNull().default(none), disliked: text('disliked').array().notNull().default(none),
   isEval: boolean('is_eval').notNull().default(false), createdAt: at('created_at').notNull().defaultNow(),
 }, t => [check('diet_known', sql`${t.diet} in ('veg','jain','eggetarian','nonveg')`), check('budget_positive', sql`${t.budget} is null or ${t.budget} > 0`)])
 

@@ -86,6 +86,8 @@ function scan(eater: Eater, f: SearchFilters, share: number): SearchResult {
     if (f.cuisine && r.cuisine !== f.cuisine) continue
     if (f.minRating && r.rating < f.minRating) continue
     if (!kitchenFits(r.id, eater.kitchen)) { if (r.isOpen) hidden.kitchen++; continue }
+    // "Biryani" asks for a dish, so a kitchen that only has the word in its name is no answer. All words together can still be a kitchen's name.
+    const named = terms.length > 1 && terms.every(t => nameWords.get(r.id)!.has(t))
     let closedMatch = false
     const travel = travelMinutes(r, eater.location), found: DishHit[] = []
     for (const d of menuOf(r.id)) {
@@ -95,7 +97,7 @@ function scan(eater: Eater, f: SearchFilters, share: number): SearchResult {
       if (d.spiceLevel < (f.minSpice ?? 0) || d.spiceLevel > (f.maxSpice ?? 5)) continue
       const dw = dishWords.get(d.name)!
       let matched = 0, exact = true
-      for (const t of terms) if (dw.has(t)) matched += 1; else if (cuisineWords.get(r.cuisine)!.has(t)) matched += 0.7; else { exact = false; if (nameWords.get(r.id)!.has(t)) matched += 0.6 }
+      for (const t of terms) if (dw.has(t)) matched += 1; else if (cuisineWords.get(r.cuisine)!.has(t)) matched += 0.7; else { exact = false; if (named || (nameWords.get(r.id)!.has(t) && !isDishWord(t))) matched += 0.6 }
       if (terms.length && matched < Math.max(share * terms.length, 0.5)) continue
       if (!r.isOpen) { closedMatch ||= exact && !violations(d, eater).length; continue }
       const bad = violations(d, eater)
@@ -103,19 +105,20 @@ function scan(eater: Eater, f: SearchFilters, share: number): SearchResult {
       if (f.maxPrice && d.price > f.maxPrice) { hidden.price++; continue }
       const eta = d.prepMinutes + travel
       if (f.maxEtaMinutes && eta > f.maxEtaMinutes) { hidden.time++; continue }
-      found.push({ dish: d, eta, exact, score: (terms.length ? (matched / terms.length) * 10 : 0) + d.rating + r.rating * 0.6 - eta / 25 })
+      found.push({ dish: d, eta, exact, score: (terms.length ? (matched / terms.length) * 10 : 0) + d.rating + r.rating * 0.6 - eta / 25 + (eater.loved?.has(d.id) ? 1.5 : 0) })
     }
     if (closedMatch) hidden.closedRestaurants++
     if (found.length) hits.push({ restaurant: r, distanceKm: Math.round(distanceKm(r, eater.location) * 10) / 10, travel, dishes: found.sort((a, b) => b.score - a.score) })
   }
-  const exactMatch = !hits.length || hits.some(h => h.dishes.some(d => d.exact))
-  const kept = hits.map(h => ({ ...h, dishes: h.dishes.filter(d => d.exact || !exactMatch).slice(0, f.dishesPerRestaurant ?? 4) })).filter(h => h.dishes.length).sort((a, b) => b.dishes[0]!.score - a.dishes[0]!.score)
+  const exactMatch = !hits.length || hits.some(h => h.dishes.some(d => d.exact)), wanted = hits.map(h => ({ ...h, dishes: h.dishes.filter(d => !eater.disliked?.has(d.dish.id)) })), enough = wanted.some(h => h.dishes.some(d => d.exact || !exactMatch))
+  const kept = (enough ? wanted : hits).map(h => ({ ...h, dishes: h.dishes.filter(d => d.exact || !exactMatch).slice(0, f.dishesPerRestaurant ?? 4) })).filter(h => h.dishes.length).sort((a, b) => b.dishes[0]!.score - a.dishes[0]!.score)
   return { hits: kept.slice(0, f.limit ?? 5), exactMatch, ignoredTerms, exactRestaurant, suggestions: [], hidden }
 }
 const DISH_VOCAB = new Set([...dishWords.values()].flatMap(s => [...s]))
 const NOT_FOOD = new Set(['veg', 'vegetarian', 'nonveg', 'main', 'side', 'snack', 'dessert', 'sweet', 'meetha', 'light', 'healthy', 'special', 'large', 'regular', 'combo', 'meal', 'platter', 'free'])
+const isDishWord = (w: string) => DISH_VOCAB.has(w) && !NOT_FOOD.has(w)
 /** Dish words the catalogue really knows, in the user's sentence. */
-export const foodTerms = (text: string) => [...new Set(words(text).filter(w => !STOP.has(w)).map(toVocab).filter((w): w is string => !!w && DISH_VOCAB.has(w) && !NOT_FOOD.has(w)))]
+export const foodTerms = (text: string) => [...new Set(words(text).filter(w => !STOP.has(w)).map(toVocab).filter((w): w is string => !!w && isDishWord(w)))]
 /** "mutton biryani and egg biryani" is two dishes from one kitchen, not one dish with every word. */
 export const dishParts = (q: string) => q.split(/\s*(?:,|&|\+|\band\b|\baur\b|\bplus\b)\s*/i).filter(p => foodTerms(p).length)
 export const namedRestaurant = (text: string, city: Eater['city']) => restaurantsIn(city).find(r => text.toLowerCase().includes(r.name.toLowerCase()))?.name ?? /\bfrom (?:the )?([A-Z][\w']*(?: (?:[A-Z][\w']*|\d+)){1,3})/.exec(text)?.[1]

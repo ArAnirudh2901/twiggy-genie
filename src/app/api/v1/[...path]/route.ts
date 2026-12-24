@@ -1,8 +1,9 @@
 import { cookies } from 'next/headers'
 import { callTool } from '@/server/agent/tools'
+import { APP_TOKENS } from '@/server/auth'
 import { AppError } from '@/server/errors'
 import { chatFrom, checkToken, COOKIE } from '@/server/http'
-import { assertSameOrigin, readObject, refuse, serve, withQuota } from '@/server/pipeline'
+import { assertOwnPage, assertSameOrigin, readObject, refuse, serve, withQuota } from '@/server/pipeline'
 
 type Args = Record<string, unknown>
 const num = (v: string | null) => (v !== null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : undefined), flag = (v: string | null) => (v === null ? undefined : v === 'true')
@@ -23,8 +24,8 @@ function match(method: string, path: string[], q: URLSearchParams, body: Args): 
 }
 const handle = serve<{ path: string[] }>(async (request, { path }) => {
     const bearer = /^Bearer\s+(\S+)$/i.exec(request.headers.get('authorization') ?? '')?.[1], chat = chatFrom(request.headers), token = bearer ?? (await cookies()).get(COOKIE)?.value ?? ''
-    if (!bearer) assertSameOrigin(request)
-    const { quota } = await checkToken(token, 'mcp', chat)
+    if (!bearer) { assertSameOrigin(request); assertOwnPage(request.headers) }
+    const { quota } = await checkToken(token, 'mcp', chat, bearer ? APP_TOKENS : ['session'])
     const hit = match(request.method, path, new URL(request.url).searchParams, request.method === 'POST' ? await readObject(request) : {})
     if (!hit) throw new AppError('NOT_FOUND', 'No such endpoint. See the README for the list.')
     const o = await callTool(token, hit[0], JSON.parse(JSON.stringify(hit[1])), chat)

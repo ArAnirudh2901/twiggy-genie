@@ -1,5 +1,5 @@
 import { createMcpHandler } from '@modelcontextprotocol/server'
-import { admit, authenticate, type Session } from '../auth'
+import { admit, APP_TOKENS, authenticate, type Session } from '../auth'
 import { getDb, type Db } from '../db/client'
 import type { LimitName } from '../limits'
 import { log } from '../log'
@@ -14,7 +14,7 @@ const mcp = createMcpHandler(({ authInfo }) => { const x = authInfo!.extra as { 
 async function answer(request: Request, chat: string | null, limit?: LimitName): Promise<Response> {
   const token = /^Bearer\s+(\S+)$/i.exec(request.headers.get('authorization') ?? '')?.[1]
   if (!token) return refuse(401, 'Send your Twiggy token as "Authorization: Bearer <token>".', { 'WWW-Authenticate': 'Bearer realm="twiggy"' })
-  const db = await getDb(), { session, quota } = limit ? ((await admit(db, token, limit, undefined, chat)) ?? { session: null, quota: null }) : { session: await authenticate(db, token, undefined, undefined, chat), quota: null }
+  const db = await getDb(), { session, quota } = limit ? ((await admit(db, token, limit, APP_TOKENS, chat)) ?? { session: null, quota: null }) : { session: await authenticate(db, token, undefined, undefined, chat), quota: null }
   if (!session) return refuse(401, 'This token is not valid or has expired.', { 'WWW-Authenticate': 'Bearer realm="twiggy", error="invalid_token"' })
   const res = await mcp.fetch(request, { authInfo: { token, clientId: session.user.id, scopes: [], expiresAt: Math.floor(session.expiresAt.getTime() / 1000), extra: { db, session } } })
   const headers = new Headers(res.headers)

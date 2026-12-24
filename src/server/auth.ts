@@ -118,19 +118,29 @@ export async function logIn(db: Db, input: z.infer<typeof logInInput>) {
   if (!u?.hash || !ok) throw new AppError('BAD_LOGIN', `Email or password is wrong.${hasGoogle() ? ' If you joined with Google, use the Google button.' : ''}`)
   return { userId: u.id, token: await issueToken(db, u.id, 'session') }
 }
-/** Logs out every other browser, because a password is often changed when someone else may know it. */
+/** Ends every other way in, Claude and Cursor included, because whoever got in once may have left a token behind. */
+const endOthers = (db: Db, userId: string, token: string) => db.delete(tokens).where(and(eq(tokens.userId, userId), ne(tokens.hash, hashToken(token))))
+export const logOutOthers = async (db: Db, userId: string, token: string) => { await endOthers(db, userId, token) }
+/** Deletes the person and, through the foreign keys, everything that belongs to them. An account with a password asks for it, so an unlocked phone is not enough. */
+export async function deleteAccount(db: Db, user: User, password = '') {
+  if (user.passwordHash && !(await checkPassword(password, user.passwordHash))) throw new AppError('BAD_LOGIN', 'That password is wrong. Nothing was deleted.')
+  await db.delete(users).where(eq(users.id, user.id))
+}
+/** A password is often changed when someone else may know it. */
 export async function changePassword(db: Db, user: User, token: string, input: z.infer<typeof passwordInput>) {
   if (!user.passwordHash || !(await checkPassword(input.current, user.passwordHash))) throw new AppError('BAD_LOGIN', 'Your current password is wrong.')
   const passwordHash = await hashPassword(input.password)
   await atomic(db, (tx, last) => last(
     tx.update(users).set({ passwordHash }).where(eq(users.id, user.id)),
-    tx.delete(tokens).where(and(eq(tokens.userId, user.id), eq(tokens.kind, 'session'), ne(tokens.hash, hashToken(token)))),
+    endOthers(tx, user.id, token),
   ))
 }
 export const orderCount = (userId: SQLWrapper) => sql<number>`(select count(*)::int from ${orders} where ${orders.userId} = ${userId} and not ${orders.private} and not exists (select 1 from ${orderEvents} where ${orderEvents.orderId} = ${orders.id} and ${orderEvents.status} = 'CANCELLED'))`
 /** Tokens hold 256 random bits, so guessing one is hopeless. Anything of another shape is refused without asking the database. */
 const TOKEN_SHAPE = /^twg_[a-z]+_[\w-]{43}$/
 const ALL_KINDS: readonly TokenKind[] = ['session', 'mcp', 'eval']
+/** What other programs may send as a bearer token. A browser's login is not one of them, so a copied cookie does not open the API. */
+export const APP_TOKENS: readonly TokenKind[] = ['mcp', 'eval']
 /**
  * One query returns the caller, their food rules and a cart, always fresh, for every request.
  * The cart is the chat's when a chat is named, the shared one for a group link, and otherwise the main cart.

@@ -25,7 +25,9 @@ export interface Peek { understood: boolean; match: boolean; found: number; dish
 export function peek(text: string, city: City, count = 3): Peek {
   const seen = look(text, { city, diet: 'nonveg', allergens: [], location: pinInCity(city) }, 200, 60)
   if (!seen) return { understood: false, match: false, found: 0, dishes: [] }
-  const { u, result } = seen, qty = Math.min(u.quantity ?? 1, 20), all = result.hits.flatMap(h => h.dishes)
+  const { u, result } = seen, qty = Math.min(u.quantity ?? 1, 20), once = new Set<string>()
+  // Sizes of one dish are one line here.
+  const all = result.hits.flatMap(h => h.dishes).filter(({ dish: d }) => { const key = `${d.restaurantId}/${d.baseName}`; return !once.has(key) && !!once.add(key) })
   // Different dishes first, then the same dish from other kitchens.
   const picked: DishHit[] = []
   for (const isNew of [(d: DishHit) => picked.every(p => p.dish.baseName !== d.dish.baseName && p.dish.restaurantId !== d.dish.restaurantId), (d: DishHit) => picked.every(p => p.dish.restaurantId !== d.dish.restaurantId), (d: DishHit) => !picked.includes(d)])

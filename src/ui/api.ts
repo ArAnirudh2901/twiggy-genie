@@ -5,13 +5,14 @@ import type { CartView, OrderView } from '@/server/commerce'
 import type { PlanDay } from '@/server/plan'
 
 export interface Me {
-  user: { name: string; email: string | null; by_google: boolean; diet: Diet; allergens: string[]; city: string; address: string; lat: number; lng: number; budget: number | null; kitchen: Kitchen }
+  user: { name: string; email: string | null; by_google: boolean; diet: Diet; allergens: string[]; city: string; address: string; lat: number; lng: number; budget: number | null; kitchen: Kitchen; loved: string[]; disliked: string[] }
   cart: CartView; orders: OrderView[]; stats: { orders: number; saved: number }; plan: PlanDay[]; today: string; ideas: { part: string; chips: string[] }; chats: ChatRow[]
   chat: { id: string; incognito: boolean; order_id: string | null; history: { role: 'user' | 'assistant'; text: string }[]; waiting: 'order' | 'cancel' | null; ask: 1 | 2 }
 }
+export type Verdict = 'loved' | 'disliked'
 export class ApiError extends Error { constructor(message: string, public status: number, public code = '') { super(message) } }
 /** The chat on screen. Every request names it, so the server uses that chat's cart. */
-export const scope: { chat: string | null } = { chat: null }
+export const scope: { chat: string | null; friend?: string } = { chat: null }
 /** The page asks for its data before this code has arrived (see layout.tsx). That answer is used once, for the same chat only. */
 function early(path: string, method: string, chat: string | null): Promise<Response> | null {
   const w = window as unknown as { twiggyEarly?: { chat: string | null; res: Promise<Response> } }, e = w.twiggyEarly
@@ -22,7 +23,7 @@ function early(path: string, method: string, chat: string | null): Promise<Respo
 const OFFLINE = 'No connection. Check your internet and try again.'
 export async function api<T = { ok: true }>(path: string, body?: unknown, method = body === undefined ? 'GET' : 'POST', chat = scope.chat): Promise<T> {
   let res: Response
-  try { res = await (early(path, method, chat) ?? fetch(path, { method, headers: { ...(chat ? { 'x-twiggy-chat': chat } : {}), ...(body === undefined ? {} : { 'content-type': 'application/json' }) }, body: body === undefined ? undefined : JSON.stringify(body) })) } catch { throw new ApiError(OFFLINE, 0) }
+  try { res = await (early(path, method, chat) ?? fetch(path, { method, headers: { ...(chat ? { 'x-twiggy-chat': chat } : {}), ...(scope.friend ? { 'x-twiggy-guest': scope.friend } : {}), ...(body === undefined ? {} : { 'content-type': 'application/json' }) }, body: body === undefined ? undefined : JSON.stringify(body) })) } catch { throw new ApiError(OFFLINE, 0) }
   const data = await res.json().catch(() => null)
   if (!res.ok) throw new ApiError(data?.error?.message ?? 'Something failed on our side. Try again.', res.status, data?.error?.code)
   return data as T

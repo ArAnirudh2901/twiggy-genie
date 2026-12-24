@@ -10,8 +10,8 @@ export function pickDinner(eater: Eater, maxPrice: number, others: readonly Dish
     if (!r.isOpen || !kitchenFits(r.id, eater.kitchen)) continue
     const travel = travelMinutes(r, eater.location), repeat = others.filter(o => o.restaurantId === r.id).length * 2 + others.filter(o => getRestaurant(o.restaurantId)?.cuisine === r.cuisine).length * 0.8
     for (const d of menuOf(r.id)) {
-      if (d.course !== 'main' || d.price > maxPrice || skip.has(d.id) || violations(d, eater).length) continue
-      const score = d.rating + r.rating * 0.6 - (d.prepMinutes + travel) / 25 - repeat - others.filter(o => o.baseName === d.baseName).length * 5
+      if (d.course !== 'main' || d.price > maxPrice || skip.has(d.id) || eater.disliked?.has(d.id) || violations(d, eater).length) continue
+      const score = d.rating + r.rating * 0.6 - (d.prepMinutes + travel) / 25 - repeat - others.filter(o => o.baseName === d.baseName).length * 5 + (eater.loved?.has(d.id) ? 1.5 : 0)
       if (score > top) [best, top] = [d, score]
     }
   }

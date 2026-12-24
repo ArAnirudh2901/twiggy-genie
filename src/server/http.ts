@@ -5,7 +5,7 @@ import { getDb, type Db } from './db/client'
 import { AppError } from './errors'
 import { assertNotBlocked, network, spend, type LimitName, type Quota } from './limits'
 import { log } from './log'
-import { assertSameOrigin, serve, withQuota } from './pipeline'
+import { assertOwnPage, assertSameOrigin, serve, withQuota } from './pipeline'
 import { resume } from './screen'
 
 export const COOKIE = 'twiggy_session'
@@ -31,7 +31,7 @@ export async function checkToken(token: string, limit: LimitName, chat: string |
   return { db, token, ...found }
 }
 const cookieToken = async () => (await cookies()).get(COOKIE)?.value ?? ''
-export const requireSession = async (limit: LimitName, chat?: string) => checkToken(await cookieToken(), limit, chat ?? chatFrom(await headers()), ['session'])
+export const requireSession = async (limit: LimitName, chat?: string) => { const h = await headers(); assertOwnPage(h); return checkToken(await cookieToken(), limit, chat ?? chatFrom(h), ['session']) }
 /** The guest this browser is ordering as, if there is one. */
 export async function guestHere(db: Db): Promise<User | null> { const s = await authenticate(db, await cookieToken(), ['session']); return s && !s.user.email ? s.user : null }
 /** The same person again with the newest cart, for work that was already counted. */

@@ -22,4 +22,6 @@ export interface Dish {
 }
 /** What a user may be served. Allergens are canonical where known, otherwise the user's own word. */
 export interface FoodRules { diet: Diet; allergens: string[]; kitchen?: Kitchen }
-export interface Eater extends FoodRules { city: City; location: Point }
+/** Dish ids this person marked. A loved dish ranks higher. A disliked one is offered only when nothing else fits. */
+export interface Taste { loved?: ReadonlySet<string>; disliked?: ReadonlySet<string> }
+export interface Eater extends FoodRules, Taste { city: City; location: Point }

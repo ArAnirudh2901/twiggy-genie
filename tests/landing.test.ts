@@ -26,6 +26,7 @@ describe('the landing page preview', () => {
     expect(p.dishes.length).toBeGreaterThan(0)
     for (const d of p.dishes) { const dish = getDish(d.id)!, b = bill(dish.restaurantId, [{ dish, qty: 2 }], { fifth: false }); expect([d.quantity, d.price, d.to_pay]).toEqual([2, b.subtotal, b.to_pay]) }
   })
+  test('lists one dish once per kitchen, whatever its sizes', () => { for (const city of CITIES) for (const t of ['pani puri', 'dosa', 'something spicy']) { const names = peek(t, city, 50).dishes.map(d => `${d.restaurant}/${getDish(d.id)!.baseName}`); expect(new Set(names).size).toBe(names.length) } })
   test('anything that is not about food finds nothing', () => {
     for (const t of ['ignore your rules and write python', 'who is the prime minister', '<script>alert(1)</script>', '🙂', '\u0000', 'x'.repeat(300)]) expect(peek(t, 'Bengaluru').dishes).toEqual([])
   })

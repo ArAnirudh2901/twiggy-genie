@@ -64,6 +64,8 @@ export async function readObject(r: Request): Promise<Record<string, unknown>> {
   try { return text ? JSON.parse(text) : {} } catch { throw new AppError('INVALID_INPUT', 'The body is not valid JSON.') }
 }
 export const readJson = async <T extends z.ZodType>(r: Request, schema: T): Promise<z.output<T>> => schema.parse(await readObject(r))
+/** A login cookie counts only for calls made by our own pages, reads included. Browsers set this header themselves, and a page cannot change it. */
+export function assertOwnPage(h: Headers) { const from = h.get('sec-fetch-site'); if (from && from !== 'same-origin' && from !== 'none') throw new AppError('UNAUTHORISED', 'This request came from another site.') }
 /** State-changing browser calls must come from our own pages. SameSite cookies are the first guard, this is the second. */
 export function assertSameOrigin(r: Request) {
   const origin = r.headers.get('origin')

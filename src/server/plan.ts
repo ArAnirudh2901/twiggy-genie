@@ -6,7 +6,7 @@ import { pickDinner } from '@/domain/plan'
 import { violations } from '@/domain/policy'
 import type { Dish, Eater } from '@/domain/types'
 import type { Session, User } from './auth'
-import { rulesFor } from './commerce'
+import { eaterFor } from './commerce'
 import { atomic, type Db } from './db/client'
 import { plans } from './db/schema'
 import { AppError } from './errors'
@@ -14,7 +14,7 @@ import { AppError } from './errors'
 export interface PlanDay { day: string; dish_id: string; name: string; veg_type: string; restaurant: string; eta_minutes: number; price: number; to_pay: number; fits: boolean }
 type Owner = Pick<Session, 'user'>
 const WEEK = 7
-const eaterOf = (user: User): Eater => ({ ...rulesFor(user, { avoidAllergens: [], diet: null, kitchen: null }), city: user.city, location: user })
+const eaterOf = (user: User): Eater => eaterFor(user, { avoidAllergens: [], diet: null, kitchen: null })
 export const indiaDay = (now: Date, plus = 0) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(now.getTime() + plus * 86_400_000))
 
 /** Food rules can change after a plan is made, so every read checks each dish again. */

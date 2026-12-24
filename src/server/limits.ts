@@ -7,13 +7,15 @@ import { log } from './log'
 
 const MINUTE = 60, HOUR = 3600, DAY = 86_400
 /**
- * Every limit in the app, as [most requests, seconds]. The first group counts a person, the second a network.
+ * Every limit in the app, as [most requests, seconds]. The first group counts a person, the second a network, the third everyone together.
  * Many homes in India share one mobile address, so the network limits are wide and only guard what needs no login.
  */
 export const LIMITS = {
   read: [[240, MINUTE]], write: [[60, MINUTE]], mcp: [[600, MINUTE]], stream: [[40, MINUTE]], chat: [[30, MINUTE], [400, DAY]], voice: [[12, MINUTE], [150, DAY]],
-  newChat: [[30, MINUTE], [300, DAY]], shareLink: [[20, HOUR]], mcpToken: [[10, HOUR]], login: [[10, 5 * MINUTE]], loginEmail: [[100, HOUR]],
+  newChat: [[30, MINUTE], [300, DAY]], shareLink: [[20, HOUR]], mcpToken: [[10, HOUR]], login: [[10, 5 * MINUTE]], loginEmail: [[100, HOUR]], download: [[10, HOUR]], aiGuest: [[15, MINUTE], [150, DAY]],
   visitor: [[240, MINUTE]], account: [[200, HOUR]], evalToken: [[300, MINUTE], [5000, DAY]], loginNetwork: [[60, 5 * MINUTE]], aiNetwork: [[60, MINUTE], [1500, DAY]],
+  // One count for the whole app, so a flood from many addresses cannot use up the AI. Guests share a smaller part, so it always leaves some for people with an account.
+  aiGuests: [[60, MINUTE], [1500, DAY]], aiAll: [[120, MINUTE], [3000, DAY]],
 } as const satisfies Record<string, readonly (readonly [number, number])[]>
 export type LimitName = keyof typeof LIMITS
 export interface Quota { limit: number; remaining: number; reset: number }
@@ -73,6 +75,13 @@ export async function settle(db: Db, name: LimitName, who: string, hits: Hit[], 
 export async function spend(db: Db, name: LimitName, who: string, now = Date.now()): Promise<Quota> {
   assertNotBlocked(name, who, now)
   return settle(db, name, who, await together(db, one => hit(one, name, sql`(select ${who}::text as who)`, now)), now)
+}
+/** Whether this message may use the AI. Each count has to agree. A no is never an error, because Genie then answers by plain search. */
+export async function mayUseAi(db: Db, user: { id: string; email: string | null }, net: string, now = Date.now()): Promise<boolean> {
+  const counts: [LimitName, string][] = [['aiNetwork', net], ...(user.email ? [] : [['aiGuest', user.id], ['aiGuests', 'all']] as [LimitName, string][]), ['aiAll', 'all']]
+  // The narrow counts go first, so someone who is over their own limit takes nothing from everyone else's.
+  for (const [name, who] of counts) if (!(await within(db, name, who, now))) return false
+  return true
 }
 /** For limits that make the service simpler instead of refusing. */
 export const within = (db: Db, name: LimitName, who: string, now = Date.now()) => spend(db, name, who, now).then(() => true, e => { if (e instanceof AppError) return false; throw e })

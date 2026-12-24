@@ -119,6 +119,23 @@ Every link between tables has an index on both sides. A test with 100,000 people
 
 An order's whole journey is scheduled when it is placed and read from the clock. There is no background worker to fail, and tracking gives the same answer from any instance. `/api/orders/events?ids=...` follows up to ten orders over one connection, wakes at each scheduled time and pushes the change to the page.
 
+## Who may open what
+
+Three kinds of key exist, and none of them works in another's place.
+
+| Key | Where it lives | Opens |
+| --- | --- | --- |
+| Browser login | A cookie that scripts cannot read | The web app, for one person |
+| App token | The `Authorization` header | `/mcp` and `/api/v1`, for one person |
+| Group link | The address of the link | One shared cart, for six hours |
+
+- **The person always comes from the key, never from the request.** Every query for an order, bill, cart or chat also asks for its owner, so another person's id gives the same "not found" as an id that does not exist.
+- **A copied login does not travel.** No link contains one. A browser login sent as a bearer token is refused, and so is an app token sent as a cookie.
+- **Cookie requests must come from Twiggy's own pages.** `assertOwnPage` checks the browser's `Sec-Fetch-Site` header, on top of the cookie's own rule and the origin check.
+- **Friends in a group order hold a secret in their browser.** The cart stores only its hash, next to each dish they add, so one friend cannot change another's dishes.
+- **Losing a login can be undone.** Changing the password ends every other browser and app token. "Log out everywhere else" does the same without a new password. Deleting an account with a password asks for that password, and wrong guesses count as login guesses.
+- `tests/access.test.ts` reads the route folder. A new route must refuse a missing, forged or foreign login, or be on the public list with a reason.
+
 ## Staying up
 
 One app and one database, on purpose. Splitting this into services, or adding a queue and a cache, would add network hops and places to fail without solving a problem it has today. Instances keep no state that matters, so Vercel can add or drop them at any time.
@@ -142,10 +159,19 @@ All of them are in `src/server/limits.ts`. Each is a sliding window counted in o
 | New accounts, with a password or Google | network | 200 an hour |
 | `/api/eval/token` | network | 300 a minute, 5,000 a day |
 | Pages that need no login | network | 240 a minute |
-| Messages that need Gemini | network | 60 a minute, 1,500 a day. After that Genie answers by plain search. |
+| Messages that need Gemini | network | 60 a minute, 1,500 a day |
+| Messages that need Gemini | guest | 15 a minute, 150 a day |
+| Messages that need Gemini | all guests together | 60 a minute, 1,500 a day |
+| Messages that need Gemini | everyone together | 120 a minute, 3,000 a day |
+| Download my data | person | 10 an hour |
+| Open live-order connections | person, on one server | 6 at once, 400 for the whole server |
+| Messages waiting for Gemini | server | 40 at once |
+
+- Past a Gemini limit nothing breaks: Genie answers by plain search, and ordering still works. Guests share one part of the AI because a new guest costs an attacker nothing. The rest stays for people with an account.
+- `/mcp`, `/api/v1` and `/api/eval/token` never use Gemini, so none of the Gemini limits touch them.
 
 - Many phones in India share one address, so the network limits are wide and most limits count the person. An IPv6 home counts as one network. Addresses are stored only as hashes.
-- Wrong bearer tokens have no limit of their own. A token holds 256 random bits, so guessing is hopeless, and blocking the network would lock out the neighbours. A token of the wrong shape never reaches the database. Raw floods are left to Vercel's own protection.
+- Wrong bearer tokens have no limit of their own. A token holds 256 random bits, so guessing is hopeless, and blocking the network would lock out the neighbours. A token of the wrong shape never reaches the database. Raw floods are left to Vercel's automatic DDoS mitigation, which acts before this code runs. If one gets through, Attack Challenge Mode in the Vercel dashboard makes every browser prove itself first. It is a last resort here, because MCP clients cannot answer that challenge.
 
 ### Few trips to the database
 

@@ -7,5 +7,5 @@ export default {
   serverExternalPackages: ['@electric-sql/pglite', 'pg'],
   // The built-in database is for local work only, and it would make every function on Vercel 21 MB bigger.
   outputFileTracingExcludes: { '/**': ['node_modules/@electric-sql/pglite/**'] },
-  headers: async () => [{ source: '/((?!mcp).*)', headers: [{ key: 'Content-Security-Policy', value: csp }, { key: 'X-Content-Type-Options', value: 'nosniff' }, { key: 'Referrer-Policy', value: 'same-origin' }, { key: 'Permissions-Policy', value: 'camera=(), geolocation=(self), microphone=(self)' }] }],
+  headers: async () => [{ source: '/((?!mcp).*)', headers: [{ key: 'Content-Security-Policy', value: csp }, { key: 'X-Content-Type-Options', value: 'nosniff' }, { key: 'X-Frame-Options', value: 'DENY' }, { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' }, { key: 'Referrer-Policy', value: 'same-origin' }, { key: 'Permissions-Policy', value: 'camera=(), geolocation=(self), microphone=(self), payment=(), usb=()' }] }, { source: '/api/:path*', headers: [{ key: 'Cross-Origin-Resource-Policy', value: 'same-origin' }] }],
 } satisfies NextConfig

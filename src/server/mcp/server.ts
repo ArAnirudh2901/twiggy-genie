@@ -8,7 +8,7 @@ import { stricterKitchen, violations } from '@/domain/policy'
 import { openCuisines, search, type SearchResult } from '@/domain/search'
 import type { City, Dish, Kitchen, Restaurant } from '@/domain/types'
 import type { Session } from '../auth'
-import { addToCart, cancelOrder, currentOrder, placeOrder, previewOrder, rulesFor, trackOrder, usuals, viewCart, type Preview } from '../commerce'
+import { addToCart, cancelOrder, currentOrder, eaterFor, placeOrder, previewOrder, rulesFor, trackOrder, usuals, viewCart, type Preview } from '../commerce'
 import { isTransient, type Db } from '../db/client'
 import { AppError } from '../errors'
 import { log } from '../log'
@@ -52,7 +52,7 @@ export function buildServer(db: Db, session: Session): McpServer {
   const read = { readOnlyHint: true, openWorldHint: false }, none = z.object({})
 
   server.registerTool('search_restaurants', { title: 'Search restaurants', description: "Find open restaurants and dishes that deliver to this user. Results already respect the user's diet and allergies.", inputSchema: s.searchIn, outputSchema: s.searchOut, annotations: read }, a => run(async () => {
-    const kitchen = stricterKitchen(rules.kitchen!, a.kitchen), r = search({ ...rules, kitchen, city: user.city, location: user }, { query: a.query, restaurantName: a.restaurant_name, cuisine: a.cuisine, course: a.course, lightOnly: a.light, vegOnly: a.veg_only, maxPrice: a.max_price, minRating: a.min_rating, maxEtaMinutes: a.max_eta_minutes, minSpice: a.min_spice, maxSpice: a.max_spice, limit: a.limit })
+    const kitchen = stricterKitchen(rules.kitchen!, a.kitchen), r = search({ ...eaterFor(user, session.cart), kitchen }, { query: a.query, restaurantName: a.restaurant_name, cuisine: a.cuisine, course: a.course, lightOnly: a.light, vegOnly: a.veg_only, maxPrice: a.max_price, minRating: a.min_rating, maxEtaMinutes: a.max_eta_minutes, minSpice: a.min_spice, maxSpice: a.max_spice, limit: a.limit })
     const past = a.past_favourites ? await usuals(db, user.id, r.exactRestaurant ? r.hits[0]?.restaurant.id : undefined) : []
     return {
       city: user.city, restaurants: r.hits.map(h => ({ ...restaurant(h.restaurant, user), dishes: h.dishes.map(x => dish(x.dish, h.travel)) })), message: explain(r, user.city, a.cuisine, kitchen), exact_match: r.exactMatch && r.exactRestaurant !== false, did_you_mean: r.suggestions, ignored_words: r.ignoredTerms,
