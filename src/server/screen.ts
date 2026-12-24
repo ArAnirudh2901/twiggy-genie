@@ -13,7 +13,7 @@ export async function screen(db: Db, session: Session, id: string, now = new Dat
   const [orders, [talk], chats, saved, plan, [own]] = await together(db, one => Promise.all([recentOrders(one, session, 10, now), one.select({ state: conversations.state }).from(conversations).where(eq(conversations.id, id)), listChats(one, session), savedSoFar(one, user.id), getPlan(one, session, now), ownOrder(one, session, now)]))
   const s = (talk?.state ?? {}) as { history?: unknown[]; pending?: { kind: string; step?: number } | null }
   return {
-    user: { name: user.name, email: user.email, diet: user.diet, allergens: user.allergens, city: user.city, address: user.address, lat: user.lat, lng: user.lng, budget: user.budget, kitchen: user.kitchen }, cart: viewCart(session), orders, stats: { orders: session.orders, saved }, plan, today: indiaDay(now), chats,
+    user: { name: user.name, email: user.email, by_google: !!user.googleId, diet: user.diet, allergens: user.allergens, city: user.city, address: user.address, lat: user.lat, lng: user.lng, budget: user.budget, kitchen: user.kitchen }, cart: viewCart(session), orders, stats: { orders: session.orders, saved }, plan, today: indiaDay(now), chats,
     chat: { id, incognito: cart.incognito, order_id: own?.order_id ?? null, history: s.history ?? [], waiting: s.pending?.kind ?? null, ask: s.pending?.step ?? 1 }, ideas: ideas({ ...rulesFor(user, cart), city: user.city, location: user }, now),
   }
 }

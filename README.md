@@ -207,7 +207,8 @@ What it does not hide:
 - **Voice**: speak an order and hear the reply. The app records the sentence and Gemini writes it down. The browser's own speech recognition is used only where recording is missing. The reply is read by the device's own Hindi voice, with Indian words given to it in Hindi letters, so dish names sound Indian. A device with no Hindi voice uses its Indian English one. Either way the text goes through the same checks as typed text. While a bill is waiting for your yes, speech only fills the text box, so a misheard word cannot place an order. Silent recordings are dropped by code, because in testing Gemini invented an order from one. Your voice is processed by Google, or by the browser's maker where recording is missing. Twiggy does not store recordings.
 - **Hinglish and Hindi**: limits and allergies are read by code in both scripts.
 - **Group orders**: share a link, and friends add their own dishes under their own diet. The host confirms and pays.
-- **Accounts**: order as a guest, or sign up with an email and a password. A guest who signs up keeps the same chats, orders and tiffin. Changing the password logs out every other browser. There is no email service yet, so an email address is not verified and a forgotten password cannot be reset.
+- **Accounts**: order as a guest, or sign up with an email and a password. A guest who signs up keeps the same chats, orders and tiffin. Changing the password logs out every other browser. There is no email service yet, so an email address typed into the form is not verified and a forgotten password cannot be reset.
+- **Continue with Google**: the button appears once `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set. Someone new is asked for their food rules before the account exists. A guest keeps everything. The app asks Google only for a name and an email address, and keeps no access to the Google account.
 - **Try before signing up**: the landing page searches the real menus as you type (`POST /api/try`). It uses code only: no account, no model call, and nothing is stored. The prices, the week and the quoted replies on that page are built from the same data, billing code and test results as the app, and `tests/landing.test.ts` checks them.
 - **Time of day**: the opening ideas are picked at random for each visit, change through the day, and list only what you can really order. The example on the landing page is random too, and its headline says Breakfast, Lunch or Dinner by the visitor's clock.
 - **Memory**: "my usual" and "my usual from Masala Cafe" come from your past orders.
@@ -232,6 +233,7 @@ Vercel and Neon, both free, both in Singapore because Neon has no Mumbai region.
 
 1. Create a Neon project in `aws-ap-southeast-1`.
 2. In Vercel, set `GEMINI_API_KEY`, `DATABASE_URL` (pooled), `DATABASE_URL_UNPOOLED` (direct) and `CRON_SECRET` (any long random text, for the nightly clean-up).
+   For Continue with Google, also set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` from a Google OAuth client of type Web application, with the redirect address `https://<your site>/api/auth/google/callback`.
 3. Deploy. The production build updates the database first, and stops if it cannot.
 
 ## Privacy and limits

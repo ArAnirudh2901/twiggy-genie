@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto'
-import { and, eq, gt, inArray, isNull, ne, sql, type SQLWrapper } from 'drizzle-orm'
+import { and, eq, gt, inArray, isNull, ne, or, sql, type SQLWrapper } from 'drizzle-orm'
 import { z } from 'zod'
 import { normaliseAllergens } from '@/domain/allergens'
 import { pinInCity } from '@/domain/geo'
@@ -7,6 +7,7 @@ import { CITIES, DIETS, KITCHENS, type City, type Diet } from '@/domain/types'
 import { atomic, isTaken, steady, together, type Db } from './db/client'
 import { carts, conversations, orderEvents, orders, tokens, users } from './db/schema'
 import { AppError } from './errors'
+import { hasGoogle, type GoogleUser } from './google'
 import { assertNotBlocked, hit, settle, type LimitName, type Quota } from './limits'
 
 const DAY = 86_400_000
@@ -56,7 +57,7 @@ export async function issueToken(db: Db, userId: string, kind: TokenKind, now?: 
   await db.insert(tokens).values(row)
   return token
 }
-const orTaken = (e: unknown) => (isTaken(e, 'users_email_unique') ? new AppError('EMAIL_TAKEN', 'That email already has an account. Log in instead.') : e)
+const orTaken = (e: unknown) => (isTaken(e, 'users_email_unique') || isTaken(e, 'users_google_id_unique') ? new AppError('EMAIL_TAKEN', 'That email already has an account. Log in instead.') : e)
 async function createUser(db: Db, values: typeof users.$inferInsert, kind: TokenKind) {
   const userId = randomUUID(), { token, row } = newToken(userId, kind)
   try {
@@ -68,20 +69,45 @@ export async function signUp(db: Db, input: z.infer<typeof signUpInput>) {
   const { password, email, name, ...p } = input
   return createUser(db, { email, name, passwordHash: await hashPassword(password), ...rulesOf(p) }, 'session')
 }
-/**
- * Turns a guest into an account in place, so the chats, orders and tiffin stay. The guest's earlier logins end.
- * The address changes too, so a bill shown before cannot be placed any more.
- */
-export async function keepGuest(db: Db, userId: string, { password, email, name, ...p }: z.infer<typeof signUpInput>) {
-  const passwordHash = await hashPassword(password), { token, row } = newToken(userId, 'session')
+/** Turns a guest into an account in place, so the chats, orders and tiffin stay. The guest's earlier logins end. With a new address, a bill shown before cannot be placed any more. */
+async function claimGuest(db: Db, userId: string, values: Partial<typeof users.$inferInsert>) {
+  const { token, row } = newToken(userId, 'session')
   try {
     await atomic(db, async (tx, last) => {
-      const [kept] = await tx.update(users).set({ email, name, passwordHash, ...rulesOf(p) }).where(and(eq(users.id, userId), isNull(users.email))).returning({ id: users.id })
+      const [kept] = await tx.update(users).set(values).where(and(eq(users.id, userId), isNull(users.email))).returning({ id: users.id })
       if (!kept) throw new AppError('EMAIL_TAKEN', 'This account is already saved. Log in instead.')
-      await last(tx.delete(tokens).where(and(eq(tokens.userId, userId), eq(tokens.kind, 'session'))), tx.insert(tokens).values(row), tx.update(carts).set({ version: sql`${carts.version} + 1` }).where(eq(carts.userId, userId)))
+      await last(tx.delete(tokens).where(and(eq(tokens.userId, userId), eq(tokens.kind, 'session'))), tx.insert(tokens).values(row), ...(values.address ? [tx.update(carts).set({ version: sql`${carts.version} + 1` }).where(eq(carts.userId, userId))] : []))
     })
   } catch (e) { throw orTaken(e) }
   return { userId, token }
+}
+export async function keepGuest(db: Db, userId: string, { password, email, name, ...p }: z.infer<typeof signUpInput>) {
+  return claimGuest(db, userId, { email, name, passwordHash: await hashPassword(password), ...rulesOf(p) })
+}
+/** An account for someone Google has vouched for. Their food rules come from a form, because a guess could hurt them. */
+export const signUpGoogle = (db: Db, g: GoogleUser, p: z.infer<typeof evalProfile>) => createUser(db, { email: g.email, name: g.name, googleId: g.sub, ...rulesOf(p) }, 'session')
+export type GoogleOutcome = { token: string; how: 'back' | 'linked' | 'kept' } | { how: 'new' }
+/**
+ * Google's id for a person never changes, so that decides who they are, not the email.
+ * An older password account with the same email is joined only if Google runs that mailbox. Nobody ever proved that they own the address of a password account,
+ * so its password and every login made with it end here. Otherwise a stranger could sign up with your email first and keep a way in.
+ */
+export async function enterGoogle(db: Db, g: GoogleUser, guest: User | null, keep: boolean): Promise<GoogleOutcome> {
+  const found = await db.select({ id: users.id, googleId: users.googleId }).from(users).where(or(eq(users.googleId, g.sub), eq(users.email, g.email))), mine = found.find(u => u.googleId === g.sub), old = found[0]
+  if (old && guest && keep) throw new AppError('EMAIL_TAKEN', 'That Google account already has a Twiggy account.')
+  if (mine) return { token: await issueToken(db, mine.id, 'session'), how: 'back' }
+  if (old) {
+    if (old.googleId || !g.owned) throw new AppError('EMAIL_TAKEN', 'That email already has an account.')
+    const { token, row } = newToken(old.id, 'session')
+    await atomic(db, async (tx, last) => {
+      const [joined] = await tx.update(users).set({ googleId: g.sub, passwordHash: null }).where(and(eq(users.id, old.id), isNull(users.googleId))).returning({ id: users.id })
+      if (!joined) throw new AppError('EMAIL_TAKEN', 'That email already has an account.')
+      await last(tx.delete(tokens).where(eq(tokens.userId, old.id)), tx.insert(tokens).values(row))
+    })
+    return { token, how: 'linked' }
+  }
+  if (!guest) return { how: 'new' }
+  return { token: (await claimGuest(db, guest.id, { email: g.email, name: g.name, googleId: g.sub })).token, how: 'kept' }
 }
 export const createEvalUser = (db: Db, p: z.infer<typeof evalProfile>) => createUser(db, { name: 'Eval user', isEval: true, ...rulesOf(p) }, 'eval')
 /** A real account without an email, so people can try Genie before signing up. */
@@ -89,7 +115,7 @@ export const createGuest = (db: Db, p: z.infer<typeof evalProfile>) => createUse
 export async function logIn(db: Db, input: z.infer<typeof logInInput>) {
   const [u] = await db.select({ id: users.id, hash: users.passwordHash }).from(users).where(eq(users.email, input.email))
   const ok = await checkPassword(input.password, u?.hash ?? DECOY)
-  if (!u?.hash || !ok) throw new AppError('BAD_LOGIN', 'Email or password is wrong.')
+  if (!u?.hash || !ok) throw new AppError('BAD_LOGIN', `Email or password is wrong.${hasGoogle() ? ' If you joined with Google, use the Google button.' : ''}`)
   return { userId: u.id, token: await issueToken(db, u.id, 'session') }
 }
 /** Logs out every other browser, because a password is often changed when someone else may know it. */

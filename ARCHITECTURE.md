@@ -137,9 +137,9 @@ All of them are in `src/server/limits.ts`. Each is a sliding window counted in o
 | Live order updates, share links, MCP tokens | person | 40 a minute, 20 an hour, 10 an hour |
 | Password guesses | email and network | 10 in 5 minutes |
 | Password guesses | email | 100 an hour |
-| Password guesses | network | 60 in 5 minutes |
+| Password guesses and returns from Google | network | 60 in 5 minutes |
 | Guesses at the current password, when changing it | person | 10 in 5 minutes |
-| New accounts | network | 200 an hour |
+| New accounts, with a password or Google | network | 200 an hour |
 | `/api/eval/token` | network | 300 a minute, 5,000 a day |
 | Pages that need no login | network | 240 a minute |
 | Messages that need Gemini | network | 60 a minute, 1,500 a day. After that Genie answers by plain search. |
@@ -190,7 +190,9 @@ At 21:30 UTC, `/api/cron/sweep` deletes expired limits, tokens, unused confirmat
 - **No kitchen in the dataset is fully vegetarian.** The choice exists and is enforced, but finds nothing today, and the app says so.
 - **`is_open` decides if a kitchen takes orders.** `open_hours` is only displayed.
 - **Allergens come from the dataset plus a check on the dish name.** Genie never says that a dish is safe.
-- **A guest becomes an account in place.** Signing up fills in the same row in `users`, only if it has no email yet, so two sign-ups at once cannot both win. Every earlier login of the guest ends. The cart version rises, because the address changed, so a bill shown before cannot be placed.
+- **A guest becomes an account in place.** Signing up fills in the same row in `users`, only if it has no email yet, so two sign-ups at once cannot both win. Every earlier login of the guest ends. The cart version rises, because the address changed, so a bill shown before cannot be placed. With Google no address changes, so an open bill stays good.
+- **Google's id decides who someone is, not the email.** An email can change hands, and nobody has proved that they own the address of a password account. If a Google login brings the email of an older password account, the two are joined only when Google runs that mailbox (Gmail or Workspace). The old password and every old login then end, so a stranger who signed up with your email first is locked out. For any other mailbox the person must use the password.
+- **The trip to Google leaves nothing in the database.** The state, nonce and PKCE verifier wait in a signed cookie that scripts cannot read, for ten minutes and one use. The token is read straight from Google over TLS, so its issuer, audience, expiry, nonce and verified email are checked, but not its signature, which is what Google's documentation asks for in this case.
 - **Guests on a shared link follow their own diet, plus the host's allergies.** The host pays and confirms.
 - **Input patterns are a cheap first filter, not the defence.** The defence is what the model is unable to do.
 - **Free tier.** Neon sleeps after five idle minutes, so the first request after a pause is slower. Google may use free-tier prompts to improve its products, so Genie never sends names, emails or addresses. What users type is sent, and so is a voice recording.

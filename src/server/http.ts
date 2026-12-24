@@ -12,7 +12,7 @@ export const COOKIE = 'twiggy_session'
 /** Names the chat, and so the cart, that a page is working on. It counts only if the chat belongs to the caller. */
 const CHAT = 'x-twiggy-chat'
 export const chatFrom = (h: Headers) => { const id = h.get(CHAT); if (id && !z.uuid().safeParse(id).success) throw new AppError('CHAT_GONE', 'That chat has closed. Start a new one.'); return id }
-const setSession = async (token: string) => { (await cookies()).set(COOKIE, token, { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', path: '/', maxAge: 30 * 86_400 }) }
+export const setSession = async (token: string) => { (await cookies()).set(COOKIE, token, { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', path: '/', maxAge: 30 * 86_400 }) }
 
 /** Logs the browser in and answers with the first screen. If only the screen fails, the login still counts and the page loads it by itself. */
 export async function enter(db: Db, token: string, status = 200): Promise<Response> {
@@ -37,13 +37,15 @@ export async function guestHere(db: Db): Promise<User | null> { const s = await 
 /** The same person again with the newest cart, for work that was already counted. */
 export async function refresh({ db, token }: SignedIn, chat: string): Promise<Session> { const s = await authenticate(db, token, ['session'], undefined, chat); if (!s) throw login(); return s }
 
+/** The address the browser sees, which a proxy in front of the app may hide from `request.url`. */
+export const originOf = (r: Request) => `${r.headers.get('x-forwarded-proto')?.split(',')[0] ?? new URL(r.url).protocol.slice(0, -1)}://${r.headers.get('x-forwarded-host') ?? r.headers.get('host')}`
 /** A route that needs no login. Its limit counts the caller's network. */
-export const open = <P = object>(limit: LimitName, work: (c: { request: Request; params: P; db: Db; net: string }) => Promise<Response>) => serve<P>(async (request, params) => {
+export const open = <P = object>(limit: LimitName, work: (c: { request: Request; params: P; db: Db; net: string }) => Promise<Response>, onError?: (e: unknown) => Response) => serve<P>(async (request, params) => {
   assertSameOrigin(request)
   const net = network(request); assertNotBlocked(limit, net)
   const db = await getDb(), quota = await spend(db, limit, net)
   return withQuota(await work({ request, params, db, net }), quota)
-})
+}, onError)
 /** A route for a logged-in person. Its limit counts that person, on every device and server together. */
 export const signedIn = <P = object>(limit: LimitName, work: (c: SignedIn & { request: Request; params: P }) => Promise<Response>) => serve<P>(async (request, params) => {
   assertSameOrigin(request)

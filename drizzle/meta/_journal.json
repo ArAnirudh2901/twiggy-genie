@@ -43,6 +43,13 @@
       "when": 1798104079195,
       "tag": "0005_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798120416101,
+      "tag": "0006_complete_inhumans",
+      "breakpoints": true
     }
   ]
 }

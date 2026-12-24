@@ -12,7 +12,7 @@ export interface OrderLine { dishId: string; name: string; qty: number; unitPric
 export interface OrderSnapshot { restaurantId: string; restaurantName: string; lines: OrderLine[]; subtotal: number; offer: AppliedOffer | null; total: number; address: string; lat: number; lng: number; prepMinutes: number; travelMinutes: number }
 
 export const users = pgTable('users', {
-  id: uuid('id').primaryKey().defaultRandom(), email: text('email').unique(), name: text('name').notNull(), passwordHash: text('password_hash'),
+  id: uuid('id').primaryKey().defaultRandom(), email: text('email').unique(), name: text('name').notNull(), passwordHash: text('password_hash'), googleId: text('google_id').unique(),
   diet: text('diet').$type<Diet>().notNull(), allergens: text('allergens').array().notNull().default(none), city: text('city').$type<City>().notNull(),
   address: text('address').notNull(), lat: doublePrecision('lat').notNull(), lng: doublePrecision('lng').notNull(), budget: integer('budget'), kitchen: text('kitchen').$type<Kitchen>().notNull().default('any'),
   isEval: boolean('is_eval').notNull().default(false), createdAt: at('created_at').notNull().defaultNow(),

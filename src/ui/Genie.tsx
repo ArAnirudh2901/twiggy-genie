@@ -32,6 +32,12 @@ function talkFrom(m: Me): Talk {
   if (tail && m.chat.waiting === 'cancel') tail.ask = 'cancel'
   return { msgs, cart: m.cart, busy: false, draft: '', check: false, orderId: m.chat.order_id, incognito: m.chat.incognito }
 }
+/** What the server says after a trip to Google. The first three went well. */
+const GOOGLE: Record<string, string> = {
+  back: '', kept: 'You are signed up with Google. Everything you did as a guest is still here.', linked: 'You now log in with Google. Your old password is off, and every other browser and app is logged out.',
+  cancelled: 'Google login was cancelled.', expired: 'That took too long, or started in another browser. Try again.', busy: 'Too many tries. Wait a few minutes.', failed: 'Google login did not work. Try again, or use your email.',
+  taken: 'That email already has a Twiggy account. Log in to it here, with your password if you set one.',
+}
 const useIso = typeof window === 'undefined' ? useEffect : useLayoutEffect
 
 function Dish({ d, onAdd, busy }: { d: OptionCard; onAdd: () => void; busy: boolean }) {
@@ -61,8 +67,8 @@ const Trace = ({ m }: { m: Msg }) => (!m.tools?.length && !m.heard?.length ? nul
   </ul>
 ))
 
-export function Genie() {
-  const [me, setMe] = useState<Me | null>(null), [talks, setTalks] = useState<Record<string, Talk>>({}), [at, setAt] = useState(''), [secret, setSecret] = useState<string | null>(null), [gate, setGate] = useState(false), [offline, setOffline] = useState(''), [oops, setOops] = useState(''), [sheet, setSheet] = useState<'tiffin' | 'profile' | 'connect' | 'chats' | 'password' | 'login' | 'keep' | null>(null), [door, setDoor] = useState<Mode>('guest'), [view, setView] = useState<'chat' | 'browse'>('chat'), [clash, setClash] = useState<Clash | null>(null), [ending, setEnding] = useState(false)
+export function Genie({ google }: { google: boolean }) {
+  const [me, setMe] = useState<Me | null>(null), [talks, setTalks] = useState<Record<string, Talk>>({}), [at, setAt] = useState(''), [secret, setSecret] = useState<string | null>(null), [gate, setGate] = useState(false), [offline, setOffline] = useState(''), [oops, setOops] = useState(''), [sheet, setSheet] = useState<'tiffin' | 'profile' | 'connect' | 'chats' | 'password' | 'login' | 'keep' | null>(null), [door, setDoor] = useState<Mode>('guest'), [problem, setProblem] = useState(''), [view, setView] = useState<'chat' | 'browse'>('chat'), [clash, setClash] = useState<Clash | null>(null), [ending, setEnding] = useState(false)
   const here = useRef(''), book = useRef(talks), opening = useRef(0), locks = useRef(new Set<string>()), seen = useRef(new Map<string, string>()), log = useRef<HTMLDivElement>(null), stick = useRef(true), field = useRef<HTMLTextAreaElement>(null), spoken = useRef(false)
   book.current = talks
   const talk = talks[at], msgs = talk?.msgs ?? [], busy = talk?.busy ?? false, last = msgs.findLast(m => m.who !== 'news')
@@ -150,9 +156,14 @@ export function Genie() {
 
   useEffect(() => {
     // The front page links to the login and the sign-up.
-    const link = new URLSearchParams(location.search), way = link.has('login') ? 'login' : link.has('signup') ? 'signup' : null
-    if (way) { setDoor(way); history.replaceState(null, '', location.pathname) }
-    setSecret(kept(SECRET)); void load(kept(HERE), true).then(m => { if (!m) return; if (way && !m.user.email) setSheet(way === 'login' ? 'login' : 'keep'); void first(m) })
+    const link = new URLSearchParams(location.search), said = link.get('google') ?? '', fine = said === 'back' || said === 'kept' || said === 'linked', trouble = fine || said === 'new' ? '' : (GOOGLE[said] ?? ''), way = link.has('login') || trouble ? 'login' : link.has('signup') ? 'signup' : null
+    if (said === 'new') setDoor('google'); else if (way) setDoor(way)
+    // The last step after Google keeps its address, so a reload does not lose it.
+    if (way || said && said !== 'new') history.replaceState(null, '', location.pathname)
+    setProblem(trouble)
+    // The chat this tab had open belongs to the guest, not to the account that came back.
+    if (said === 'back' || said === 'linked') { keep(HERE, null); keep(SECRET, null) }
+    setSecret(kept(SECRET)); void load(kept(HERE), true).then(m => { if (!m) return; if (way && !m.user.email) setSheet(way === 'login' ? 'login' : 'keep'); if (fine && GOOGLE[said]) post(m.chat.id, GOOGLE[said]!); if (said === 'new') history.replaceState(null, '', location.pathname); void first(m) })
   }, [load]) // eslint-disable-line react-hooks/exhaustive-deps
   const first = async (m: Me) => {
     const t = kept('twiggy-first'), city = kept('twiggy-city'); keep('twiggy-first', null); keep('twiggy-city', null)
@@ -177,7 +188,7 @@ export function Genie() {
     return () => es.close()
   }, [liveIds])
 
-  if (gate) return <main className="gate"><Setup key={door} mode={door} onMode={setDoor} onDone={ready => void load(null, true, ready).then(m => { if (m) void first(m) })} /></main>
+  if (gate) return <main className="gate"><Setup key={door} mode={door} google={google} problem={problem} onMode={m => { setProblem(''); setDoor(m) }} onDone={ready => { if (door === 'google') history.replaceState(null, '', location.pathname); void load(null, true, ready).then(m => { if (m) void first(m) }) }} /></main>
   if (!me || !talk) return <main className="gate">{offline ? <div className="setup"><p className="error" role="alert">{offline}</p><button className="btn primary" onClick={() => void load(kept(HERE), true)}>Try again</button></div> : <Thinking label="Opening your tiffin" />}</main>
   const { cart, incognito } = talk, waiting = !!last?.preview && last.who === 'genie', count = cart.items.reduce((s, i) => s + i.quantity, 0), live = me.orders.filter(isLive), own = live.find(o => o.order_id === talk.orderId) ?? null, others = live.filter(o => o !== own), next = own ?? others[0]
   const setCart = (c: Me['cart']) => edit(at, () => ({ cart: c })), setQty = (dishId: string, name: string, quantity: number) => void run({ action: 'set', dishId, quantity }, quantity ? `Make it ${quantity} × ${dishName(name)}` : `Remove ${dishName(name)}`)
@@ -255,9 +266,9 @@ export function Genie() {
       </Sheet>}
       {sheet === 'chats' && <Sheet title="Chats" onClose={() => setSheet(null)}>{list(trouble)}</Sheet>}
       {sheet === 'tiffin' && <Sheet title="Your tiffin" onClose={() => setSheet(null)}>{tiffin}</Sheet>}
-      {sheet === 'profile' && <Sheet title="Your profile" onClose={() => setSheet(null)}>{me.user.email ? <p>Logged in as <b>{me.user.email}</b></p> : <><p>You are ordering as a guest. Sign up to keep your chats and orders on any device.</p><div className="two"><button className="btn primary" onClick={() => setSheet('keep')}>Sign up</button><button className="btn quiet" onClick={() => setSheet('login')}>Log in</button></div></>}<Setup mode="edit" me={me} onDone={() => { setSheet(null); void load(at) }} /><div className="sheet-foot"><button className="btn quiet" onClick={() => setSheet('connect')}><PlugIcon />Use Twiggy in Claude or Cursor</button>{me.user.email ? <button className="btn quiet" onClick={() => setSheet('password')}>Change password</button> : <p className="fine">Logging out as a guest loses your chats and orders.</p>}<button className="btn quiet" onClick={() => tryTo(logOut())}>Log out</button></div></Sheet>}
-      {(sheet === 'keep' || sheet === 'login') && <Sheet title={sheet === 'keep' ? 'Sign up' : 'Log in'} onClose={() => setSheet(null)}><Setup key={sheet} mode={sheet} me={me} onMode={m => setSheet(m === 'login' ? 'login' : 'keep')} onDone={() => { if (sheet === 'login') { keep(HERE, null); keep(SECRET, null); return location.replace('/genie') } setSheet(null); post(at, 'You are signed up. Log in with your email on any device.'); void load(at) }} /></Sheet>}
-      {sheet === 'password' && me.user.email && <Sheet title="Change password" onClose={() => setSheet(null)}><ChangePassword email={me.user.email} onDone={() => { setSheet(null); post(at, 'Your password is changed. Every other browser is logged out.') }} /></Sheet>}
+      {sheet === 'profile' && <Sheet title="Your profile" onClose={() => setSheet(null)}>{me.user.email ? <p>Logged in as <b>{me.user.email}</b></p> : <><p>You are ordering as a guest. Sign up to keep your chats and orders on any device.</p><div className="two"><button className="btn primary" onClick={() => setSheet('keep')}>Sign up</button><button className="btn quiet" onClick={() => setSheet('login')}>Log in</button></div></>}<Setup mode="edit" me={me} onDone={() => { setSheet(null); void load(at) }} /><div className="sheet-foot"><button className="btn quiet" onClick={() => setSheet('connect')}><PlugIcon />Use Twiggy in Claude or Cursor</button>{me.user.by_google ? <p className="fine">You log in with Google.</p> : me.user.email ? <button className="btn quiet" onClick={() => setSheet('password')}>Change password</button> : <p className="fine">Logging out as a guest loses your chats and orders.</p>}<button className="btn quiet" onClick={() => tryTo(logOut())}>Log out</button></div></Sheet>}
+      {(sheet === 'keep' || sheet === 'login') && <Sheet title={sheet === 'keep' ? 'Sign up' : 'Log in'} onClose={() => { setProblem(''); setSheet(null) }}><Setup key={sheet} mode={sheet} me={me} google={google} problem={problem} onMode={m => { setProblem(''); setSheet(m === 'login' ? 'login' : 'keep') }} onDone={() => { if (sheet === 'login') { keep(HERE, null); keep(SECRET, null); return location.replace('/genie') } setSheet(null); post(at, 'You are signed up. Log in with your email on any device.'); void load(at) }} /></Sheet>}
+      {sheet === 'password' && me.user.email && <Sheet title="Change password" onClose={() => setSheet(null)}><ChangePassword email={me.user.email} google={google} onDone={() => { setSheet(null); post(at, 'Your password is changed. Every other browser is logged out.') }} /></Sheet>}
       {sheet === 'connect' && <Sheet title="Use Twiggy elsewhere" onClose={() => setSheet(null)}><Connect /></Sheet>}
     </div>
   )
