@@ -19,7 +19,7 @@ export function Join({ token }: { token: string }) {
   const menu = group.menu.filter(d => allowed(d, guest)), hidden = group.menu.length - menu.length
   return (
     <main className="join">
-      <header><Mark size={40} /><div><h1>{group.restaurant.name}</h1><p>{menu.length} dishes fit you{hidden ? `, ${hidden} hidden` : ''}{guest.allergens.length ? `. No ${guest.allergens.map(a => (ALLERGEN_LABEL[a] ?? a).toLowerCase()).join(', ')}` : ''}</p></div></header>
+      <header><Mark size={40} /><div><h1>{group.restaurant.name}</h1><p>{menu.length} {menu.length === 1 ? 'dish fits' : 'dishes fit'} you{hidden ? `, ${hidden} hidden` : ''}{guest.allergens.length ? `. No ${guest.allergens.map(a => (ALLERGEN_LABEL[a] ?? a).toLowerCase()).join(', ')}` : ''}</p></div></header>
       <p className="join-note" role="status">{note || (group.items.length ? `In the tiffin: ${group.items.map(i => `${i.quantity} × ${dishName(i.name)}${i.added_by ? ` (${i.added_by})` : ''}`).join(', ')}` : 'Nothing added yet.')}</p>
       <ul className="dishes">{menu.map(d => { const mine = group.items.find(i => i.dish_id === d.id && i.added_by === guest.name); return <li key={d.id} className="dish-card"><Katori name={d.name} size={64} /><div><b><FoodMark type={d.veg_type} />{dishName(d.name)}</b>{dishSize(d.name) && <small>{dishSize(d.name)}</small>}<span className="facts"><Spice level={d.spice_level} /></span></div><button className={`btn add${mine ? ' in' : ''}`} disabled={busy === d.id} onClick={() => void pick(d.id, d.name, mine ? 0 : 1)}><strong>{rupees(d.price)}</strong>{mine ? 'Remove' : 'Add'}</button></li> })}</ul>
     </main>
