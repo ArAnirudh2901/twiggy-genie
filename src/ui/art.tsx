@@ -1,3 +1,4 @@
+import googleG from './google-g.png'
 import type { CSSProperties, ReactNode } from 'react'
 
 /** Everything drawn in the app comes from one object: a steel tiffin carrier and the food inside it. */
@@ -49,5 +50,5 @@ export function Spice({ level }: { level: number }) {
   return <span className="spice" role="img" aria-label={`Spice ${level} of 5`}>{Array.from({ length: level }, (_, i) => <svg key={i} width="10" height="14" viewBox="0 0 10 14" aria-hidden="true"><path d="M5.500 3.500C8.500 4 9 7 7.500 9.500 6 12 3.500 13.300 1 13.200c2-1.200 2.300-2.800 2-5.200-.2-2.300.7-4.200 2.500-4.500z" fill="var(--lal)" /><path d="M5.500 3.600C5.300 2.300 6 1.300 7.200.8" stroke="var(--dhaniya)" strokeWidth="1.500" fill="none" strokeLinecap="round" /></svg>)}</span>
 }
 export { Katori } from './Katori'
-/** Google's own mark in its own colours, as its button rules ask. */
-export const GoogleMark = () => <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.540 0 6.710 1.220 9.210 3.600l6.850-6.850C35.900 2.380 30.470 0 24 0 14.620 0 6.510 5.380 2.560 13.220l7.980 6.190C12.430 13.720 17.740 9.500 24 9.500z" /><path fill="#4285F4" d="M46.980 24.550c0-1.570-.150-3.090-.380-4.550H24v9.020h12.940c-.580 2.960-2.260 5.480-4.780 7.180l7.730 6c4.510-4.180 7.090-10.360 7.090-17.650z" /><path fill="#FBBC05" d="M10.530 28.590c-.480-1.450-.760-2.990-.760-4.590s.270-3.140.760-4.590l-7.980-6.190C.920 16.460 0 20.120 0 24c0 3.880.920 7.540 2.560 10.780l7.970-6.190z" /><path fill="#34A853" d="M24 48c6.480 0 11.930-2.130 15.890-5.810l-7.730-6c-2.150 1.450-4.920 2.300-8.160 2.300-6.260 0-11.570-4.220-13.470-9.910l-7.980 6.190C6.510 42.620 14.620 48 24 48z" /></svg>
+/** Google's own file, cut from its button pack. Its rules forbid redrawing the mark. */
+export const GoogleMark = () => <img src={googleG.src} width={22} height={22} alt="" />
