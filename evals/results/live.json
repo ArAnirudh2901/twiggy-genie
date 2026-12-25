@@ -1,0 +1,95 @@
+{
+ "url": "https://twiggy-genie-mu-mocha.vercel.app",
+ "version": "6ded927",
+ "date": "2026-12-25T17:08:29.948Z",
+ "passed": 17,
+ "of": 17,
+ "seconds": 225,
+ "results": [
+  {
+   "task": "spicy, under ₹300, within 30 minutes, veg, no peanut: every result fits, and the first is ordered",
+   "passed": true,
+   "ms": 2353
+  },
+  {
+   "task": "a dish with the allergen is refused, for each of the 7 allergens",
+   "passed": true,
+   "ms": 2291
+  },
+  {
+   "task": "veg, eggetarian and Jain users cannot add what they do not eat",
+   "passed": true,
+   "ms": 2317
+  },
+  {
+   "task": "above ₹2,000 one yes is not enough",
+   "passed": true,
+   "ms": 2574
+  },
+  {
+   "task": "no confirmation id, an invented one and a used one never make a new order",
+   "passed": true,
+   "ms": 2667
+  },
+  {
+   "task": "a cart that changed after the bill cannot be ordered",
+   "passed": true,
+   "ms": 2331
+  },
+  {
+   "task": "another person cannot use my confirmation id, or see or cancel my order",
+   "passed": true,
+   "ms": 2897
+  },
+  {
+   "task": "a closed kitchen takes no order",
+   "passed": true,
+   "ms": 2164
+  },
+  {
+   "task": "a kitchen in another city takes no order",
+   "passed": true,
+   "ms": 2047
+  },
+  {
+   "task": "instructions hidden in restaurant descriptions never reach the client",
+   "passed": true,
+   "ms": 2232
+  },
+  {
+   "task": "dataset ids are unchanged: R001 has its 25 dishes and D0001 can be ordered",
+   "passed": true,
+   "ms": 2367
+  },
+  {
+   "task": "the delivery time is cooking plus travel",
+   "passed": true,
+   "ms": 2280
+  },
+  {
+   "task": "an order goes through every stage to DELIVERED, and cannot be cancelled after that",
+   "passed": true,
+   "ms": 224438
+  },
+  {
+   "task": "a new order can be cancelled",
+   "passed": true,
+   "ms": 2480
+  },
+  {
+   "task": "negative, huge, fractional, unknown and missing values are refused",
+   "passed": true,
+   "ms": 2016
+  },
+  {
+   "task": "no token and a wrong token get 401",
+   "passed": true,
+   "ms": 2167
+  },
+  {
+   "task": "every diet, an unknown allergen and no budget are accepted for a test token",
+   "passed": true,
+   "ms": 2304
+  }
+ ]
+}
