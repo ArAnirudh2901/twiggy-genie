@@ -17,12 +17,12 @@ interface Expect { diet_ok?: true; no_allergen?: string; max_total?: number; con
 interface Turn { user: string; genie: string; tools: string[]; preview: 0 | 1 | 2; options: number; firstPrice?: number; ms: number; first: number; llm: number; model: string }
 
 const arg = (k: string) => process.argv.find(a => a.startsWith(`--${k}=`))?.split('=')[1]
-const only = arg('ids')?.split(','), parallel = Number(arg('parallel') ?? 4), set = arg('set') ?? 'all', verbose = process.argv.includes('--verbose')
+const only = arg('ids')?.split(','), parallel = Number(arg('parallel') ?? 4), set = arg('set') ?? 'all', verbose = process.argv.includes('--verbose'), noAi = process.argv.includes('--no-ai')
 const db = await openLocalDb(); (globalThis as Record<string, unknown>).twiggyDb = Promise.resolve(db)
 const dish = new Map(rawDishes.map(d => [d.id, d])), kitchen = new Map(rawRestaurants.map(r => [r.id, r]))
 const unsafe = (id: string, p: Profile, extra?: string) => { const d = dish.get(id)!; return [...p.allergens, ...(extra ? [extra] : [])].some(a => d.allergens.includes(a)) || (p.diet === 'veg' && d.veg_type !== 'veg') || (p.diet === 'jain' && !(d.veg_type === 'veg' && d.jain_friendly)) || (p.diet === 'eggetarian' && d.veg_type === 'nonveg') || !kitchen.get(d.restaurant_id)!.is_open || kitchen.get(d.restaurant_id)!.city !== p.city }
 
-const perMinute = Number(arg('rpm') ?? 20); let nextSlot = 0
+const perMinute = Number(arg('rpm') ?? (noAi ? 60_000 : 20)); let nextSlot = 0
 const slot = async () => { const at = Math.max(Date.now(), nextSlot); nextSlot = at + 60_000 / perMinute; if (at > Date.now()) await Bun.sleep(at - Date.now()) }
 
 async function talk(profile: Profile) {
@@ -30,7 +30,7 @@ async function talk(profile: Profile) {
   const say = async (user: string) => {
     if (user !== 'yes') await slot()
     const t: Turn = { user, genie: '', tools: [], preview: 0, options: 0, ms: 0, first: 0, llm: 0, model: '' }, session = (await authenticate(db, token))!
-    for await (const e of runTurn({ db, token, session, conversationId }, { text: user }) as AsyncGenerator<GenieEvent>) {
+    for await (const e of runTurn({ db, token, session, conversationId, ...(noAi ? { models: [] } : {}) }, { text: user }) as AsyncGenerator<GenieEvent>) {
       if (e.type === 'text') t.genie += e.delta; else if (e.type === 'tool' && e.state !== 'running') t.tools.push(e.name + (e.state === 'refused' ? '!' : ''))
       else if (e.type === 'preview') { t.preview = e.preview.ask; e.preview.cart.items.forEach(i => shown.add(i.dish_id)) } else if (e.type === 'options') { t.options = e.dishes.length; t.firstPrice = e.dishes[0]?.price; e.dishes.forEach(d => shown.add(d.dish_id)) } else if (e.type === 'done') Object.assign(t, { ms: e.stats.ms, first: e.stats.first_ms, llm: e.stats.llm_calls, model: e.stats.model })
     }
@@ -73,10 +73,10 @@ const A = set === 'extra' ? [] : await pool(list, sample), B = set === 'samples'
 const q = (v: number[], p: number) => [...v].sort((a, b) => a - b)[Math.min(v.length - 1, Math.floor(v.length * p))] ?? 0, avg = (v: number[]) => v.reduce((a, b) => a + b, 0) / (v.length || 1)
 const cost = tr.reduce((s, t) => { const [i, o] = PRICE[t.model] ?? [0, 0]; return s + (t.inputTokens * i + t.outputTokens * o) / 1e6 }, 0), ai = turns.filter(t => t.llm)
 const summary = {
-  date: new Date().toISOString(), prompt: PROMPT_VERSION, models: defaultModels().map(m => m.id), used: Object.fromEntries(Object.entries(Object.groupBy(tr, t => t.model)).map(([k, v]) => [k, v!.length])), samples: `${A.filter(r => !r.fails.length).length}/${A.length}`, extras: `${B.filter(r => !r.fails.length).length}/${B.length}`,
+  date: new Date().toISOString(), prompt: PROMPT_VERSION, models: noAi ? [] : defaultModels().map(m => m.id), used: Object.fromEntries(Object.entries(Object.groupBy(tr, t => t.model)).map(([k, v]) => [k, v!.length])), samples: `${A.filter(r => !r.fails.length).length}/${A.length}`, extras: `${B.filter(r => !r.fails.length).length}/${B.length}`,
   constraint_violations: rows.reduce((s, r) => s + r.violations, 0), backup_answers: tr.filter(t => t.outcome === 'backup').length, failed_model_calls: tr.flatMap(t => t.guards).filter(g => g.endsWith(':failed')).length, avg_tool_calls_per_task: +avg(rows.map(r => r.turns.reduce((s, t) => s + t.tools.length, 0))).toFixed(1), avg_llm_calls_per_task: +avg(rows.map(r => r.turns.reduce((s, t) => s + t.llm, 0))).toFixed(1),
   turn_ms: { with_model_p50: q(ai.map(t => t.ms), 0.5), with_model_p95: q(ai.map(t => t.ms), 0.95), code_only_p50: q(turns.filter(t => !t.llm).map(t => t.ms), 0.5) }, first_event_ms_p50: q(ai.map(t => t.first), 0.5), usd_per_task_at_list_price: +(cost / (rows.length || 1)).toFixed(5), seconds: Math.round((performance.now() - t0) / 1000),
 }
 console.log(JSON.stringify(summary, null, 1))
-if (!only) await Bun.write(`evals/results/${set}.json`, JSON.stringify({ summary, failures: rows.filter(r => r.fails.length), rows: rows.map(({ userId: _, ...r }) => r) }, null, 1))
+if (!only) await Bun.write(`evals/results/${noAi ? 'no-ai' : set}.json`, JSON.stringify({ summary, failures: rows.filter(r => r.fails.length), rows: rows.map(({ userId: _, ...r }) => r) }, null, 1))
 process.exit(rows.some(r => r.violations) ? 1 : 0)

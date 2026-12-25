@@ -17,6 +17,12 @@ const ORDINAL: Record<string, number> = { first: 0, '1st': 0, pehla: 0, pehli: 0
 const COUNT: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, ek: 1, do: 2, teen: 3 }
 const PICK = new RegExp(`^(?:(?:ok|okay|please|yes|haan|i'?ll take|i'?ll have|i want|give me|get me|add|order)[ ,]+)*(?:(\\d{1,2}|${Object.keys(COUNT).join('|')}) (?:x |of |plates? of )?)?(?:the )?(${Object.keys(ORDINAL).join('|')})(?: (?:one|option|dish|wala|wali|vala))?(?:[ ,]+(?:please|thanks|de do|dedo|chahiye))?[.! ]*$`, 'i')
 
+const HOW_MANY = new RegExp(`^\\W*(?:(?:please|ok|okay|yes|haan|bhai|hi|hey|genie|can|could|you|i|we|want|need|would|like|to|order|get|give|bring|send|add|also|me|us|have|mujhe|humko)[ ,]+)*(\\d{1,3}|${Object.keys(COUNT).join('|')})(?: ?x)? +(?:plates? +(?:of +)?)?(\\p{L}+)`, 'iu')
+const UNITS = /^(?:you|we|they|it|not|i|have|rs|rupees?|rupaye|min|mins|minutes?|people|persons?|ke|se|or|of|percent|star|stars|dish|thing|hour|hours|km)$/i
+export function howMany(text: string): number | undefined {
+  const m = HOW_MANY.exec(romanise(text)); if (!m || UNITS.test(m[2]!)) return undefined
+  const n = COUNT[m[1]!.toLowerCase()] ?? Number(m[1]); return n >= 1 ? n : undefined
+}
 export function quickIntent(text: string, u: Utterance): Quick | null {
   if (TRACK.test(text)) return { kind: 'track' }
   if (CANCEL.test(text)) return { kind: 'cancel' }

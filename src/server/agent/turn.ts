@@ -13,10 +13,11 @@ import { together, type Db } from '../db/client'
 import { carts, conversations, traces } from '../db/schema'
 import { log } from '../log'
 import { chatFacts, recall, remember, stepsFor, typed, type Memory, type Step } from './context'
-import { cleanInput, isAttack, namesFood } from './guard'
+import { cartEdit, type Edit } from './edit'
+import { aboutFood, cleanInput, isAttack, namesFood } from './guard'
 import { defaultModels, isDown, isUnusable, markDown, type ModelSpec } from './models'
 import { PROMPT_VERSION, SYSTEM_PROMPT } from './prompt'
-import { guessSearch, ideas, themeSearch, variety, indiaHour, partOfDay, quickIntent, settingsIn, wantsPlace } from './quick'
+import { guessSearch, howMany, ideas, themeSearch, variety, indiaHour, partOfDay, quickIntent, settingsIn, wantsPlace } from './quick'
 import { answer, readReply, replyTool } from './reply'
 import { say } from './say'
 import { callTool, card, cardsFrom, forModel, modelTools, type ToolOutcome } from './tools'
@@ -114,6 +115,13 @@ export async function* runTurn(ctx: TurnContext, input: TurnInput): AsyncGenerat
     const o = yield* use('add_to_cart', { dish_id: dishId, quantity, mode: 'set' })
     if (!o.ok) yield* refused(o, dishId, quantity); else if (session.cart.items.length) yield* preview(); else yield speak(say.cleared)
   }
+  async function* change(e: Edit): AsyncGenerator<GenieEvent> {
+    if (!e.to) { yield* setQuantity(e.dishId, e.quantity); return }
+    yield* use('add_to_cart', { dish_id: e.dishId, quantity: 0, mode: 'set' })
+    const o = yield* use('add_to_cart', { dish_id: e.to, quantity: e.quantity, mode: 'set' })
+    if (o.ok) { yield* preview(); return }
+    yield* use('add_to_cart', { dish_id: e.dishId, quantity: e.quantity, mode: 'set' }); outcome = 'refused'; yield speak(() => forUser(o.error!.message))
+  }
   async function* refused(o: ToolOutcome, dishId: string, quantity: number): AsyncGenerator<GenieEvent> {
     const { code, message, total, max_total } = o.error!
     outcome = 'refused'
@@ -188,6 +196,8 @@ export async function* runTurn(ctx: TurnContext, input: TurnInput): AsyncGenerat
       if (items.length > 1) { outcome = 'asked'; yield speak(say.which); yield { type: 'chips', items: items.map(i => `${q.n} × ${getDish(i.dishId)!.name}`) }; return }
       yield* setQuantity(items[0]!.dishId, q.n); return
     }
+    const edit = q ? null : cartEdit(text, session.cart.items.filter(i => !i.by), id => mayOrder(user, session.cart, id))
+    if (edit) { yield* change(edit); return }
     if (q?.kind === 'vague' && !askedSomething) { const i = ideas(eater(), now()); outcome = 'asked'; yield speak(say.mood(i.part)); yield { type: 'chips', items: i.chips }; return }
     mark()
     yield { type: 'heard', items: [u.maxTotal && `Up to ₹${u.maxTotal}${itemCap ? ' a dish' : ''}`, u.maxEta && `Within ${u.maxEta} min`, ...u.avoidAllergens.map(a => `No ${a.replace('_', ' ')}`), u.diet && { veg: 'Vegetarian', jain: 'Jain', eggetarian: 'Eggetarian', nonveg: '' }[u.diet], u.kitchen && { pure_veg: 'Fully vegetarian kitchens', no_meat: 'Kitchens with no meat', any: 'Any kitchen' }[u.kitchen]].filter((x): x is string => !!x) }
@@ -295,7 +305,16 @@ export async function* runTurn(ctx: TurnContext, input: TurnInput): AsyncGenerat
       if (added && !refused && session.cart.items.length) { yield* preview(); return }
     }
     if (cartChanged && session.cart.items.length) { yield* preview(); return }
-    outcome = 'backup'; guards.push('model:unavailable')
+    guards.push('model:unavailable')
+    if (!found.length && !u.affirm && !aboutFood(text)) { yield* offTopic(); return }
+    outcome = 'backup'
+    const wish = String(guess?.query ?? '').toLowerCase().split(' '), full = found.filter(d => getDish(d.dish_id)!.baseName.toLowerCase().split(' ').every(w => wish.includes(w))), own = full.find(d => d.restaurant_id === session.cart.restaurantId) ?? full[0]
+    if (own && closest === 'no' && !wish.includes('and') && ORDERS.test(text)) {
+      const n = howMany(text) ?? u.quantity ?? 1, o = yield* use('add_to_cart', { dish_id: own.dish_id, quantity: n })
+      if (o.ok) { yield* preview(); return }
+      if (o.error!.code === 'DIFFERENT_RESTAURANT') { yield* twoKitchens(own, n); return }
+      if (o.error!.code === 'OVER_LIMIT' || o.error!.code === 'QUANTITY_LIMIT') { yield* refused(o, own.dish_id, n); return }
+    }
     const r = search(eater(), { query: text, maxPrice: itemCap ?? session.cart.maxTotal ?? undefined, maxEtaMinutes: session.cart.maxEta ?? undefined, ...(/\b(?:spicy|teekha|tikha)\b/i.test(text) ? { minSpice: 3 } : {}), limit: 4, dishesPerRestaurant: 1 })
     const again = u.affirm && state.options.length > 0, cards = found.length ? found.slice(0, 4) : again ? state.options : r.hits.flatMap(h => h.dishes.map(d => card(d.dish.id, d.eta)!))
     yield speak(cards.length ? say.backup(found.length ? closest === 'no' : again || r.exactMatch) : say.nothing); if (cards.length) { state.options = cards; shown = true; yield { type: 'options', dishes: cards } }
@@ -315,6 +334,7 @@ export async function* runTurn(ctx: TurnContext, input: TurnInput): AsyncGenerat
   yield { type: 'done', stats }
 }
 
+const ORDERS = /\b(?:order|get|give|bring|send|want|need|add|have|please|chahiye|mangwa\w*|bhej\w*|de ?do)\b|^\W*(?:\d{1,2}|one|two|three|four|five|ek|do|teen)\b/i
 const WORTH_SAYING = new Set(['ALLERGEN', 'DIET', 'KITCHEN', 'RESTAURANT_CLOSED', 'OUT_OF_DELIVERY_AREA', 'OVER_LIMIT'])
 const forUser = (message: string) => message.replace(/ Ask the user\b.*$/, '').replace('this user must avoid', 'you avoid')
 

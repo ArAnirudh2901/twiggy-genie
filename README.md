@@ -159,6 +159,8 @@ Results move with Gemini. Earlier full runs the same day, on older code, passed 
 
 Model calls include the second model, which Genie asks when the first is silent for 1.2 s. It used to wait 2.5 s. Turns that needed two calls went from about 3.6 s to about 2.2 s, for a third more calls.
 
+**With no AI at all**, because both companies are down or a limit is reached, code alone passes 40 of 40 samples and 14 of 19 harder conversations, with 0 violations ([raw results](evals/results/no-ai.json), 25 December 2026). `bun run eval --no-ai` repeats this in a few seconds and needs no key. What it misses are free sentences, such as a plain "yes" to a list of four dishes, where it asks which one.
+
 Some samples cannot be met as written. No open kitchen in Pune sells paneer biryani, for example. There, the right answer is to say so and offer something real.
 
 ### Failures we found, and what changed

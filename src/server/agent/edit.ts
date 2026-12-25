@@ -1,0 +1,37 @@
+import { getDish, menuOf } from '@/domain/catalog'
+import type { Dish } from '@/domain/types'
+import { romanise } from '@/domain/utterance'
+
+export type Edit = { dishId: string; quantity: number; to?: string }
+interface Line { dishId: string; qty: number }
+
+const FILLER = /\b(?:please|ok|okay|actually|can you|could you|now|also|the|my|a|an|one|ones|dish|it|that|this|from|in|cart|order|for me|just|wala|wali|ko|se|do|de|kar|karo)\b/g
+const REMOVE = /\b(?:remove|delete|drop|take out|take off|hata(?:o|na)?|nikal(?:o|na)?)\b/, SWAP = /\b(?:swap|replace|exchange|change|badal(?:o|na)?)\b(.*?)\b(?:for|with|to|into)\b(.*)$/
+const TIMES = /^\W*(\d{1,2}) ?[x×] (.+?)\W*$/i
+const MILDER = /\b(?:less (?:spicy|hot|teekha)|milder|mild|not (?:so |too )?spicy|kam (?:teekha|tikha|spicy))\b/, CHEAPER = /\b(?:cheaper|less expensive|sast[aie])\b/
+const wordsOf = (s: string): string[] => s.toLowerCase().match(/[a-z]+/g) ?? []
+const left = (s: string) => wordsOf(s.replace(FILLER, ' '))
+
+// Every word must belong to the dish: "remove onions from the biryani" must not delete the biryani.
+function meant(rest: string[], items: readonly Line[]): Line | null {
+  if (!rest.length) return items.length === 1 ? items[0]! : null
+  const hits = items.filter(i => { const name = wordsOf(getDish(i.dishId)!.name); return rest.every(w => name.includes(w) || name.includes(w.replace(/s$/, ''))) })
+  return hits.length === 1 ? hits[0]! : null
+}
+export function cartEdit(text: string, items: readonly Line[], may: (id: string) => boolean): Edit | null {
+  if (!items.length) return null
+  const t = romanise(text).toLowerCase(), times = TIMES.exec(t), swap = SWAP.exec(t)
+  if (times) { const i = items.find(i => getDish(i.dishId)!.name.toLowerCase() === times[2]!.trim()), n = Number(times[1]); return i && n >= 1 && n <= 20 ? { dishId: i.dishId, quantity: n } : null }
+  if (swap) {
+    const item = meant(left(swap[1]!), items), milder = MILDER.test(swap[2]!), cheaper = CHEAPER.test(swap[2]!)
+    const extra = left(swap[2]!.replace(MILDER, ' ').replace(CHEAPER, ' ').replace(/\b(?:something|anything|else|dish|option)\b/g, ' '))
+    if (!item || (!milder && !cheaper) || extra.length) return null
+    const old = getDish(item.dishId)!, shared = (d: Dish) => wordsOf(d.baseName).filter(w => wordsOf(old.baseName).includes(w)).length
+    const to = menuOf(old.restaurantId).filter(d => d.baseName !== old.baseName && d.course === old.course && !items.some(i => i.dishId === d.id) && may(d.id) && (!milder || d.spiceLevel < old.spiceLevel) && (!cheaper || d.price < old.price))
+      .sort((a, b) => shared(b) - shared(a) || b.rating - a.rating)[0]
+    return to ? { dishId: old.id, quantity: item.qty, to: to.id } : null
+  }
+  if (!REMOVE.test(t)) return null
+  const item = meant(left(t.replace(REMOVE, ' ')), items)
+  return item && { dishId: item.dishId, quantity: 0 }
+}

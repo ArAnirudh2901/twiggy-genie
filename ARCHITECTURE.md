@@ -143,6 +143,8 @@ A filter on the model's words cannot hold. The one we had looked for a food word
 - Speech is the one place where a model's words come back, into the text box of the person who spoke. They are refused if they hold more words than the recording can, or if nothing in more than three words is about ordering. A short off-topic text with a food word in it can still get through.
 - MCP tools call no model. A test follows their imports to prove it.
 
+When no model answers, code decides alone. A message that is not about food gets the refusal. A full dish name with an order ("3 medu vada") goes to the bill, and part of a name ("paneer please") gets a choice. Clear changes to the cart, such as "remove the egg one" or "swap the paneer for something less spicy", never need a model (`src/server/agent/edit.ts`): every word must belong to the dish, so "remove onions from the biryani" does not delete the biryani.
+
 The price: Genie sounds plainer, and answers a question written in Hindi script in Latin letters. What remains possible is a wrong choice, such as a poor dish. The bill, the food rules and the yes come after that and do not depend on the model.
 
 ## Restaurant text is data
