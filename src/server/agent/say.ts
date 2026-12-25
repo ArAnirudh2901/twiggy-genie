@@ -1,10 +1,49 @@
+import type { OptionCard } from '@/domain/events'
+import { CANCEL_S } from '@/domain/lifecycle'
 import type { CartView } from '../commerce'
 
 const list = (c: CartView) => c.items.map(i => `${i.quantity} × ${i.name}`).join(', ')
 const rs = (n: number) => `₹${n.toLocaleString('en-IN')}`
-type Text = (h: boolean) => string
+export type Text = (h: boolean) => string
 const t = (en: string, hi: string): Text => h => (h ? hi : en)
+const and = (all: string[], word: string) => (all.length > 1 ? `${all.slice(0, -1).join(', ')} ${word} ${all.at(-1)}` : (all[0] ?? ''))
+export const FACTS = ['price', 'spice', 'allergens', 'time', 'rating', 'diet'] as const
+export const HELP = ['how_to_order', 'cancel', 'track', 'offers', 'food_rules', 'address', 'incognito', 'friends', 'real_delivery', 'account'] as const
+const SPICE = [['not spicy', 'teekha nahi'], ['very mild', 'bahut kam teekha'], ['mild', 'kam teekha'], ['medium spicy', 'thoda teekha'], ['hot', 'teekha'], ['very hot', 'bahut teekha']] as const
+const DIET = { veg: ['vegetarian', 'veg'], egg: ['contains egg', 'egg hai'], nonveg: ['contains meat or fish', 'non-veg'] } as const
+const FACT: Record<(typeof FACTS)[number], (d: OptionCard) => Text> = {
+  price: d => () => rs(d.price), spice: d => h => SPICE[Math.min(5, Math.max(0, Math.round(d.spice_level)))]![h ? 1 : 0], diet: d => h => DIET[d.veg_type][h ? 1 : 0],
+  time: d => t(`about ${d.eta_minutes} minutes`, `lagbhag ${d.eta_minutes} minute`), rating: d => () => `rated ${d.rating}`,
+  allergens: d => { const all = d.allergens.map(a => a.replace('_', ' ')); return all.length ? t(`lists ${and(all, 'and')}`, `list mein ${and(all, 'aur')}`) : t('lists no allergens', 'list mein koi allergen nahi') },
+}
 export const say = {
+  join: (a: Text | null, b: Text): Text => h => (a ? `${a(h)} ${b(h)}` : b(h)),
+  offer: (all: OptionCard[]): Text => {
+    if (all.length > 3) return say.options
+    const named = all.map(d => `${d.name} for ${rs(d.price)} from ${d.restaurant}`), hindi = all.map(d => `${d.restaurant} se ${d.name}, ${rs(d.price)}`)
+    return all.length === 1 ? t(`I found ${named[0]}. Shall I add it?`, `${hindi[0]} mein mil raha hai. Daal doon?`) : t(`I found ${and(named, 'and')}. Which one would you like?`, `Yeh mile: ${hindi.join('; ')}. Kaunsa chahiye?`)
+  },
+  facts: (all: OptionCard[], facts: (typeof FACTS)[number][], ask: boolean): Text => h => [
+    ...all.map(d => `${d.name} from ${d.restaurant}: ${(facts.length ? facts : (['price', 'spice'] as const)).map(f => FACT[f](d)(h)).join(', ')}.`),
+    ...(facts.includes('allergens') ? [h ? 'Yeh kitchen ki apni list hai, guarantee nahi.' : "That is the kitchen's own list, not a promise."] : []),
+    ...(ask ? [all.length > 1 ? (h ? 'Kaunsa chahiye?' : 'Which one would you like?') : h ? 'Daal doon?' : 'Shall I add it?'] : []),
+  ].join(' '),
+  notExactly: (allergy: boolean) => t(allergy ? 'What you asked for contains something you avoid.' : 'I could not find exactly that near you.', allergy ? 'Usme aisi cheez hai jo aap avoid karte hain.' : 'Bilkul waisa kuch nahi mila.'),
+  kitchens: (names: string[]) => t(`I cannot find a restaurant with that name. Did you mean ${and(names, 'or')}?`, `Is naam ka restaurant nahi mila. Kya aap ${and(names, 'ya')} keh rahe hain?`),
+  foodPart: t('I can only help with the food part.', 'Main sirf khane wale hisse mein madad kar sakta hoon.'),
+  thanks: t('Happy to help. Tell me when you are hungry again.', 'Khushi hui. Jab bhook lage, bata dijiye.'),
+  help: {
+    how_to_order: t('Tell me a dish, a taste or a budget. I show you the bill, and nothing is ordered before your yes.', 'Dish, swaad ya budget bataiye. Main bill dikhata hoon, aur aapke haan se pehle kuch order nahi hota.'),
+    cancel: t(`You can cancel for ${CANCEL_S / 60} minutes after you order. Say "cancel my order".`, `Order ke baad ${CANCEL_S / 60} minute tak cancel kar sakte hain. Boliye "cancel my order".`),
+    track: t('Say "where is my order", or open Orders to see every step.', 'Boliye "where is my order", ya Orders kholiye.'),
+    offers: t('The best offer is already in the price on your bill. Inviting a friend can also earn you a ₹200 coupon.', 'Sabse achha offer bill ke daam mein pehle se hai. Dost ko invite karke ₹200 ka coupon bhi mil sakta hai.'),
+    food_rules: t('Your diet and allergies are kept in your profile, and I cannot switch them off. Tell me a change, such as "add peanut to my allergies", and press Apply.', 'Aapki diet aur allergies profile mein hain, main unhe band nahi kar sakta. Badlav bataiye, jaise "add peanut to my allergies", phir Apply dabaiye.'),
+    address: t('Say "change my address", or press the address at the top.', 'Boliye "change my address", ya upar address dabaiye.'),
+    incognito: t('Press Incognito in a new chat. That order stays out of your orders, usual dishes and savings.', 'Naye chat mein Incognito dabaiye. Woh order aapki list mein nahi dikhega.'),
+    friends: t('Put one dish in the tiffin and press "Order with friends". The link opens only that tiffin.', 'Tiffin mein ek dish daaliye aur "Order with friends" dabaiye. Link sirf wahi tiffin kholta hai.'),
+    real_delivery: t('This is a demo, so nobody cooks or rides. The times are real estimates.', 'Yeh ek demo hai, isliye asli khana nahi aata. Samay asli andaaza hai.'),
+    account: t('Open your profile to change your details, log out or delete your account.', 'Details badalne, log out karne ya account hatane ke liye profile kholiye.'),
+  } satisfies Record<(typeof HELP)[number], Text>,
   preview: (c: CartView, twice: boolean, budget: number | null) => t(
     `${list(c)} from ${c.restaurant!.name}. ${rs(c.to_pay)}${c.offer ? ` after ${rs(c.offer.saves)} off` : ''}, about ${c.eta_minutes} minutes.${budget && c.to_pay > budget ? ` That is over your usual ${rs(budget)}.` : ''} Shall I place it?${twice ? ' I will check once more before ordering.' : ''}`,
     `${c.restaurant!.name} se ${list(c)}. ${rs(c.to_pay)}${c.offer ? `, ${rs(c.offer.saves)} ki bachat ke saath` : ''}, lagbhag ${c.eta_minutes} minute.${budget && c.to_pay > budget ? ` Yeh aapke ${rs(budget)} ke budget se zyada hai.` : ''} Order kar doon?`),
@@ -27,9 +66,8 @@ export const say = {
   noOrders: t('You have no orders yet. What would you like to eat?', 'Abhi koi order nahi hai. Kya khayenge?'), askCancel: (id: string, name: string) => t(`Cancel order ${id} from ${name}?`, `${name} ka order ${id} cancel kar doon?`), keptOrder: t('Okay, the order stays as it is.', 'Theek hai, order chalu rahega.'),
   noUsual: t("I don't have a usual for you there yet. What would you like to eat?", 'Wahan aapka koi usual nahi mila. Kya khayenge?'), backup: (exact: boolean) => t(`My language model is busy, so I searched directly. ${exact ? 'These fit your rules' : 'I could not find exactly that, but these fit your rules'}. Which one should I prepare?`, `Abhi thoda busy hoon, isliye seedha search kiya. ${exact ? 'Inme' : 'Bilkul waisa nahi mila, par yeh aapke liye theek hain. Inme'} se kaunsa chahiye?`),
   raise: (total: number, max: number) => t(`That makes it ${rs(total)}, over the ${rs(max)} you set for this order. Raise the limit to ${rs(total)}?`, `Isse total ${rs(total)} ho jayega, aapki ${rs(max)} ki limit se zyada. Limit ${rs(total)} kar doon?`),
-  closest: (allergy: boolean) => t(`${allergy ? 'What you asked for contains something you avoid' : 'I could not find exactly that near you'}. These are the closest dishes that fit you. Which one would you like?`, `${allergy ? 'Usme aisi cheez hai jo aap avoid karte hain' : 'Bilkul waisa kuch nahi mila'}. Yeh sabse kareeb options hain. Kaunsa chahiye?`),
   noKitchen: (city: string, want: string, noMeat: number, inProfile: boolean) => t(
     `${want === 'pure_veg' ? `No open kitchen in ${city} is fully vegetarian.${noMeat ? ` ${noMeat} cook no meat, but they do use egg.` : ' They all cook egg or meat too.'}` : `Every open kitchen in ${city} also cooks meat.`} ${inProfile ? 'You can change your kitchen choice in your profile.' : 'I can still find vegetarian dishes. Is that fine?'}`,
     `${want === 'pure_veg' ? `${city} mein abhi koi pure veg kitchen khuli nahi hai.${noMeat ? ` ${noMeat} kitchens mein meat nahi banta, par egg use hota hai.` : ' Sabhi mein egg ya meat bhi banta hai.'}` : `${city} ki har khuli kitchen mein meat bhi banta hai.`} ${inProfile ? 'Aap profile mein yeh badal sakte hain.' : 'Veg dishes phir bhi mil jayengi. Chalega?'}`),
-  nothing: t('Nothing on Twiggy fits all of that right now. Try a different dish or a higher price.', 'Abhi aisa kuch nahi mila. Koi aur dish ya thoda zyada budget try karein.'), options: t('These fit what you asked for. Which dish would you like?', 'Yeh options hain. Kaunsi dish chahiye?'),
+  nothing: t('I found nothing that fits all of that. Try a different dish or a higher price.', 'Abhi aisa kuch nahi mila. Koi aur dish ya thoda zyada budget try karein.'), options: t('These fit what you asked for. Which dish would you like?', 'Yeh options hain. Kaunsi dish chahiye?'),
 }

@@ -9,12 +9,13 @@ export function encodeWav(samples: Float32Array): Uint8Array<ArrayBuffer> {
   return out
 }
 export const isLoud = (level: number, floor: number) => level > Math.max(.002, floor * 2)
-export function hasSpeech(b: Uint8Array): boolean {
+export function loudSeconds(b: Uint8Array): number {
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength), step = RATE / 10, levels: number[] = []
   for (let at = HEADER; at + step * 2 <= b.length; at += step * 2) { let sum = 0; for (let i = 0; i < step; i++) sum += (v.getInt16(at + i * 2, true) / 32768) ** 2; levels.push(Math.sqrt(sum / step)) }
   const floor = Math.max(.001, [...levels].sort((x, y) => x - y)[Math.floor(levels.length / 10)] ?? 0)
-  return levels.filter(l => isLoud(l, floor)).length >= 3
+  return levels.filter(l => isLoud(l, floor)).length / 10
 }
+export const hasSpeech = (b: Uint8Array) => loudSeconds(b) >= .3
 export function wavSeconds(b: Uint8Array): number | null {
   if (b.length <= HEADER) return null
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength), tag = (at: number) => String.fromCharCode(...b.subarray(at, at + 4))

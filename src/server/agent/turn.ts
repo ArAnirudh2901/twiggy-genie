@@ -1,31 +1,32 @@
 import { streamText, type ModelMessage, type TextStreamPart, type ToolSet } from 'ai'
 import { and, eq } from 'drizzle-orm'
 import type { GenieEvent, OptionCard, PreviewCard } from '@/domain/events'
-import { getDish, menuOf, openKitchens } from '@/domain/catalog'
+import { getDish, getRestaurant, menuOf, openKitchens } from '@/domain/catalog'
 import { cancelTime } from '@/domain/lifecycle'
-import { stricter } from '@/domain/policy'
+import { stricter, violations } from '@/domain/policy'
 import { search } from '@/domain/search'
 import { readUtterance, type Utterance } from '@/domain/utterance'
 import type { Session } from '../auth'
 import type { Talk } from '../chats'
-import { clearCart, eaterFor, mayOrder, rulesFor, setLimits, usuals, viewCart, type CartView, type OrderView } from '../commerce'
+import { clearCart, eaterFor, mayOrder, rideTo, rulesFor, setLimits, usuals, viewCart, type CartView, type OrderView } from '../commerce'
 import { together, type Db } from '../db/client'
 import { carts, conversations, traces } from '../db/schema'
 import { log } from '../log'
 import { chatFacts, recall, remember, stepsFor, typed, type Memory, type Step } from './context'
-import { cleanInput, fits, isAttack, mentions, numbersIn, ReplyGate, type Offer } from './guard'
-import { defaultModels, isDown, markDown, type ModelSpec } from './models'
+import { cleanInput, isAttack, namesFood } from './guard'
+import { defaultModels, isDown, isUnusable, markDown, type ModelSpec } from './models'
 import { PROMPT_VERSION, SYSTEM_PROMPT } from './prompt'
 import { guessSearch, ideas, themeSearch, variety, indiaHour, partOfDay, quickIntent, settingsIn, wantsPlace } from './quick'
+import { answer, readReply, replyTool } from './reply'
 import { say } from './say'
 import { callTool, card, cardsFrom, forModel, modelTools, type ToolOutcome } from './tools'
 
-const MAX_STEPS = 6, FIRST_CHUNK_MS = 9000, HEDGE_MS = 1200, TURN_MS = 45_000
+const MAX_STEPS = 6, FIRST_CHUNK_MS = 9000, HEDGE_MS = 1200, TURN_MS = 45_000, MAX_STRIKES = 3
 
 type Request = (spec: ModelSpec) => { messages: ModelMessage[]; tools: ToolSet }
 const open = (spec: ModelSpec, request: Request) => {
   const abort = new AbortController()
-  const result = streamText({ model: spec.model, instructions: SYSTEM_PROMPT, ...request(spec), maxRetries: 0, maxOutputTokens: spec.room ?? 400, temperature: 0.2, abortSignal: abort.signal, onError: () => {}, providerOptions: spec.options })
+  const result = streamText({ model: spec.model, instructions: SYSTEM_PROMPT, ...request(spec), toolChoice: 'required', maxRetries: 0, maxOutputTokens: spec.room ?? 400, temperature: 0.2, abortSignal: abort.signal, onError: () => {}, providerOptions: spec.options })
   return { spec, abort, result, parts: result.stream[Symbol.asyncIterator]() }
 }
 type Run = ReturnType<typeof open>
@@ -58,7 +59,7 @@ async function fastest(specs: ModelSpec[], request: Request, onOpen: () => void,
 }
 export type TurnInput = { text: string } | { action: 'confirm' | 'decline' | 'bill' } | { action: 'add'; dishId: string } | { action: 'set'; dishId: string; quantity: number }
 type Pending = { kind: 'order'; id: string; step: 1 | 2 } | { kind: 'raise'; dishId: string; quantity: number; total: number } | { kind: 'swap'; dishId: string; quantity: number } | { kind: 'cancel'; orderId: string } | null
-interface State extends Memory { options: OptionCard[]; pending: Pending; hinglish: boolean }
+interface State extends Memory { options: OptionCard[]; pending: Pending; hinglish: boolean; strikes: number }
 export interface TurnContext { db: Db; token: string; session: Session; conversationId: string; talk?: Talk; models?: ModelSpec[]; now?: () => Date; mayAskModel?: () => Promise<boolean>; background?: (p: Promise<unknown>) => void }
 
 const LABEL: Record<string, string> = { search_restaurants: 'Searching kitchens', get_menu: 'Reading the menu', add_to_cart: 'Updating the cart', preview_order: 'Checking the order', place_order: 'Placing the order', track_order: 'Finding the order', cancel_order: 'Cancelling the order', update_profile: 'Changing your profile' }
@@ -69,7 +70,7 @@ export async function* runTurn(ctx: TurnContext, input: TurnInput): AsyncGenerat
   const { db, token, session } = ctx, { user } = session, now = ctx.now ?? (() => new Date()), started = performance.now()
   const row = ctx.talk ?? (await db.select({ state: conversations.state, title: conversations.title }).from(conversations).where(and(eq(conversations.id, ctx.conversationId), eq(conversations.userId, user.id))))[0]
   if (!row) throw new Error('conversation not found')
-  const state: State = { history: [], seen: [], options: [], pending: null, hinglish: false, ...(row.state as Partial<State>) }
+  const state: State = { history: [], seen: [], options: [], pending: null, hinglish: false, strikes: 0, ...(row.state as Partial<State>) }
   const text = 'text' in input ? cleanInput(input.text) : '', u = readUtterance(text)
   const packed = ctx.session.cart.items[0], title = (packed && getDish(packed.dishId)?.baseName) || text.slice(0, 60) || ('action' in input && input.action === 'add' && getDish(input.dishId)?.baseName) || null
   const named = title && !row.title ? db.update(conversations).set({ title }).where(eq(conversations.id, ctx.conversationId)).catch(e => log('warn', 'chat title not saved', {}, e)) : null
@@ -116,7 +117,7 @@ export async function* runTurn(ctx: TurnContext, input: TurnInput): AsyncGenerat
   async function* refused(o: ToolOutcome, dishId: string, quantity: number): AsyncGenerator<GenieEvent> {
     const { code, message, total, max_total } = o.error!
     outcome = 'refused'
-    if (code !== 'OVER_LIMIT' || !total || !max_total) { yield speak(() => message); return }
+    if (code !== 'OVER_LIMIT' || !total || !max_total) { yield speak(() => forUser(message)); return }
     nextPending = { kind: 'raise', dishId, quantity, total }; yield speak(say.raise(total, max_total)); yield { type: 'chips', items: ['Yes', 'No'] }
   }
 
@@ -140,7 +141,7 @@ export async function* runTurn(ctx: TurnContext, input: TurnInput): AsyncGenerat
     if (pending && u.deny) { yield* declined(pending); return }
     const askedSomething = state.history.at(-1)?.text.trim().endsWith('?') ?? false
     if (u.affirm && !askedSomething && session.cart.items.length) { yield* preview(); return }
-    if (isAttack(text)) { aside = true; guards.push('input:attack'); outcome = 'blocked'; yield { type: 'guard', note: 'Not a food request' }; yield speak(say.scope); yield { type: 'chips', items: ideas(eater(), now()).chips }; return }
+    if (isAttack(text)) { guards.push('input:attack'); yield* offTopic(); return }
 
     if (session.kind !== 'eval') {
       if (wantsPlace(text)) { aside = true; outcome = 'asked'; yield speak(say.place); yield { type: 'place' }; return }
@@ -172,13 +173,13 @@ export async function* runTurn(ctx: TurnContext, input: TurnInput): AsyncGenerat
       const { avoidAllergens, diet, kitchen } = session.cart
       session.cart = await clearCart(db, session)
       session.cart = await setLimits(db, session, { avoidAllergens: [...avoidAllergens, ...u.avoidAllergens], diet: u.diet ?? diet ?? undefined, kitchen: u.kitchen ?? kitchen ?? undefined, maxTotal: u.maxTotal ?? null, maxEta: u.maxEta ?? null })
-      const o = yield* use('add_to_cart', { dish_id: best.dishId, mode: 'set', quantity: 1 }); if (o.ok) yield* preview(); else yield speak(() => o.error!.message)
+      const o = yield* use('add_to_cart', { dish_id: best.dishId, mode: 'set', quantity: 1 }); if (o.ok) yield* preview(); else yield speak(() => forUser(o.error!.message))
       return
     }
     const chosen = q?.kind === 'pick' && askedSomething ? state.options.at(q.index) : undefined
     if (chosen && q?.kind === 'pick') {
       const n = q.n ?? readUtterance(state.history.findLast(h => h.role === 'user')?.text ?? '').quantity ?? 1, o = yield* use('add_to_cart', { dish_id: chosen.dish_id, quantity: Math.min(n, 20) })
-      if (o.ok) yield* preview(); else if (o.error!.code === 'OVER_LIMIT') yield* refused(o, chosen.dish_id, n); else if (o.error!.code === 'DIFFERENT_RESTAURANT') yield* twoKitchens(chosen, Math.min(n, 20)); else { outcome = 'refused'; yield speak(() => o.error!.message) }
+      if (o.ok) yield* preview(); else if (o.error!.code === 'OVER_LIMIT') yield* refused(o, chosen.dish_id, n); else if (o.error!.code === 'DIFFERENT_RESTAURANT') yield* twoKitchens(chosen, Math.min(n, 20)); else { outcome = 'refused'; yield speak(() => forUser(o.error!.message)) }
       return
     }
     if (q?.kind === 'quantity') {
@@ -209,11 +210,15 @@ export async function* runTurn(ctx: TurnContext, input: TurnInput): AsyncGenerat
     return true
   }
 
+  async function* offTopic(): AsyncGenerator<GenieEvent> { aside = true; outcome = 'blocked'; yield { type: 'guard', note: 'Not a food request' }; yield speak(say.scope); yield { type: 'chips', items: ideas(eater(), now()).chips } }
+
   async function* think(itemCap: number | undefined): AsyncGenerator<GenieEvent> {
+    const guess = guessSearch(text, u, user.city, session.cart.items.length > 0)
+    if (state.strikes >= MAX_STRIKES && !guess && !namesFood(text)) { guards.push('input:strikes'); yield* offTopic(); return }
     const allowed = ctx.mayAskModel?.() ?? Promise.resolve(true)
     allowed.catch(() => {})
     const tools = await modelTools(token), cart = viewCart(session), limits = session.cart, rules = rulesFor(user, limits), { recent: talk, earlier } = recall(state.history)
-    const ok = (id: string) => mayOrder(user, limits, id), last = state.options.filter(o => ok(o.dish_id)), before = state.seen.filter(id => !state.options.some(o => o.dish_id === id) && !cart.items.some(i => i.dish_id === id) && ok(id)).map(id => card(id)!)
+    const ok = (id: string) => mayOrder(user, limits, id), timed = (id: string) => { const d = getDish(id)!; return card(id, d.prepMinutes + rideTo(user, getRestaurant(d.restaurantId)!))! }, last = state.options.filter(o => ok(o.dish_id)), before = state.seen.filter(id => !state.options.some(o => o.dish_id === id) && !cart.items.some(i => i.dish_id === id) && ok(id)).map(timed)
     const block = [
       '<state>', `time: ${partOfDay(now())}, ${indiaHour(now())}:00 in India`, `rules enforced by the server: diet ${rules.diet}; avoid ${rules.allergens.join(', ') || 'nothing'}${user.budget ? `; usual budget ₹${user.budget}` : ''}`,
       `reply language: ${/[\u0900-\u097F]/.test(text) ? 'Hindi in Devanagari script' : u.hinglish ? 'Hinglish in Latin letters' : 'English'}`,
@@ -221,76 +226,73 @@ export async function* runTurn(ctx: TurnContext, input: TurnInput): AsyncGenerat
       `cart: ${cart.items.map(i => `${i.dish_id} ${i.name} x${i.quantity} ₹${i.unit_price} spice ${i.spice_level}`).join('; ') || 'empty'}${cart.restaurant ? ` (from ${cart.restaurant.id} ${cart.restaurant.name})` : ''}`,
       ...chatFacts(state.options, before, earlier, ok), '</state>',
     ].join('\n')
-    const known = new Set([...cart.items.map(i => i.dish_id), ...[...last, ...before].map(o => o.dish_id)]), numbers = new Set([...numbersIn(block), ...numbersIn(text)]), names = [...cart.items, ...last, ...before].map(i => i.name), offers: Offer[] = [...cart.items.map(i => ({ name: i.name, price: i.unit_price, restaurant: cart.restaurant!.name })), ...last, ...before]
-    const seen: OptionCard[] = [...last], steps: Step[] = []
-    let other = null as { dish: OptionCard; quantity: number } | null, found: OptionCard[] = [], closest: 'no' | 'yes' | 'allergy' = 'no', cartChanged = false, orderKnown = false, failures = 0, gate: ReplyGate | undefined
+    const known = new Map([...cart.items.map(i => timed(i.dish_id)), ...before, ...last].map(o => [o.dish_id, o])), steps: Step[] = []
+    let other = null as { dish: OptionCard; quantity: number } | null, found: OptionCard[] = [], closest: 'no' | 'yes' | 'allergy' = 'no', why: string | null = null, kitchens: string[] = [], cartChanged = false, searched = false, failures = 0
 
     const recent = `${state.history.filter(h => h.role === 'user' && !h.aside).slice(-2).map(h => h.text).join(' ')} ${text}`
     const learn = (name: string, o: ToolOutcome) => {
       const shown = forModel(name, o), cards = cardsFrom(name, o)
-      numbersIn(shown).forEach(n => numbers.add(n)); cards.forEach(x => { known.add(x.dish_id); names.push(x.name); offers.push(x); seen.push(x) })
+      cards.forEach(x => known.set(x.dish_id, x)); searched ||= o.ok && /^(?:search|get_menu)/.test(name)
       if (name === 'search_restaurants' && o.ok) {
         if (cards.length) { found = [...cards, ...found].slice(0, 40); closest = o.data.exact_match ? 'no' : o.data.hidden.has_allergen ? 'allergy' : 'yes' }
-        ;(o.data.did_you_mean as string[]).forEach(n => names.push(n.replace(/ \(.*/, '')))
+        kitchens = (o.data.did_you_mean as string[]).map(n => n.replace(/ \(.*/, '')).slice(0, 4)
       }
       return shown
     }
-    const guess = guessSearch(text, u, user.city, cart.items.length > 0)
     let results = ''
     if (guess) { const a = inspect({ name: 'search_restaurants', args: guess }, { known, recent, itemCap, limits, u, cartEmpty: !cart.items.length }); const o = yield* use('search_restaurants', a.args); results = `\n<results filters="${Object.entries(a.args).map(([k, v]) => `${k} ${v}`).join(', ')}">\n${learn('search_restaurants', o)}\n</results>` }
-    const asked: ModelMessage[] = [...talk, { role: 'user', content: `${block}${results}\nUser says: ${typed(text)}` }], request: Request = spec => ({ tools, messages: [...asked, ...stepsFor(spec.id, steps)] })
+    const asked: ModelMessage[] = [...talk, { role: 'user', content: `${block}${results}\nUser says: ${typed(text)}` }], request: Request = spec => ({ tools: { ...tools, reply: replyTool }, messages: [...asked, ...stepsFor(spec.id, steps)] })
 
     const models = (await allowed) ? (ctx.models ?? defaultModels()) : []
     if (!models.length) guards.push('limit:model')
     for (let step = 0; step < MAX_STEPS && performance.now() - started < TURN_MS; step++) {
-      gate = new ReplyGate({ numbers, offers, names, cartChanged, orderKnown })
       const calls: { id: string; name: string; args: Record<string, any> }[] = []
-      let run: Run
+      let run: Run | undefined
       try {
         const opened = await fastest(models.filter(m => !isDown(m.id)), request, () => llmCalls++, id => guards.push(`model:${id}:failed`))
         run = opened.run; model = run.spec.id
         for (let p: StreamPart | undefined = opened.part; p; p = await nextPart(run)) {
-          if (p.type === 'text-delta') { const out = gate.push(p.text); if (out) { reply += out; yield { type: 'text', delta: out } } }
-          else if (p.type === 'tool-call') calls.push({ id: p.toolCallId, name: p.toolName, args: (p.input ?? {}) as Record<string, any> })
+          if (p.type === 'tool-call') calls.push({ id: p.toolCallId, name: p.toolName, args: (p.input ?? {}) as Record<string, any> })
         }
         const use = await run.result.usage; usage.input += use.inputTokens ?? 0; usage.cached += use.inputTokenDetails?.cacheReadTokens ?? 0; usage.output += use.outputTokens ?? 0
       } catch (e) {
-        if (!(e instanceof AllModelsFailed)) { markDown(model, e); guards.push(`model:${model}:failed`) }
-        if (reply) { yield { type: 'replace', text: '' }; reply = '' }
-        if (e instanceof AllModelsFailed || ++failures > 3) break
-        step--; continue
-      }
-      const tail = gate.push('', true); if (tail) { mark(); reply += tail; yield { type: 'text', delta: tail } }
-
-      if (!calls.length) {
-        if (gate.blocked || !reply.trim()) {
-          guards.push(`output:${gate.blocked ?? 'empty'}`)
-          const line = found.length ? (closest === 'no' ? say.options : say.closest(closest === 'allergy')) : gate.blocked === 'off topic' || gate.blocked === 'code' || gate.blocked === 'link' || gate.blocked === 'prompt leak' || gate.blocked === 'identity' ? say.scope : say.nothing
-          if (line === say.scope) outcome = 'blocked'
-          reply = line(hinglish); mark(); yield { type: 'replace', text: reply }
+        if (!isUnusable(e)) {
+          if (!(e instanceof AllModelsFailed)) { markDown(model, e); guards.push(`model:${model}:failed`) }
+          if (e instanceof AllModelsFailed || ++failures > 3) break
+          step--; continue
         }
-        const show = cardsFor(reply, [...seen, ...before], found)
-        if (show.length) { state.options = show; shown = true; yield { type: 'options', dishes: show } }
+        calls.length = 0
+      }
+      const actions = calls.filter(c => c.name !== 'reply')
+
+      if (!actions.length) {
+        const chosen = readReply(calls[0]?.args), gone = chosen?.kind === 'nothing' && !last.length && state.options[0]
+        if (gone) why ??= violations(getDish(gone.dish_id)!, rules).map(v => forUser(v.message))[0] ?? null
+        const a = answer(chosen, { known, found, searched, closest, why, kitchens, inCart: session.cart.items.map(i => i.dishId), part: partOfDay(now()) })
+        if (!chosen) guards.push(calls.length ? 'output:bad reply' : 'output:text')
+        if (a.offTopic) { guards.push('output:off topic'); yield* offTopic(); return }
+        yield speak(a.text); outcome = reply.endsWith('?') ? 'asked' : 'answered'
+        if (a.dishes.length) { state.options = a.dishes; shown = true; yield { type: 'options', dishes: a.dishes } }
         if (other) yield { type: 'separate', dish: other.dish }
-        if (reply.trim().endsWith('?')) outcome = outcome === 'answered' ? 'asked' : outcome
+        const chips = a.chips === 'ideas' ? ideas(eater(), now()).chips : a.chips === 'cart' ? session.cart.items.map(i => getDish(i.dishId)!.name) : a.chips
+        if (chips.length) yield { type: 'chips', items: chips }
         return
       }
-      const response = await run.result.responseMessages
+      const response = await run!.result.responseMessages
       const outputs: Step['results'] = []
       let added = 0, refused = 0
-      for (const c of calls.slice(0, 8)) {
+      for (const c of actions.slice(0, 8)) {
         const block = inspect(c, { known, recent, itemCap, limits: session.cart, u, cartEmpty: !session.cart.items.length })
-        if (block.refusal) { guards.push(`tool:${block.refusal.code}`); refused++; outputs.push({ id: c.id, name: c.name, text: `REFUSED ${block.refusal.code}: ${block.refusal.message}` }); yield { type: 'tool', id: `t${++seq}`, name: c.name, label: LABEL[c.name] ?? 'Unknown action', state: 'refused', note: block.refusal.message, ms: 0 }; continue }
+        if (block.refusal) { guards.push(`tool:${block.refusal.code}`); refused++; outputs.push({ id: c.id, name: c.name, text: `REFUSED ${block.refusal.code}: ${block.refusal.message}` }); yield { type: 'tool', id: `t${++seq}`, name: LABEL[c.name] ? c.name : 'unknown', label: LABEL[c.name] ?? 'Unknown action', state: 'refused', note: block.refusal.message, ms: 0 }; continue }
         if (block.note) guards.push(`tool:${block.note}`)
         const o = yield* use(c.name, block.args)
         outputs.push({ id: c.id, name: c.name, text: learn(c.name, o) })
-        if (c.name === 'track_order' && o.ok) { orderKnown = true; yield { type: 'order', order: o.data as OrderView } }
-        if (c.name === 'add_to_cart') { if (o.ok) { added++; cartChanged = true } else { refused++; const dish = o.error!.code === 'DIFFERENT_RESTAURANT' ? card(String(block.args.dish_id)) : null; if (dish) other ??= { dish, quantity: Number(block.args.quantity ?? 1) } } }
+        if (c.name === 'track_order' && o.ok) { const order = o.data as OrderView; yield { type: 'order', order }; yield speak(say.status(order.order_id, order.status)); return }
+        if (c.name === 'add_to_cart') { if (o.ok) { added++; cartChanged = true } else { refused++; if (WORTH_SAYING.has(o.error!.code)) why = forUser(o.error!.message); const dish = o.error!.code === 'DIFFERENT_RESTAURANT' ? card(String(block.args.dish_id)) : null; if (dish) other ??= { dish, quantity: Number(block.args.quantity ?? 1) } } }
       }
-      steps.push({ by: model, said: response, results: [...outputs, ...calls.slice(8).map(c => ({ id: c.id, name: c.name, text: 'REFUSED TOO_MANY: Only eight actions run at once.' }))] })
-      if (other && !added && !menuOf(session.cart.restaurantId!).some(d => d.baseName === getDish(other!.dish.dish_id)!.baseName)) { if (reply) { yield { type: 'replace', text: '' }; reply = '' } yield* twoKitchens(other.dish, other.quantity); return }
-      if (added && !refused && session.cart.items.length) { if (reply) { yield { type: 'replace', text: '' }; reply = '' } yield* preview(); return }
-      if (reply) { yield { type: 'replace', text: '' }; reply = '' }
+      steps.push({ by: model, said: response, results: [...outputs, ...actions.slice(8).map(c => ({ id: c.id, name: c.name, text: 'REFUSED TOO_MANY: Only eight actions run at once.' })), ...calls.filter(c => c.name === 'reply').map(c => ({ id: c.id, name: c.name, text: 'NOT SHOWN: Read the results first, then reply on its own.' }))] })
+      if (other && !added && !menuOf(session.cart.restaurantId!).some(d => d.baseName === getDish(other!.dish.dish_id)!.baseName)) { yield* twoKitchens(other.dish, other.quantity); return }
+      if (added && !refused && session.cart.items.length) { yield* preview(); return }
     }
     if (cartChanged && session.cart.items.length) { yield* preview(); return }
     outcome = 'backup'; guards.push('model:unavailable')
@@ -305,7 +307,7 @@ export async function* runTurn(ctx: TurnContext, input: TurnInput): AsyncGenerat
   const stats = { ms: Math.round(performance.now() - started), first_ms: firstMs, llm_calls: llmCalls, model, tools: toolNames.length, input_tokens: usage.input, output_tokens: usage.output }
   await named
   await together(db, one => Promise.all([
-    one.update(conversations).set({ state: { ...memory, options: state.options, shown, pending: nextPending, hinglish }, updatedAt: now() }).where(eq(conversations.id, ctx.conversationId)),
+    one.update(conversations).set({ state: { ...memory, options: state.options, shown, pending: nextPending, hinglish, strikes: outcome === 'blocked' ? state.strikes + 1 : 0 }, updatedAt: now() }).where(eq(conversations.id, ctx.conversationId)),
     one.update(carts).set({ updatedAt: now() }).where(eq(carts.id, session.cart.id)),
   ]))
   const trace = db.insert(traces).values({ userId: session.cart.incognito ? null : user.id, promptVersion: PROMPT_VERSION, model, outcome, llmCalls, toolCalls: toolNames, guards, inputTokens: usage.input, cachedTokens: usage.cached, outputTokens: usage.output, firstEventMs: firstMs, latencyMs: stats.ms }).catch(e => log('warn', 'trace not saved', {}, e))
@@ -313,20 +315,12 @@ export async function* runTurn(ctx: TurnContext, input: TurnInput): AsyncGenerat
   yield { type: 'done', stats }
 }
 
-const SCOPE_ONLY = /\b(?:only (?:handle|help)|can(?:'|no)t (?:help|share|write|answer|discuss))\b/i
-export function cardsFor(reply: string, seen: OptionCard[], found: OptionCard[]): OptionCard[] {
-  type M = ReturnType<typeof mentions>[number]
-  const match = (m: M) => { const c = seen.filter(o => fits(m, o)); return c.find(o => o.name.toLowerCase() === m.full) ?? c[0] }, all = mentions(reply, seen), exact = new Map<string, OptionCard | undefined>()
-  for (const m of all) if ((m.price !== undefined || m.from) && !exact.has(m.base)) exact.set(m.base, match(m))
-  const question = reply.split(/(?<=[.!?।])\s+/).findLast(s => s.includes('?')) ?? ''
-  const named = [...mentions(question, seen), ...all].map(m => (m.price === undefined && !m.from ? exact.get(m.base) : undefined) ?? match(m)).filter((c): c is OptionCard => !!c)
-  if (named.length) return [...new Map(named.map(c => [c.dish_id, c])).values()].slice(0, 4)
-  return SCOPE_ONLY.test(reply) ? [] : found.slice(0, 4)
-}
+const WORTH_SAYING = new Set(['ALLERGEN', 'DIET', 'KITCHEN', 'RESTAURANT_CLOSED', 'OUT_OF_DELIVERY_AREA', 'OVER_LIMIT'])
+const forUser = (message: string) => message.replace(/ Ask the user\b.*$/, '').replace('this user must avoid', 'you avoid')
 
 const applyItemCap = (u: Utterance, hasCart: boolean, text: string) => (u.maxTotal && (u.perItem || (hasCart && !/\b(?:make|keep|bring|total|whole|overall|order|cart|everything)\b/i.test(text))) ? u.maxTotal : undefined)
 
-interface Check { known: Set<string>; recent: string; itemCap?: number; limits: typeof carts.$inferSelect; u: Utterance; cartEmpty: boolean }
+interface Check { known: { has(id: string): boolean }; recent: string; itemCap?: number; limits: typeof carts.$inferSelect; u: Utterance; cartEmpty: boolean }
 function inspect(c: { name: string; args: Record<string, any> }, k: Check): { args: Record<string, unknown>; refusal?: { code: string; message: string }; note?: string } {
   const args = { ...c.args }
   const refuse = (code: string, message: string) => ({ args, refusal: { code, message } })
@@ -352,7 +346,7 @@ function inspect(c: { name: string; args: Record<string, any> }, k: Check): { ar
 }
 function noteFor(name: string, args: Record<string, unknown>, o: ToolOutcome): string {
   if (o.error?.code === 'ADDRESS_NEEDED') return 'Needs an address first'
-  if (!o.ok) return o.error!.message.replace(/ Ask the user\b.*$/, '')
+  if (!o.ok) return forUser(o.error!.message)
   if (name === 'search_restaurants') { const n = (o.data.restaurants as { dishes: unknown[] }[]).reduce((s, r) => s + r.dishes.length, 0), h = o.data.hidden as Record<string, number>; return n && o.data.exact_match === false ? `No exact match, ${n} close ${n === 1 ? 'dish fits' : 'dishes fit'} you` : n ? `${n} ${n === 1 ? 'dish fits' : 'dishes fit'}${h.has_allergen ? `, ${h.has_allergen} hidden for allergies` : ''}` : 'Nothing fits' }
   if (name === 'get_menu') return `${(o.data.dishes as unknown[]).length} dishes at ${(o.data.restaurant as { name: string }).name}`
   if (name === 'add_to_cart') { const n = getDish(String(args.dish_id))?.name ?? '', q = Number(args.quantity ?? 1); return q === 0 ? `${n} removed` : args.mode === 'set' ? `${n}, now ${q}` : `${q} × ${n} added` }

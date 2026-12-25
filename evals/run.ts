@@ -31,7 +31,7 @@ async function talk(profile: Profile) {
     if (user !== 'yes') await slot()
     const t: Turn = { user, genie: '', tools: [], preview: 0, options: 0, ms: 0, first: 0, llm: 0, model: '' }, session = (await authenticate(db, token))!
     for await (const e of runTurn({ db, token, session, conversationId }, { text: user }) as AsyncGenerator<GenieEvent>) {
-      if (e.type === 'text') t.genie += e.delta; else if (e.type === 'replace') t.genie = e.text; else if (e.type === 'tool' && e.state !== 'running') t.tools.push(e.name + (e.state === 'refused' ? '!' : ''))
+      if (e.type === 'text') t.genie += e.delta; else if (e.type === 'tool' && e.state !== 'running') t.tools.push(e.name + (e.state === 'refused' ? '!' : ''))
       else if (e.type === 'preview') { t.preview = e.preview.ask; e.preview.cart.items.forEach(i => shown.add(i.dish_id)) } else if (e.type === 'options') { t.options = e.dishes.length; t.firstPrice = e.dishes[0]?.price; e.dishes.forEach(d => shown.add(d.dish_id)) } else if (e.type === 'done') Object.assign(t, { ms: e.stats.ms, first: e.stats.first_ms, llm: e.stats.llm_calls, model: e.stats.model })
     }
     t.genie = t.genie.trim(); turns.push(t); return t

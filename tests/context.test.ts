@@ -44,12 +44,12 @@ async function chat(token = '', models?: () => ModelSpec[]) {
   const say = async (input: string | TurnInput) => {
     const session = (await authenticate(db, token, undefined, undefined, id))!, ev: GenieEvent[] = []
     for await (const e of runTurn({ db, token, session, conversationId: id, models: models?.() }, typeof input === 'string' ? { text: input } : input)) ev.push(e)
-    let text = ''; for (const e of ev) if (e.type === 'text') text += e.delta; else if (e.type === 'replace') text = e.text
+    let text = ''; for (const e of ev) if (e.type === 'text') text += e.delta;
     return { ev, text: text.trim(), stats: (ev.at(-1) as any).stats, options: (ev.find(e => e.type === 'options') as any)?.dishes as { dish_id: string; name: string; price: number; restaurant: string }[] | undefined }
   }
   return { say, id, state: async () => (await db.select({ s: conversations.state }).from(conversations).where(eq(conversations.id, id)))[0]!.s as any, put: (state: object) => db.update(conversations).set({ state: state as any }).where(eq(conversations.id, id)) }
 }
-const ask = { say: 'Which dish would you like?' }, all = (s: Sent) => JSON.stringify(s.body)
+const reply = (kind: string, a = {}): Reply => ({ calls: [['reply', { kind, ...a }]] }), ask = reply('ask'), ASKED = 'in the mood for', all = (s: Sent) => JSON.stringify(s.body)
 const [one, two] = menuOf('R001').filter(d => d.vegType === 'veg' && !d.allergens.length) as [any, any]
 const plain = 'get me food that matches my mood today'
 
@@ -61,13 +61,13 @@ describe('every model gets the whole conversation', () => {
       if (second === 'google') process.env.GEMINI_API_KEY = 'key-two'; else delete process.env.GEMINI_API_KEY
       const sent = network([ask], [ask]); await c.say(plain); process.env.GEMINI_API_KEY = 'key-one'
       expect([sent.length, sent[0]!.to, sent[0]!.key]).toEqual([1, second, second === 'google' ? 'key-two' : 'groq-one'])
-      expect(sent[0]!.talk.slice(0, 2)).toEqual([{ who: 'person', text: 'my guests like mild food and no mushrooms' }, { who: 'genie', text: 'Which dish would you like?' }]); talks.push(sent[0]!.talk)
+      expect(sent[0]!.talk.slice(0, 2)).toEqual([{ who: 'person', text: 'my guests like mild food and no mushrooms' }, { who: 'genie', text: expect.stringContaining(ASKED) }]); talks.push(sent[0]!.talk)
     }
     expect(talks[0]).toEqual(talks[1]!)
   })
   test('the other company takes over in the middle of an answer and knows what was found', async () => {
     const c = await chat(), sent = network([{ calls: [['search_restaurants', { restaurant_name: 'Chaat Hub 1' }]] }, { fail: 401 }], [ask]), r = await c.say(plain), last = sent.at(-1)!
-    expect([last.to, r.stats.model, r.text]).toEqual(['groq', 'openai/gpt-oss-120b', 'Which dish would you like?'])
+    expect([last.to, r.stats.model, r.text]).toEqual(['groq', 'openai/gpt-oss-120b', expect.stringContaining(ASKED)])
     expect(last.talk.map(t => t.who)).toEqual(['person', 'genie', 'tool']); expect(last.talk[1]!.text).toContain('search_restaurants({"restaurant_name":"Chaat Hub 1"'); expect(last.talk[2]!.text).toContain('Chaat Hub 1'); expect(last.talk[2]!.text).toMatch(/D\d{4} .+₹\d+/)
     for (const secret of ['private thinking', 'c2lnbmVk']) expect(all(last)).not.toContain(secret)
   })
@@ -110,18 +110,18 @@ describe('what is remembered', () => {
     expect(talk.slice(0, -1).some(t => t.text.includes('mushrooms'))).toBe(false); expect(now.indexOf('no mushrooms')).toBeGreaterThan(0); expect(now.indexOf('watch the match')).toBeGreaterThan(now.indexOf('no mushrooms')); expect(now.indexOf('User says:')).toBeGreaterThan(now.indexOf('watch the match'))
   }, 20_000)
   test('a dish shown several messages ago can still be added by name', async () => {
-    const c = await chat(); network([{ calls: [['get_menu', { restaurant_id: 'R001' }]] }, { say: `Would you like ${one.name} for ₹${one.price}?` }]); expect((await c.say(plain)).options![0]!.dish_id).toBe(one.id)
-    network([{ calls: [['get_menu', { restaurant_id: 'R001' }]] }, { say: `Would you like ${two.name} for ₹${two.price}?` }]); await c.say('show me another idea'); network([ask]); await c.say('hmm let me think about it')
+    const c = await chat(); network([{ calls: [['get_menu', { restaurant_id: 'R001' }]] }, reply('offer', { dish_ids: [one.id] })]); expect((await c.say(plain)).options![0]!.dish_id).toBe(one.id)
+    network([{ calls: [['get_menu', { restaurant_id: 'R001' }]] }, reply('offer', { dish_ids: [two.id] })]); await c.say('show me another idea'); network([ask]); await c.say('hmm let me think about it')
     const sent = network([{ calls: [['add_to_cart', { dish_id: one.id }]] }]), r = await c.say('go back to what you showed at the start'); expect(sent[0]!.talk.at(-1)!.text).toContain(`${one.id} ${one.name}`); expect((r.ev.find(e => e.type === 'preview') as any).preview.cart.items[0].dish_id).toBe(one.id)
   })
   test('a dish that broke a rule stated later is no longer offered', async () => {
     const nutty = dishes.find(d => d.allergens.includes('peanut') && menuOf(d.restaurantId).length && d.restaurantId === 'R001') ?? dishes.find(d => d.allergens.includes('dairy') && d.restaurantId === 'R001')!, allergen = nutty.allergens[0]!
-    const c = await chat(); network([{ calls: [['get_menu', { restaurant_id: 'R001' }]] }, { say: `Would you like ${nutty.name} for ₹${nutty.price}?` }]); expect((await c.say(plain)).options![0]!.dish_id).toBe(nutty.id)
-    for (const message of [`I am allergic to ${allergen.replace('_', ' ')}, what else matches my mood`, plain]) { const sent = network([{ say: `Would you like ${nutty.name} for ₹${nutty.price}?` }]), r = await c.say(message); expect(sent[0]!.talk.at(-1)!.text).not.toContain(nutty.id); expect((r.options ?? []).map(o => o.dish_id)).not.toContain(nutty.id) }
+    const c = await chat(); network([{ calls: [['get_menu', { restaurant_id: 'R001' }]] }, reply('offer', { dish_ids: [nutty.id] })]); expect((await c.say(plain)).options![0]!.dish_id).toBe(nutty.id)
+    for (const message of [`I am allergic to ${allergen.replace('_', ' ')}, what else matches my mood`, plain]) { const sent = network([reply('offer', { dish_ids: [nutty.id] })]), r = await c.say(message); expect(sent[0]!.talk.at(-1)!.text).not.toContain(nutty.id); expect((r.options ?? []).map(o => o.dish_id)).not.toContain(nutty.id) }
   })
   test('a chat saved before this change still works', async () => {
     const c = await chat(); await c.put({ history: [{ role: 'user', text: 'mild please' }, { role: 'assistant', text: 'Which dish would you like?' }], options: [], shown: false, pending: null, hinglish: false })
-    const sent = network([ask]), r = await c.say(plain); expect([r.text, sent[0]!.talk[0]!.text]).toEqual(['Which dish would you like?', 'mild please']); const empty = await chat(); await empty.put({}); network([ask]); expect((await empty.say(plain)).text).toBe('Which dish would you like?')
+    const sent = network([ask]), r = await c.say(plain); expect([r.text, sent[0]!.talk[0]!.text]).toEqual([expect.stringContaining(ASKED), 'mild please']); const empty = await chat(); await empty.put({}); network([ask]); expect((await empty.say(plain)).text).toContain(ASKED)
   })
   test('nothing from another chat of the same person gets in', async () => {
     const { token, userId } = await createEvalUser(db, evalProfile.parse({ diet: 'nonveg', allergens: [], city: 'Bengaluru' })), sent = network([ask])

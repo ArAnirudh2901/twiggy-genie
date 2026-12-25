@@ -125,12 +125,25 @@ The model acts without asking permission because adding to a cart is reversible 
 1. Clean the text (invisible characters, length) and block plain jailbreak attempts.
 2. `readUtterance` reads limits (budget, time, allergens, diet) from the user's own words and stores them on the cart. From here the server enforces them, whatever the model does.
 3. Fast paths, or an up-front search whose result goes into the first model call. That saves a full round trip.
-4. The model streams. Each tool request is checked: allowed tool, dish id really seen in a result, quantity backed by a number the user wrote, cart replacement only if asked.
+4. The model must call a tool. Each request is checked: allowed tool, dish id really seen in a result, quantity backed by a number the user wrote, cart replacement only if asked.
 5. After a successful add, code writes the bill and stops. Code writes every sentence about money, orders and confirmation.
-6. Model text is released sentence by sentence through a gate that blocks code, links, invented prices, a dish quoted with another dish's price or kitchen, false "I ordered it" claims, safety assurances, prompt leaks and off-topic text.
+6. To answer, the model calls `reply` with choices from fixed lists. `answer()` turns them into a sentence and cards. Text the model writes is dropped.
 7. A trace is stored: prompt version, model, calls, tokens, time, guards. It holds no message text.
 
 If the model is slow to start, the next one is asked in parallel after 1.2 s and the first answer wins. A tap on one of Genie's own suggestions ("Something light") has one obvious search behind it, so code answers it without a model. A failing or rate-limited model is skipped for a while. After Google's models comes Groq, if its key is set. A refused key skips that whole company. If none answers, Genie shows direct search results and ordering still works.
+
+## One job only
+
+A filter on the model's words cannot hold. The one we had looked for a food word and for forbidden patterns, and 8 of 9 off-topic answers passed it as soon as they started with "Enjoy your food". So the model has no way to send words any more.
+
+- `reply` has no field for free text. `kind`, `facts` and `help` are fixed lists, and a dish id counts only if a tool returned it in this chat and the person may order it.
+- The names of dishes and kitchens, prices and times come from the catalogue. Arguments of other tools are never shown, and neither is the name of a tool that does not exist.
+- An off-topic message and its refusal stay out of what the model reads later. After three in a row, only a message with a food request reaches the model.
+- An unusable answer, or a message that an AI company blocks, does not mark the model as down. Otherwise one person could switch the AI off for everyone.
+- Speech is the one place where a model's words come back, into the text box of the person who spoke. They are refused if they hold more words than the recording can, or if nothing in more than three words is about ordering. A short off-topic text with a food word in it can still get through.
+- MCP tools call no model. A test follows their imports to prove it.
+
+The price: Genie sounds plainer, and answers a question written in Hindi script in Latin letters. What remains possible is a wrong choice, such as a poor dish. The bill, the food rules and the yes come after that and do not depend on the model.
 
 ## Restaurant text is data
 

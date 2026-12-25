@@ -1,7 +1,7 @@
 import { generateText, transcribe as listen } from 'ai'
-import { hasSpeech, MAX_SECONDS, wavSeconds } from '@/domain/wav'
+import { hasSpeech, loudSeconds, MAX_SECONDS, wavSeconds } from '@/domain/wav'
 import { AppError } from '../errors'
-import { cleanInput } from './guard'
+import { aboutFood, cleanInput } from './guard'
 import { defaultEars, isDown, markDown, type EarSpec, type ModelSpec } from './models'
 
 const INSTRUCTIONS = `You write down speech for a food-ordering app in India. The speaker uses English, Hindi or a mix.
@@ -22,10 +22,12 @@ export async function transcribe(wav: Uint8Array, models: (ModelSpec | EarSpec)[
   if (!hasSpeech(wav)) return ''
   for (const m of models) {
     if (isDown(m.id)) continue
-    try {
-      const said = cleanInput(await write(m, wav, AbortSignal.timeout(timeout)))
-      return /^\W*none\W*$/i.test(said) || said === HINT ? '' : said.slice(0, 300)
-    } catch (e) { markDown(m.id, e) }
+    let said: string
+    try { said = cleanInput(await write(m, wav, AbortSignal.timeout(timeout))) } catch (e) { markDown(m.id, e); continue }
+    if (!said || /^\W*none\W*$/i.test(said) || said === HINT) return ''
+    // A model can obey the recording instead of writing it down.
+    if (said.split(' ').length > 6 + 6 * loudSeconds(wav) || !aboutFood(said)) throw new AppError('INVALID_INPUT', 'I only write down food orders. Say a dish or a budget, or type it.')
+    return said.slice(0, 300)
   }
   throw new AppError('UNAVAILABLE', 'I could not write that down right now. Type it instead.')
 }

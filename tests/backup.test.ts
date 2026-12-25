@@ -29,30 +29,31 @@ function network(google: () => Response, groq: (n: number) => Response) {
   }) as typeof fetch
   return { calls, of: (host: string) => calls.filter(c => c.host.includes(host)) }
 }
+const answers = (kind: string, a = {}) => sse(chunk({ role: 'assistant', tool_calls: [{ index: 0, id: 'r1', type: 'function', function: { name: 'reply', arguments: JSON.stringify({ kind, ...a }) } }] }), chunk({}, 'tool_calls'))
 const profile = evalProfile.parse({ diet: 'nonveg', allergens: [], city: 'Bengaluru' })
 async function ask(text: string) {
   const { token, userId } = await createEvalUser(db, profile), conversationId = await openChat(db, userId), ev: GenieEvent[] = []
   for await (const e of runTurn({ db, token, session: (await authenticate(db, token))!, conversationId }, { text })) ev.push(e)
-  let said = ''; for (const e of ev) if (e.type === 'text') said += e.delta; else if (e.type === 'replace') said = e.text
+  let said = ''; for (const e of ev) if (e.type === 'text') said += e.delta;
   return { ev, said: said.trim(), stats: (ev.at(-1) as any).stats }
 }
 const loud = encodeWav(new Float32Array(RATE).map((_, i) => Math.sin(i / 8) * (i > RATE * .2 && i < RATE * .8 ? .5 : .001)))
 
 describe('backup AI', () => {
   test('a refused Google key is asked once, and the other company answers the same message', async () => {
-    const net = network(refused, () => sse(chunk({ role: 'assistant', content: 'What kind of food ' }), chunk({ content: 'would you like?' }), chunk({}, 'stop')))
+    const net = network(refused, () => answers('ask'))
     const r = await ask('get me food that matches my mood today')
-    expect(r.said).toBe('What kind of food would you like?'); expect(r.stats.model).toBe('openai/gpt-oss-120b'); expect(net.of('google').length).toBe(1); expect(net.of('groq')[0]!.auth).toBe('Bearer test-groq')
-    const again = await ask('get me food that matches my mood today'); expect(again.said).toContain('What kind of food'); expect(net.of('google').length).toBe(1)
+    expect(r.said).toContain('in the mood for'); expect(r.stats.model).toBe('openai/gpt-oss-120b'); expect(net.of('google').length).toBe(1); expect(net.of('groq')[0]!.auth).toBe('Bearer test-groq')
+    const again = await ask('get me food that matches my mood today'); expect(again.said).toContain('in the mood for'); expect(net.of('google').length).toBe(1)
   })
   test('the backup gets the same few tools and rules, and its tool calls go through the same checks', async () => {
-    const net = network(refused, n => (n === 1 ? sse(chunk({ role: 'assistant', tool_calls: [{ index: 0, id: 'c1', type: 'function', function: { name: 'place_order', arguments: '{"confirmation_id":"x"}' } }] }), chunk({}, 'tool_calls')) : sse(chunk({ content: 'What would you like to eat?' }), chunk({}, 'stop'))))
+    const net = network(refused, n => (n === 1 ? sse(chunk({ role: 'assistant', tool_calls: [{ index: 0, id: 'c1', type: 'function', function: { name: 'place_order', arguments: '{"confirmation_id":"x"}' } }] }), chunk({}, 'tool_calls')) : answers('ask')))
     const r = await ask('get me food that matches my mood today'), sent = net.of('groq')[0]!.body
-    expect(sent.tools.map((t: any) => t.function.name).sort()).toEqual(['add_to_cart', 'get_menu', 'search_restaurants', 'track_order']); expect(sent.reasoning_effort).toBe('low'); expect(JSON.stringify(sent.messages[0])).toContain('You are Genie')
+    expect(sent.tools.map((t: any) => t.function.name).sort()).toEqual(['add_to_cart', 'get_menu', 'reply', 'search_restaurants', 'track_order']); expect(sent.tool_choice).toBe('required'); expect(sent.reasoning_effort).toBe('low'); expect(JSON.stringify(sent.messages[0])).toContain('You are Genie')
     expect(r.ev.some(e => e.type === 'tool' && e.name === 'place_order' && e.state === 'refused')).toBe(true); expect(r.ev.some(e => e.type === 'order')).toBe(false)
   })
   test('nothing sent to either company holds a name, email or address', async () => {
-    const net = network(refused, () => sse(chunk({ content: 'What would you like?' }), chunk({}, 'stop')))
+    const net = network(refused, () => answers('ask'))
     await ask('get me food that matches my mood today'); const all = JSON.stringify(net.calls.map(c => c.body)); for (const secret of ['Test user', 'city centre', 'twg_', '12.97']) expect(all).not.toContain(secret)
   })
   test('with both companies down, search still answers and nothing is asked twice', async () => {
@@ -74,4 +75,18 @@ describe('backup AI', () => {
     network(refused, () => json({ data: [] })); expect(await aiHealth()).toEqual({ ai: 'ok', providers: { google: 'key refused', groq: 'ok' } })
     setSystemTime(new Date(Date.now() + 61_000)); network(refused, () => json({}, 401)); expect((await aiHealth()).ai).toBe('key refused')
   })
+})
+describe('one person cannot switch the AI off for others', () => {
+  const failed = () => json({ error: { message: 'Tool choice is required, but model did not call a tool', type: 'invalid_request_error', code: 'tool_use_failed', failed_generation: 'a poem' } }, 400)
+  const blocked = () => sse(`data: ${JSON.stringify({ promptFeedback: { blockReason: 'PROHIBITED_CONTENT' } })}\n\n`)
+  test('a forced tool call that failed, or a message the company blocked, does not mark the model as down', async () => {
+    const net = network(blocked, failed), r = await ask('get me food that matches my mood today'); expect(r.said).not.toContain('poem'); expect(r.said.length).toBeGreaterThan(5)
+    for (const m of defaultModels()) expect([m.id, isDown(m.id)]).toEqual([m.id, false]); expect(net.calls.length).toBeLessThanOrEqual(defaultModels().length)
+    network(refused, () => answers('ask')); expect((await ask('get me food that matches my mood today')).said).toContain('in the mood for')
+  })
+  test('a model that only writes text is asked once, and its text is dropped', async () => {
+    const net = network(refused, () => sse(chunk({ role: 'assistant', content: 'Roses are red, ' }), chunk({ content: 'violets are blue.' }), chunk({}, 'stop'))), r = await ask('get me food that matches my mood today')
+    expect(net.of('groq').length).toBe(1); expect(r.said).toContain('I only handle food orders'); expect(JSON.stringify(r.ev)).not.toContain('Roses'); expect(isDown('openai/gpt-oss-120b')).toBe(false)
+  })
+  test('a real outage still does', async () => { network(() => json({ error: { code: 503, message: 'overloaded' } }, 503), failed); await ask('get me food that matches my mood today'); expect(isDown(defaultModels()[0]!.id)).toBe(true) })
 })

@@ -7,7 +7,7 @@ export interface TurnStats { ms: number; first_ms: number; llm_calls: number; mo
 export type GenieEvent =
   | { type: 'heard'; items: string[] }
   | { type: 'tool'; id: string; name: string; label: string; state: 'running' | 'ok' | 'refused'; note?: string; ms?: number }
-  | { type: 'text'; delta: string } | { type: 'replace'; text: string } | { type: 'options'; dishes: OptionCard[] }
+  | { type: 'text'; delta: string } | { type: 'options'; dishes: OptionCard[] }
   | { type: 'separate'; dish: OptionCard }
   | { type: 'cart'; cart: CartView }
   | { type: 'place' }

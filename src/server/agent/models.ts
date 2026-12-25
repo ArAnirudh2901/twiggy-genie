@@ -26,8 +26,12 @@ const downUntil = new Map<string, number>()
 const slot = (name: string) => { const p = name in KEY ? (name as Provider) : providerOf(name); return p ? `${name} ${KEY[p]()}` : name }
 const until = (name: string | null) => (name && downUntil.get(slot(name))) || 0
 export const isDown = (id: string) => Math.max(until(id), until(providerOf(id))) > Date.now()
+const said = (e: unknown) => String((e as Error | undefined)?.message ?? e) + JSON.stringify((e as { responseBody?: unknown } | undefined)?.responseBody ?? '')
+export const isUnusable = (e: unknown) => /tool_use_failed|did not (?:call a tool|contain a tool call)|empty reply/i.test(said(e))
 export function markDown(id: string, error: unknown) {
-  const e = error as { message?: string; statusCode?: number; responseBody?: unknown; responseHeaders?: Record<string, string> } | undefined, text = String(e?.message ?? error) + JSON.stringify(e?.responseBody ?? '')
+  const e = error as { statusCode?: number; responseHeaders?: Record<string, string> } | undefined, text = said(error)
+  // One person's message caused this, so the model stays up for everyone else.
+  if (isUnusable(error)) return log('info', 'no usable answer', { model: id, why: text.slice(0, 160) })
   const refused = e?.statusCode === 401 || /API_KEY_INVALID|API key not valid|PERMISSION_DENIED|UNAUTHENTICATED|invalid[ _]api[ _]key/i.test(text), gone = e?.statusCode === 404 || /model_not_found|decommissioned/i.test(text)
   const asked = Number(e?.responseHeaders?.['retry-after']), ms = refused ? 5 * MINUTE : gone || /per ?day|PerDay/i.test(text) ? HOUR : asked > 0 ? Math.min(asked * SECOND, HOUR) : /429|quota|rate/i.test(text) ? 45 * SECOND : 15 * SECOND
   downUntil.set(slot((refused && providerOf(id)) || id), Date.now() + ms)

@@ -140,7 +140,6 @@ export function Genie({ google }: { google: boolean }) {
           case 'heard': return patch(() => ({ heard: e.items }))
           case 'tool': return patch(m => ({ tools: m.tools?.some(t => t.id === e.id) ? m.tools.map(t => (t.id === e.id ? e : t)) : [...(m.tools ?? []), e] }))
           case 'text': said += e.delta; return patch(m => ({ text: m.text + e.delta }))
-          case 'replace': said = e.text; return patch(() => ({ text: e.text }))
           case 'options': return patch(() => ({ options: e.dishes }))
           case 'separate': return patch(() => ({ separate: e.dish }))
           case 'place': want = 'place'; return

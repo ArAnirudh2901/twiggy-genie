@@ -153,7 +153,7 @@ Last full run, 24 December 2026 ([raw results](evals/results/all.json)):
 | Turn time handled by code alone | median 7 ms |
 | Cost per task at list price | $0.0008 |
 
-Search, favourites, delivery times, the address rule and the way earlier messages reach the model changed after that run. The tests cover those changes, a new live run does not yet.
+Search, favourites, delivery times, the address rule and the way earlier messages reach the model changed after that run. So did the wording: Genie's sentences are now written by code, not by the model. The tests cover those changes, a new live run does not yet.
 
 Results move with Gemini. Earlier full runs the same day, on older code, passed 19, 18 and 17 of 19. The 17 came during a short Gemini outage: Genie fell back to its own search, and the scripted replies no longer matched what it asked. No run placed a wrong order. Median turn times in those runs were between 1.1 s and 3.4 s.
 
@@ -164,7 +164,7 @@ Some samples cannot be met as written. No open kitchen in Pune sells paneer biry
 ### Failures we found, and what changed
 
 - **"250 ke andar" became an egg search.** Typo correction read the Hindi word *andar* (within) as *anda* (egg), so a vegetarian was told that the dish did not fit their diet. Common Hindi words are now left out of dish matching, with a test.
-- **"The first one" was not the first one.** Genie named a dish at ₹341, and the card below it was the same dish from another kitchen at ₹409. The run still passed, because the grader did not compare text with cards. The grader now does. Every dish, price and kitchen in a sentence must match one real menu row, or the sentence is not shown.
+- **"The first one" was not the first one.** Genie named a dish at ₹341, and the card below it was the same dish from another kitchen at ₹409. The run still passed, because the grader did not compare text with cards. The grader now does. Since 25 December the model does not write sentences at all. It picks dishes, and code writes the sentence and the cards from the same menu rows.
 - **"Yes" got "Nothing on Twiggy fits".** In one run every Gemini model was overloaded. Genie listed dishes from its own search, the user said yes, and Genie searched for the word "yes". It now asks again about the same dishes, and "the first one" works with no model at all. A test runs that conversation with every model down.
 - **"All restaurants are closed."** Search counted closed kitchens before checking whether they sold the dish, so the model blamed opening hours. It now reports the true reason.
 
@@ -302,6 +302,8 @@ A flood, against a local server with the AI switched off:
 - A login lives in a cookie that scripts cannot read, and no link ever contains it. A test token or a connected app's token works only on `/mcp` and `/api/v1`, and a browser login does not work there as a token.
 - **A stolen login cookie opens nothing by itself.** Each browser makes a key that cannot be exported, and signs every request with it. A cookie copied to another browser is refused.
 - **A connected AI cannot order alone.** Its login lets it search, fill the cart and ask. Placing or cancelling an order needs a second step: a press on the Twiggy website, in a browser that is logged in and holds its own key. Placing an order also needs a passkey, so a fingerprint, a face or a screen lock. The page shows the app, the dishes, the total and the address from the server's own bill. A question lasts 10 minutes and counts once. Three refusals in an hour stop that app from asking, and one button disconnects it. `tests/approve.test.ts` plays a hostile app.
+- **Genie cannot be used as a free chatbot.** The model never writes to you. It can only call five tools, and the one that answers offers a fixed list of choices: dishes, facts from the menu, a question, help or a refusal. Code writes the sentence. So a jailbroken model can pick a wrong choice, but it cannot show an essay, code or its instructions. `tests/scope.test.ts` runs a model that obeys the attacker completely and puts a marker in every field it controls.
+- MCP has no AI behind it, so there is nothing to jailbreak there. The AI app a person connects follows that app's own rules, not ours.
 - A connected app gets one-hour tokens. A refresh token used twice ends that connection.
 - `tests/security.test.ts` attacks the app as a stranger, as another person and as a hostile app.
 - A group link opens one shared cart and nothing else.
