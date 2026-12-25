@@ -5,6 +5,8 @@ import { eq } from 'drizzle-orm'
 import type { Db } from '@/server/db/client'
 import { oauthCodes, oauthGrants, oauthRefresh, oauthRequests, tokens } from '@/server/db/schema'
 import { CODE_MS, mayReturnTo, readClient, register, sameRedirect, swapCode, swapRefresh } from '@/server/oauth'
+import { isDocument, isPublic, web } from '@/server/client-document'
+import { openapi } from '@/server/openapi'
 import { call, first, load, mcp, newKey, person, useTool, type Person } from './browser'
 import { comeBack, start, who } from './google-login'
 import { openTestDb } from './db'
@@ -84,6 +86,59 @@ describe('an app connects through the browser', () => {
   test('nothing is given without a click: an app that was allowed before has to ask again', async () => { const p = await person('Again'), c = await connect(p), k = pkce(); expect(await ask(c.id, k.challenge)).toStartWith('/connect?request=') })
 })
 
+describe('any other agent', () => {
+  test('a desktop app may come back through a link type of its own, and never through one that runs code or belongs to the system', () => {
+    for (const ok of ['cursor://anysphere.cursor-mcp/oauth/callback', 'claude://claude.ai/mcp-auth-callback/sdk', 'windsurf://codeium.windsurf/oauth', 'vscode://publisher.tool/callback', 'com.raycast:/oauth?package_name=Extension', 'some-new-agent://oauth/callback']) expect([ok, mayReturnTo(ok)]).toEqual([ok, true])
+    for (const bad of ['javascript://x/%0aalert(1)', 'JavaScript:/x', 'java\tscript://x', ' javascript://x', 'vbscript://x', 'data://text/html,x', 'blob://x/y', 'filesystem://x/y', 'view-source://a.example', 'file:///etc/passwd', 'ftp://a.example/x', 'smb://a.example/x', 'intent://x#Intent;end', 'chrome://settings', 'chrome-extension://abc/x', 'about://blank', 'ms-msdt://x', 'search-ms://x', 'itms-services://x', 'shortcuts://run-shortcut', 'x-apple.systempreferences:/x', 'com.apple.preferences:/x', 'tool:callback', 'tool://a b', 'tool://a#b', 'tool://a\\b', 'tool://u:p@host/x']) expect([bad, mayReturnTo(bad)]).toEqual([bad, false])
+  })
+  test('such an app gets its code, and a bad question never opens it without a click', async () => {
+    const back = 'some-new-agent://oauth/callback', id = await newApp([back], 'New agent'), k = pkce(), p = await person('Desk'), request = requestIn(await ask(id, k.challenge, { redirect_uri: back }))
+    expect((await call({ path: 'api/connect', cookie: p.cookie, url: `/api/connect?request=${request}` })).json.app).toEqual({ name: 'New agent', host: 'the Some-new-agent app' })
+    const url = new URL((await answer(p, request)).json.url); expect(url.protocol).toBe('some-new-agent:')
+    expect(await works((await swap({ grant_type: 'authorization_code', client_id: id, code: url.searchParams.get('code')!, code_verifier: k.verifier, redirect_uri: back })).json.access_token)).toBe(true)
+    expect(await ask(id, 'short', { redirect_uri: back })).toBe('/connect?problem=request')
+  })
+  test('an app that publishes who it is signs in without registering', async () => {
+    const id = 'https://agent.example/oauth/client.json', doc = { client_id: id, client_name: 'Published agent', redirect_uris: ['http://127.0.0.1/callback', 'javascript:alert(1)'] }, read = spyOn(web, 'fetchText').mockImplementation(async () => ({ text: JSON.stringify(doc), keepMs: 60_000 }))
+    const p = await person('Doc'), k = pkce(), back = 'http://127.0.0.1:5123/callback', request = requestIn(await ask(id, k.challenge, { redirect_uri: back })), form = { grant_type: 'authorization_code', client_id: id, code_verifier: k.verifier, redirect_uri: back }
+    expect((await call({ path: 'api/connect', cookie: p.cookie, url: `/api/connect?request=${request}` })).json.app).toEqual({ name: 'Published agent', host: 'this computer' })
+    const code = new URL((await answer(p, request)).json.url).searchParams.get('code')!
+    expect((await swap({ ...form, code, client_id: 'https://agent.example/oauth/other.json' })).json.error).toBe('invalid_grant')
+    const pair = (await swap({ ...form, code })).json; expect(await works(pair.access_token)).toBe(true)
+    expect(await works((await swap({ grant_type: 'refresh_token', client_id: id, refresh_token: pair.refresh_token })).json.access_token)).toBe(true)
+    expect(await ask(id, k.challenge, { redirect_uri: 'https://evil.example/cb' })).toBe('/connect?problem=address'); expect(read).toHaveBeenCalledTimes(1)
+    for (const [n, text] of [JSON.stringify({ ...doc, client_id: 'https://claude.ai/x.json' }), JSON.stringify({ client_id: 'https://agent.example/1.json' }), '<html>', JSON.stringify({ client_id: 'https://agent.example/3.json', redirect_uris: ['javascript:alert(1)'] })].entries()) { read.mockImplementation(async () => ({ text, keepMs: 1 })); expect([n, await ask(`https://agent.example/${n}.json`, k.challenge, { redirect_uri: back })]).toEqual([n, '/connect?problem=app']) }
+    read.mockImplementation(async () => { throw new Error('down') }); expect(await ask('https://agent.example/down.json', k.challenge, { redirect_uri: back })).toBe('/connect?problem=app')
+    read.mockRestore()
+  })
+  test('a published address can never point into our own network', () => {
+    for (const ok of ['https://claude.ai/oauth/claude-code-client-metadata', 'https://vscode.dev/oauth/client-metadata.json']) expect([ok, isDocument(ok)]).toEqual([ok, true])
+    for (const bad of ['http://a.example/x', 'https://a.example/', 'https://a.example', 'https://127.0.0.1/x', 'https://2130706433/x', 'https://0x7f.1/x', 'https://[::1]/x', 'https://localhost/x', 'https://db.internal/x', 'https://printer.local/x', 'https://a.example:8443/x', 'https://u:p@a.example/x', 'https://a.example/x?y=1', 'https://a.example/x#y', 'https://a.example/../x', 'https://A.example/x', 'https://a.example\\@b.example/x', `https://a.example/${'x'.repeat(300)}`]) expect([bad, isDocument(bad)]).toEqual([bad, false])
+    for (const ip of ['127.0.0.1', '10.1.2.3', '172.16.0.1', '172.31.255.255', '192.168.1.1', '169.254.169.254', '100.64.0.1', '0.0.0.0', '224.0.0.1', '255.255.255.255', '::1', '::ffff:127.0.0.1', 'fd00::1', '']) expect([ip, isPublic(ip)]).toEqual([ip, false])
+    for (const ip of ['8.8.8.8', '172.32.0.1', '192.167.0.1']) expect([ip, isPublic(ip)]).toEqual([ip, true])
+  })
+  test('an agent that only reads JSON gets JSON, and one that asks for a stream gets a stream', async () => {
+    const p = await person('Json'), token = (await (await connect(p)).redeem()).json.access_token, { POST } = await load('mcp')
+    const say = async (accept: string | null, method: string, params = {}) => { const r = await POST!(new Request('http://localhost:3000/mcp', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}`, ...(accept === null ? {} : { accept }) }, body: JSON.stringify({ jsonrpc: '2.0', id: 7, method, params }) }), { params: Promise.resolve({}) }); return { type: r.headers.get('content-type')!, status: r.status, text: await r.text() } }
+    for (const accept of ['application/json', '*/*', null, '']) { const r = await say(accept, 'tools/call', { name: 'search_restaurants', arguments: { query: 'dosa', limit: 1 } }); expect([accept, r.status, r.type, JSON.parse(r.text).id]).toEqual([accept, 200, 'application/json', 7]); expect(JSON.parse(r.text).result.structuredContent.restaurants.length).toBe(1) }
+    for (const accept of ['application/json, text/event-stream', 'text/event-stream']) expect((await say(accept, 'tools/list')).type).toStartWith('text/event-stream')
+  })
+  test('every tool describes its input with words that all AI providers accept', async () => {
+    const token = (await (await connect(await person('Words'))).redeem()).json.access_token, safe = new Set(['type', 'description', 'enum', 'properties', 'required', 'items', 'minimum', 'maximum', 'minLength', 'maxLength', 'minItems', 'maxItems', 'pattern', 'default', '$schema'])
+    const { tools } = JSON.parse(/^data: (.*)$/m.exec((await mcp(token, 'tools/list')).text)?.[1] ?? 'null').result, odd: string[] = [], walk = (o: any, at: string) => { for (const [k, v] of Object.entries(o)) { if (!safe.has(k)) odd.push(`${at}.${k}`); if (k === 'type' && typeof v !== 'string') odd.push(`${at}.type`); if (k === 'properties') for (const [n, x] of Object.entries(v as object)) walk(x, `${at}.${n}`); if (k === 'items') walk(v, `${at}[]`) } }
+    expect(tools.length).toBe(10); for (const t of tools) walk(t.inputSchema, t.name); expect(odd).toEqual([])
+  })
+  test('the OpenAPI file lists real calls', async () => {
+    const doc = (await call({ path: 'openapi.json', key: null })).json as typeof openapi; expect(doc.openapi).toBe('3.1.0'); expect(JSON.stringify(doc)).not.toContain('undefined')
+    const token = (await (await connect(await person('Rest'))).redeem()).json.access_token
+    for (const [path, ways] of Object.entries(doc.paths)) for (const way of Object.keys(ways)) {
+      const real = path.replace('{id}', path.startsWith('/rest') ? 'R001' : 'latest').slice(1), r = await call({ path: 'api/v1/[...path]', url: `/api/v1/${real}`, params: { path: real.split('/') }, method: way.toUpperCase(), key: null, headers: { authorization: `Bearer ${token}` }, body: way === 'post' ? {} : undefined })
+      expect([path, way, r.json.error?.message ?? 'fine']).not.toEqual([path, way, 'No such endpoint. See the README for the list.'])
+    }
+    const names = (doc.paths['/restaurants'].get.parameters as { name: string }[]).map(p => p.name).sort(); expect(names).toEqual(['course', 'cuisine', 'kitchen', 'limit', 'max_eta', 'max_price', 'max_spice', 'min_rating', 'min_spice', 'name', 'query', 'veg'])
+  })
+})
+
 describe('what an app may ask', () => {
   test('a doubtful app or address never gets the person sent on', async () => {
     const id = await newApp(), { challenge } = pkce()
@@ -98,7 +153,7 @@ describe('what an app may ask', () => {
   })
   test('return addresses: a program on this computer may change its port and nothing else', () => {
     for (const ok of ['https://claude.ai/api/mcp/auth_callback', 'http://localhost:1234/cb', 'http://127.0.0.1/cb', 'http://[::1]:9/cb', 'cursor://anysphere.cursor-mcp/oauth/callback']) expect([ok, mayReturnTo(ok)]).toEqual([ok, true])
-    for (const bad of ['http://localhost@evil.example/cb', 'http://localhost.evil.example/cb', 'http://localhost:80@evil.example/', 'http://127.0.0.1.evil.example/', 'http://0.0.0.0/cb', 'https://a.example/#x', 'https://u:p@a.example/', 'cursor://evil/cb', 'javascript:alert(1)', 'https://a.example/\n', `https://a.example/${'x'.repeat(400)}`]) expect([bad, mayReturnTo(bad)]).toEqual([bad, false])
+    for (const bad of ['http://localhost@evil.example/cb', 'http://localhost.evil.example/cb', 'http://localhost:80@evil.example/', 'http://127.0.0.1.evil.example/', 'http://0.0.0.0/cb', 'https://a.example/#x', 'https://u:p@a.example/', 'javascript:alert(1)', 'https://a.example/\n', `https://a.example/${'x'.repeat(400)}`]) expect([bad, mayReturnTo(bad)]).toEqual([bad, false])
     expect([sameRedirect('http://localhost:1/cb', 'http://localhost:2/cb'), sameRedirect('http://localhost:1/cb', 'http://127.0.0.1:1/cb'), sameRedirect('http://localhost/cb', 'https://localhost/cb'), sameRedirect('http://localhost/cb', 'http://localhost/other'), sameRedirect('https://a.example:1/cb', 'https://a.example:2/cb')]).toEqual([true, false, false, false, false])
   })
   test('a strange name is harmless, and the page always shows the real address', async () => {

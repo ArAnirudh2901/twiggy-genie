@@ -6,11 +6,12 @@ import type { Area } from '@/server/area'
 import { api } from './api'
 import { PinIcon } from './art'
 
-export interface Spot { lat: number; lng: number; name: string }
+/** `house` and `address` are what the map knows about the spot, for a form to fill in. */
+export interface Spot { lat: number; lng: number; name: string; house?: string; address?: string }
 /** Asks this device where it is. Call it when a form about places opens, so the question makes sense when it appears. */
-export const whereAmI = () => new Promise<{ lat: number; lng: number }>((ok, no) => {
+export const whereAmI = () => new Promise<{ lat: number; lng: number; accuracy: number }>((ok, no) => {
   if (!navigator.geolocation) return no(new Error('This browser cannot share a location.'))
-  navigator.geolocation.getCurrentPosition(p => ok({ lat: p.coords.latitude, lng: p.coords.longitude }), e => no(new Error(e.code === 1 ? 'Location is blocked for this site.' : 'Your location could not be found.')), { timeout: 10_000, maximumAge: 60_000, enableHighAccuracy: true })
+  navigator.geolocation.getCurrentPosition(p => ok({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy }), e => no(new Error(e.code === 1 ? 'Location is blocked for this site.' : 'Your location could not be found.')), { timeout: 10_000, maximumAge: 60_000, enableHighAccuracy: true })
 })
 /** Picks the spot the rider goes to: where this device is, or an area found by name. `auto` asks the device at once. */
 export function SpotPicker({ city, auto, spot, onSpot }: { city: string; auto: boolean; spot: Spot | null; onSpot: (s: Spot | null) => void }) {
@@ -19,9 +20,9 @@ export function SpotPicker({ city, auto, spot, onSpot }: { city: string; auto: b
     const mine = ++turn.current
     setFinding(true); setNote(''); setAreas(null); setText('')
     try {
-      const at = await whereAmI(), a = await api<{ city: City | null; name: string | null }>('/api/area', at)
+      const at = await whereAmI(), a = await api<{ city: City | null; name: string | null; house: string; address: string }>('/api/area', at)
       if (turn.current !== mine) return
-      if (a.city) onSpot({ ...at, name: a.name && a.name !== a.city ? `${a.name}, ${a.city}` : a.city }); else setNote('Twiggy does not deliver where you are. Search for an area in one of our cities.')
+      if (a.city) onSpot({ lat: at.lat, lng: at.lng, house: a.house, address: a.address, name: a.name && a.name !== a.city ? `${a.name}, ${a.city}` : a.city }); else setNote('Twiggy does not deliver where you are. Search for an area in one of our cities.')
     } catch (e) { if (turn.current === mine) setNote(`${(e as Error).message} Search for the area instead.`) }
     if (turn.current === mine) setFinding(false)
   }, [onSpot])
@@ -33,11 +34,12 @@ export function SpotPicker({ city, auto, spot, onSpot }: { city: string; auto: b
     return () => clearTimeout(t)
   }, [text, city])
   const take = (s: Spot) => { turn.current++; setText(''); setAreas(null); setNote(''); onSpot(s) }
+  const found = (a: Area): Spot => ({ lat: a.lat, lng: a.lng, name: `${a.name}, ${a.city}`, address: [...new Set([a.name, ...a.detail.split(', '), a.city])].join(', ') })
   return (
     <div className="spot">
       <p className={`spot-at${spot ? ' set' : ''}`} role="status"><PinIcon size={22} />{finding ? 'Finding you…' : spot ? <span>The rider goes to <b>{spot.name}</b></span> : 'No location yet'}</p>
-      <div className="spot-find"><input type="search" value={text} onChange={e => setText(e.target.value)} placeholder="Search for an area" aria-label="Search for an area" maxLength={60} autoComplete="off" enterKeyHint="search" onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (areas?.[0]) take({ ...areas[0], name: `${areas[0].name}, ${areas[0].city}` }) } }} /><button type="button" className="btn quiet" disabled={finding} onClick={() => void locate()}>Use my location</button></div>
-      {areas && (areas.length ? <ul className="spot-list">{areas.map(a => <li key={`${a.lat},${a.lng}`}><button type="button" onClick={() => take({ lat: a.lat, lng: a.lng, name: `${a.name}, ${a.city}` })}><b>{a.name}</b><small>{a.detail}</small></button></li>)}</ul> : <p className="fine">No area with that name in our six cities.</p>)}
+      <div className="spot-find"><input type="search" value={text} onChange={e => setText(e.target.value)} placeholder="Search for an area" aria-label="Search for an area" maxLength={60} autoComplete="off" enterKeyHint="search" onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (areas?.[0]) take(found(areas[0])) } }} /><button type="button" className="btn quiet" disabled={finding} onClick={() => void locate()}>Use my location</button></div>
+      {areas && (areas.length ? <ul className="spot-list">{areas.map(a => <li key={`${a.lat},${a.lng}`}><button type="button" onClick={() => take(found(a))}><b>{a.name}</b><small>{a.detail}</small></button></li>)}</ul> : <p className="fine">No area with that name in our six cities.</p>)}
       {note && <p className="fine" role="status">{note}</p>}
       {down && <div className="chips">{CITIES.map(c => <button key={c} type="button" className="chip" onClick={() => take({ ...CITY_CENTRES[c], name: `the centre of ${c}` })}>Centre of {c}</button>)}</div>}
       <p className="fine">Area names from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>. The location sets your delivery time.</p>

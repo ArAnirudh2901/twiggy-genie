@@ -7,7 +7,7 @@ import { forgetHere, HERE, keep, known, SECRET } from './session'
 import { Setup, type Mode } from './Setup'
 
 interface Ask { app: { name: string; host: string }; user: { name: string; email: string | null } }
-const PROBLEM: Record<string, string> = { app: 'This app did not say who it is. Go back to it and connect again.', address: 'This app asked to send you to an address it never registered, so we stopped here. Connect again from the app itself.' }
+const PROBLEM: Record<string, string> = { app: 'This app did not say who it is. Go back to it and connect again.', address: 'This app asked to send you to an address it never registered, so we stopped here. Connect again from the app itself.', request: 'This app asked in a way that Twiggy does not accept. Update the app and connect again.' }
 const GOOGLE: Record<string, string> = { cancelled: 'Google login was cancelled.', expired: 'That took too long, or started in another browser. Try again.', busy: 'Too many tries. Wait a few minutes.', failed: 'Google login did not work. Try again, or use your email.', taken: 'That Google account already has a Twiggy account.' }
 const Frame = ({ title, children }: { title: string; children: React.ReactNode }) => <main className="gate"><div className="setup"><div className="setup-head"><Mark size={52} /><h1>{title}</h1></div>{children}</div></main>
 

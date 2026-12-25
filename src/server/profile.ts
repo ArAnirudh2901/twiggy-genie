@@ -18,15 +18,17 @@ import { spend } from './limits'
  */
 export const CHANGE_MS = 10 * 60_000
 const words = z.array(z.string().trim().min(1).max(40)).min(1).max(10), dishes = z.array(z.string().regex(/^D\d{4}$/, 'Use an exact dish id such as D0001.')).min(1).max(10)
-export const changeInput = z.strictObject({
+/** Some AI providers refuse a whole tool list over words such as anyOf, so these are not published. The checks themselves stay. */
+const published = <T extends z.ZodType>(schema: T, simple: object = {}): T => schema.meta({ additionalProperties: undefined, anyOf: undefined, ...simple }) as T
+export const changeInput = published(z.strictObject({
   name: z.string().trim().min(1).max(60).optional(),
   diet: z.enum(DIETS).optional().describe('"nonveg" means they eat everything'), kitchen: z.enum(KITCHENS).optional().describe('Which kitchens may cook for them'),
-  budget: z.number().int().min(1).max(100_000).nullable().optional().describe('Usual budget for one order in rupees. null removes it.'),
+  budget: published(z.number().int().min(0).max(100_000).nullable(), { type: 'integer', minimum: 0, maximum: 100_000 }).transform(b => b || null).optional().describe('Usual budget for one order in rupees. 0 removes it.'),
   add_allergies: words.optional(), remove_allergies: words.optional(),
-  address: z.strictObject({ address: z.string().trim().min(8).max(200), city: z.enum(CITIES).optional(), recipient: z.string().trim().max(60).nullable().optional().describe('Name of the person who gets the food, when it is someone else') }).optional().describe('A new delivery address'),
+  address: published(z.strictObject({ address: z.string().trim().min(8).max(200), city: z.enum(CITIES).optional(), recipient: published(z.string().trim().max(60).nullable(), { type: 'string', maxLength: 60 }).optional().describe('Name of the person who gets the food, when it is someone else') })).optional().describe('A new delivery address'),
   saved_place: z.number().int().min(1).max(8).optional().describe('Deliver to a saved place. Its number is in get_profile.'),
   like_dishes: dishes.optional(), dislike_dishes: dishes.optional(), forget_dishes: dishes.optional().describe('Removes a like or a dislike'),
-})
+}))
 export type ChangeInput = z.infer<typeof changeInput>
 
 const LINES = ['diet', 'allergens', 'kitchen', 'budget', 'address'] as const

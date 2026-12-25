@@ -27,7 +27,7 @@ export default function Page() {
       <ul>
         <li>Vercel runs the site and Neon stores the database, both in Singapore.</li>
         <li>With “Continue with Google”, Google tells us your name and email. We ask for nothing else in your Google account.</li>
-        <li>Photon, a free map search run by komoot, gets the area name you search for, or your location rounded to about 100 metres. It never gets your address or who you are.</li>
+        <li>Photon, a free map search run by komoot, gets the area name you search for. When you let Twiggy use your location, it gets that spot, so that we can fill in your street and, if the map knows it, your house number. It never gets who you are, your flat number or the address you save.</li>
         <li>Friends with your group link see your first name, the kitchen’s menu and the dishes in that one tiffin. They never see your address, email, budget or allergies.</li>
         <li>An app you connect can order as you, and see your orders, food rules and delivery address. It can make your food rules stricter. Anything looser, and any new address, waits for your yes on this site. End it in your profile at any time. It also ends by itself after 90 days.</li>
       </ul>

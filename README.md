@@ -38,15 +38,24 @@ claude mcp login twiggy
 # Codex (its app and editor extension share this)
 codex mcp add twiggy --url https://twiggy-genie-mu-mocha.vercel.app/mcp
 codex mcp login twiggy
+
+# Gemini CLI, then /mcp auth twiggy inside it (Qwen Code: write qwen instead of gemini)
+gemini mcp add --transport http --scope user twiggy https://twiggy-genie-mu-mocha.vercel.app/mcp
 ```
 
 - **Claude**: Settings, Connectors, add a custom connector.
 - **ChatGPT**: on the website, Plugins, plus button, "Add custom MCP server", OAuth. OpenAI lists this for Business, Enterprise and Edu plans.
 - **Cursor**: `{ "mcpServers": { "twiggy": { "url": "https://twiggy-genie-mu-mocha.vercel.app/mcp" } } }` in `.cursor/mcp.json`.
+- **VS Code**: Command Palette, "MCP: Add Server", HTTP, and the address.
+- **Antigravity**: MCP Servers, Add MCP Server, Custom, and the address.
+- **An app that only starts local programs**: `npx -y mcp-remote https://twiggy-genie-mu-mocha.vercel.app/mcp` as the command. It opens the same login page.
+- **An agent with no MCP at all**: import [https://twiggy-genie-mu-mocha.vercel.app/openapi.json](https://twiggy-genie-mu-mocha.vercel.app/openapi.json) as an action or tool, with a token from your profile as the bearer key.
 
-The whole sign-in was run with the real Claude Code 2.1.355. The Google step was run against a stand-in for Google in Chrome 159, in Firefox 161 (normal, private and strict) and in WebKit, the engine of Safari (normal and private), also with two tabs at once and with a link copied to another browser. Codex and ChatGPT were checked against OpenAI's documentation and by tests that use their return addresses, not with the real programs.
+An agent that can neither use MCP nor call a web address cannot connect.
 
-This is OAuth 2.1 with PKCE, dynamic client registration and rotating refresh tokens. `tests/connect.test.ts` runs it with the official MCP client library.
+The whole sign-in was run with the real Claude Code 2.1.355. The Google step was run against a stand-in for Google in Chrome 159, in Firefox 161 (normal, private and strict) and in WebKit, the engine of Safari (normal and private), also with two tabs at once and with a link copied to another browser. The real Codex 0.180.0-alpha.5.1, Qwen Code 0.27.0 and mcp-remote 0.19.1 signed in to a local copy. Codex and mcp-remote also ran a search there. Claude, ChatGPT, Cursor, VS Code, Gemini CLI and Antigravity were checked against their documentation or by tests that use their return addresses, not with the real programs.
+
+This is OAuth 2.1 with PKCE and rotating refresh tokens. An app says who it is with a published identity document or by dynamic registration. A desktop app may use a link type of its own to come back, except the ones that run code or belong to the system. Clients that only read JSON get JSON instead of a stream, and the tool schemas avoid words that some AI providers refuse. `tests/connect.test.ts` runs it with the official MCP client library.
 
 With a test token, for scripts and graders:
 
@@ -198,6 +207,8 @@ A server that has just started takes about one second for its first answer.
 
 ## REST API
 
+`/openapi.json` describes these calls for agents and tools that do not speak MCP. A test makes every call it lists.
+
 Same rules, same tokens.
 
 | Call | |
@@ -305,7 +316,7 @@ Vercel and Neon, both free, both in Singapore because Neon has no Mumbai region.
 ## Privacy and limits
 
 - Genie sends Gemini, or Groq when it stands in, what you type or say, your food rules, your cart and the dishes found. It never sends your name, email or address. On the free tier Google may use that content to improve its products.
-- The area search asks [Photon](https://photon.komoot.io) (OpenStreetMap data) with an area name or a spot rounded to about 100 metres.
+- The area search asks [Photon](https://photon.komoot.io) (OpenStreetMap data) with an area name, or with the spot of someone who shares their location to have the address filled in. A house number is filled in only when the device is sure to within 30 metres, because a wrong one sends the food to the wrong door.
 - Deliveries, restaurants and payments are simulated. No money moves.
 - Allergen data comes from the dataset. Genie never says that a dish is safe.
 - Neon's free database sleeps after five idle minutes, so the first request after a quiet spell is slower.

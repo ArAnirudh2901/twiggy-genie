@@ -13,7 +13,7 @@ export const searchIn = z.object({
   query: z.string().max(120).optional().describe('Dish words only, e.g. "paneer biryani". Leave out filters, budgets and greetings.'),
   restaurant_name: z.string().max(80).optional().describe('Only when the user names a restaurant. If there is no exact match you get suggestions; ask the user, never swap silently.'),
   cuisine: z.enum(CUISINES).optional(), course: z.enum(['main', 'snack', 'side', 'dessert']).optional(), light: z.boolean().optional().describe('true for light meals'), veg_only: z.boolean().optional(), kitchen: z.enum(KITCHENS).optional().describe('"pure_veg" when the user wants fully vegetarian restaurants, "no_meat" for restaurants that cook no meat but may use egg'),
-  max_price: z.number().positive().optional().describe('Highest price of one dish in rupees'), min_rating: z.number().min(0).max(5).optional(), max_eta_minutes: z.number().positive().optional(),
+  max_price: z.number().min(1).optional().describe('Highest price of one dish in rupees'), min_rating: z.number().min(0).max(5).optional(), max_eta_minutes: z.number().min(1).optional(),
   min_spice: z.number().min(0).max(5).optional().describe('Use 3 for "spicy"'), max_spice: z.number().min(0).max(5).optional().describe('Use 1 for "not spicy"'),
   past_favourites: z.boolean().optional().describe("true when the user asks for their usual; returns what they order most"), limit: z.number().int().min(1).max(10).optional(),
 })
@@ -26,9 +26,11 @@ export const menuOut = z.object({ restaurant: restaurantOut, can_order: z.boolea
 export const addIn = z.object({
   dish_id: z.string().max(20).describe('Exact id such as D0001'), quantity: z.number().int().min(0).default(1), mode: z.enum(['add', 'set']).default('add').describe('"add" increases the quantity. "set" makes it exactly this number; set to 0 to remove the dish.'),
   replace_cart: z.boolean().default(false).describe('Empties a cart from another restaurant first. Only after the user agrees.'),
-  max_total: z.number().int().positive().optional().describe('Spending limit the user stated for this order. The server then refuses to go over it.'),
+  max_total: z.number().int().min(1).optional().describe('Spending limit the user stated for this order. The server then refuses to go over it.'),
   avoid_allergens: z.array(z.string().max(40)).max(10).optional().describe('Extra ingredients the user said to avoid. They stay in force for this cart.'),
 })
+export const previewIn = z.object({ offer_code: z.string().max(20).optional() })
+export const placeIn = z.object({ confirmation_id: z.string().min(1).max(80) })
 const offerOut = z.object({ code: z.string(), title: z.string(), saves: z.number() })
 export const cartOut = z.object({
   restaurant: z.object({ id: z.string(), name: z.string() }).nullable(),

@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { safeName } from '@/domain/sanitize'
 import { SITE } from '@/site'
 import { hashToken, newToken } from './auth'
+import { isDocument, readDocument } from './client-document'
 import { atomic, type Db } from './db/client'
 import { oauthCodes, oauthGrants, oauthRefresh, oauthRequests, tokens } from './db/schema'
 import { AppError } from './errors'
@@ -21,20 +22,22 @@ export const serverMeta = {
   issuer: SITE, authorization_endpoint: `${SITE}/oauth/authorize`, token_endpoint: `${SITE}/oauth/token`, registration_endpoint: `${SITE}/oauth/register`, revocation_endpoint: `${SITE}/oauth/revoke`,
   response_types_supported: ['code'], response_modes_supported: ['query'], grant_types_supported: ['authorization_code', 'refresh_token'], token_endpoint_auth_methods_supported: ['none'], revocation_endpoint_auth_methods_supported: ['none'],
   // Every connection gets a refresh token. ChatGPT expects one only where offline_access is listed.
-  code_challenge_methods_supported: ['S256'], scopes_supported: [SCOPE, 'offline_access'], authorization_response_iss_parameter_supported: true,
+  client_id_metadata_document_supported: true, code_challenge_methods_supported: ['S256'], scopes_supported: [SCOPE, 'offline_access'], authorization_response_iss_parameter_supported: true,
 }
 /** An answer in OAuth's own words, which every client understands. */
 export class OAuthError extends Error { constructor(readonly code: 'invalid_request' | 'invalid_grant' | 'invalid_client' | 'unsupported_grant_type' | 'invalid_target' | 'invalid_redirect_uri' | 'invalid_client_metadata' | 'unsupported_response_type' | 'access_denied', message: string) { super(message) } }
 
 // ---------- apps
 const LOOP = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?(\/[^#\\\s]*)?$/
-/** Two apps in wide use come back through a private address of their own instead of a web address. */
-const PRIVATE = ['cursor://anysphere.cursor-mcp/oauth/callback', 'claude://claude.ai/mcp-auth-callback/sdk']
+/** Desktop apps may come back through a link type of their own, such as cursor:// or com.example.app:/. */
+const OWN_LINK = /^([a-z][a-z0-9+.-]{2,40}):\/{1,3}[^\s\\#]+$/i
+/** These belong to browsers or to the system. Some of them run code, and none is an app that signs in here. */
+const NOT_AN_APP = /^(https?|wss?|s?ftps?|file|javascript|vbscript|livescript|data|blob|filesystem|about|view-source|feed|jar|res|resource|mhtml|mk|chrome.*|moz-.*|safari.*|edge|brave|opera|devtools|intent|android-app|content|mailto|tel|sms|facetime.*|smb|afp|nfs|cifs|(web)?davs?|ldaps?|ssh|telnet|vnc|rdp|jnlps?|shell|search|search-ms|ms-.*|itms.*|macappstores?|shortcuts|workflow|applescript|help|x-.*|com\.apple\..*)$/i
+const ownLink = (uri: string) => { const kind = OWN_LINK.exec(uri)?.[1]; return !!kind && !NOT_AN_APP.test(kind) }
 export function mayReturnTo(uri: string): boolean {
-  if (PRIVATE.includes(uri)) return true
   if (uri.length > 300 || /[\s\\#\u0000-\u001f]/.test(uri) || !URL.canParse(uri)) return false
   const u = new URL(uri)
-  return !u.username && !u.password && (u.protocol === 'https:' || LOOP.test(uri))
+  return !u.username && !u.password && (u.protocol === 'https:' || LOOP.test(uri) || ownLink(uri))
 }
 /** Exact match, except that a program on the person's own computer may use another port each time (RFC 8252). */
 export function sameRedirect(registered: string, asked: string): boolean {
@@ -64,17 +67,26 @@ export function readClient(id: string | null | undefined): Client | null {
     return r.every(mayReturnTo) ? { id, name: safeName(n, 'Unnamed app'), redirects: r } : null
   } catch { return null }
 }
+const published = z.object({ client_id: z.string(), client_name: z.string().max(500).nullish(), redirect_uris: z.array(z.string().max(2000)).min(1).max(50) })
+/** The app behind an id: one that registered here, or one that publishes who it is at that web address. */
+async function findClient(id: string | undefined): Promise<Client | null> {
+  if (!id || !isDocument(id)) return readClient(id)
+  const p = published.safeParse(await readDocument(id)), redirects = p.success && p.data.client_id === id ? p.data.redirect_uris.filter(mayReturnTo) : []
+  return redirects.length ? { id, name: safeName(p.data!.client_name ?? '', 'Unnamed app'), redirects } : null
+}
+/** Good enough where the id is then compared with the one the login was made for. */
+export const couldBeClient = (id: string) => isDocument(id) || !!readClient(id)
 /** Where the person is about to be sent, in words. A program on their own computer has no address that says who made it. */
 export const hostOf = (uri: string) => (LOOP.test(uri) ? 'this computer' : uri.startsWith('https:') ? new URL(uri).host : `the ${uri.split(':')[0]!.replace(/^./, c => c.toUpperCase())} app`)
 
 // ---------- asking
 const answerTo = (uri: string, values: Record<string, string | null | undefined>) => { const u = new URL(uri); for (const [k, v] of Object.entries({ ...values, iss: SITE })) if (v) u.searchParams.set(k, v); return u.href }
 export const sameResource = (asked: string) => { if (!URL.canParse(asked)) return false; const u = new URL(asked); return !u.hash && !u.search && u.href.replace(/\/$/, '') === RESOURCE }
-/** Checks what an app asks for. A doubt about the app or its address ends on our own page, because sending the person on would help an attacker. Anything else goes back to the app. */
+/** Checks what an app asks for. A doubt about the app or its address ends on our own page, because sending the person on would help an attacker. Anything else goes back to the app, unless that would start a program on their computer without a click. */
 export async function askToConnect(db: Db, q: URLSearchParams, now = new Date()): Promise<string> {
   const one = (name: string) => { const all = q.getAll(name); if (all.length > 1) throw new OAuthError('invalid_request', `${name} was sent twice.`); return all[0] }
   let client: Client | null, asked: string | undefined
-  try { client = readClient(one('client_id')); asked = one('redirect_uri') ?? (client?.redirects.length === 1 ? client.redirects[0] : undefined) } catch { return '/connect?problem=app' }
+  try { client = await findClient(one('client_id')); asked = one('redirect_uri') ?? (client?.redirects.length === 1 ? client.redirects[0] : undefined) } catch { return '/connect?problem=app' }
   if (!client) return '/connect?problem=app'
   if (!asked || !mayReturnTo(asked) || !client.redirects.some(r => sameRedirect(r, asked))) return '/connect?problem=address'
   let state: string | undefined
@@ -89,7 +101,7 @@ export async function askToConnect(db: Db, q: URLSearchParams, now = new Date())
     const id = randomBytes(32).toString('base64url')
     await db.insert(oauthRequests).values({ idHash: hashToken(id), clientId: client.id, clientName: client.name, clientHost: hostOf(asked), redirectUri: asked, state: state ?? null, codeChallenge: challenge, expiresAt: new Date(now.getTime() + REQUEST_MS) })
     return `/connect?request=${id}`
-  } catch (e) { if (!(e instanceof OAuthError)) throw e; return answerTo(asked, { error: e.code, error_description: e.message, state }) }
+  } catch (e) { if (!(e instanceof OAuthError)) throw e; if (ownLink(asked)) return '/connect?problem=request'; return answerTo(asked, { error: e.code, error_description: e.message, state }) }
 }
 const waiting = (id: string, now: Date) => and(eq(oauthRequests.idHash, hashToken(id)), isNull(oauthRequests.decidedAt), gt(oauthRequests.expiresAt, now))
 const tooLate = () => new AppError('NOT_FOUND', 'This request has ended. Go back to your app and connect again.')
