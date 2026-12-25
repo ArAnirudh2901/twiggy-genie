@@ -41,7 +41,6 @@ describe('an agent changes settings', () => {
     expect((await me(p)).user).toEqual(was); expect((await useTool(t, 'get_profile')).data).toMatchObject({ name: 'Safe', diet: 'veg', budget: 500, allergies: ['peanut'], liked: [] })
     const { change } = await me(p); expect(r.data.approve_at).toEndWith(change.id); expect(change.names).toEqual({ [first.id]: first.name })
     expect(Object.fromEntries(change.lines.map((l: any) => [l.line, [Object.values(l.before)[0], Object.values(l.after)[0]]]))).toEqual({ name: ['Safe', 'Safer'], diet: ['veg', 'nonveg'], allergens: [['peanut'], ['dairy']], kitchen: [was.kitchen, 'pure_veg'], budget: [500, 300], marks: [{ [first.id]: null }, { [first.id]: 'loved' }] })
-    // Only the lines that were ticked change.
     expect((await decide(p, { id: change.id, allow: ['budget', 'marks'] })).status).toBe(200); const now = await me(p); expect(now.user).toMatchObject({ name: 'Safe', diet: 'veg', budget: 300, allergens: ['peanut'] }); expect(now.user.loved).toContain(first.id); expect(now.change).toBeNull(); expect((await decide(p, { id: change.id, allow: ['diet'] })).status).toBe(404)
   })
   test('a stricter food rule holds for the cart in use while it waits, and a looser one does not', async () => {
@@ -54,10 +53,8 @@ describe('an agent changes settings', () => {
     const p = await person('Undo'), t = await agent(p), id = await idOf(p); await add(t); await db.update(carts).set({ avoidAllergens: ['soy'], kitchen: 'no_meat' }).where(eq(carts.userId, id))
     await useTool(t, 'update_profile', { add_allergies: [nuts], kitchen: 'pure_veg', diet: 'jain' }); expect(await cartOf(id)).toMatchObject({ diet: 'jain', kitchen: 'pure_veg', avoidAllergens: [nuts, 'soy'].sort() })
     await decide(p, { id: (await me(p)).change.id, allow: [] }); expect(await cartOf(id)).toMatchObject({ diet: null, kitchen: 'no_meat', avoidAllergens: ['soy'] })
-    // The app takes back a part, and asks for a milder diet than before.
     await useTool(t, 'update_profile', { add_allergies: [nuts], diet: 'jain' }); await useTool(t, 'update_profile', { remove_allergies: [nuts], diet: 'veg' }); expect(await cartOf(id)).toMatchObject({ diet: 'veg', avoidAllergens: ['soy'] })
     await decide(p, { id: (await me(p)).change.id, allow: ['diet'] }); expect((await me(p)).user.diet).toBe('veg'); expect(await cartOf(id)).toMatchObject({ diet: null, avoidAllergens: ['soy'] })
-    // Only one of two lines is accepted. The other one is gone from the cart too.
     await useTool(t, 'update_profile', { add_allergies: [nuts], kitchen: 'pure_veg' }); await decide(p, { id: (await me(p)).change.id, allow: ['allergens'] }); expect(await cartOf(id)).toMatchObject({ kitchen: 'no_meat', avoidAllergens: ['soy'] }); expect((await add(t)).data.error.code).toBe('ALLERGEN')
   })
   test('questions, answers and cart edits at the same moment never block each other and leave no rule behind', async () => {
@@ -78,7 +75,6 @@ describe('an agent changes settings', () => {
   test('nobody but the person can say yes: not the agent, not someone else, not an old page', async () => {
     const p = await person('Only', { diet: 'veg' }), b = await person('Other'), t = await agent(p); await useTool(t, 'update_profile', { diet: 'nonveg' }); const one = (await me(p)).change.id
     expect((await decide({ cookie: t }, { id: one, allow: ['diet'] })).status).toBe(401); expect((await decide(b, { id: one, allow: ['diet'] })).status).toBe(404); expect((await call({ path: 'api/change', method: 'POST', cookie: p.cookie, key: null, body: { id: one, allow: ['diet'] } })).status).toBe(401)
-    // The agent asks for more after the page was opened. A yes to the old page must not count for the new question.
     await useTool(t, 'update_profile', { budget: 90_000 }); expect((await me(p)).change.id).not.toBe(one)
     const id = await idOf(p); await db.update(users).set({ budget: 100 }).where(eq(users.id, id)); await useTool(t, 'update_profile', { budget: 90_000 }); expect((await decide(p, { id: one, allow: ['diet'] })).status).toBe(404)
     const two = (await me(p)).change; expect(two.lines.map((l: any) => l.line).sort()).toEqual(['budget', 'diet']); await db.update(users).set({ budget: 200 }).where(eq(users.id, id)); expect((await decide(p, { id: two.id, allow: ['budget'] })).json.code ?? (await decide(p, { id: two.id, allow: ['budget'] })).json.error?.code).toBe('CONFLICT'); expect((await me(p)).user.diet).toBe('veg')
@@ -156,12 +152,10 @@ describe('delivery time', () => {
 describe('inviting friends', () => {
   type G = Awaited<ReturnType<typeof googlePerson>>
   const invite = async (p: Pick<Person, 'cookie'>) => (await call({ path: 'api/referral', cookie: p.cookie })).json, use = (p: Pick<Person, 'cookie'>, code: string) => call({ path: 'api/referral', method: 'POST', cookie: p.cookie, body: { code } })
-  /** An order that arrived. Written straight to the database, because real food takes half an hour. */
   const eats = async (g: G, total: number = REFERRAL.friendMin, ago = 3_600_000) => { const p = { ...g } as unknown as Person; await at(p, 'PUT', { address: 'Friend House 1', ...HOME }); await rest(p, 'POST', ['cart'], { dish_id: first.id, quantity: 1, mode: 'set' }); const b = (await rest(p, 'POST', ['orders', 'preview'], {})).json.confirmation_id, id = (await rest(p, 'POST', ['orders'], { confirmation_id: b })).json.order.order_id as string; await db.update(orders).set({ total }).where(eq(orders.id, id)); await db.update(orderEvents).set({ at: new Date(Date.now() - ago) }).where(eq(orderEvents.orderId, id)); return id }
   test('every code is different, easy to type, and stays the same', async () => {
     const codes = new Set(Array.from({ length: 20_000 }, () => newCode())); expect(codes.size).toBe(20_000); const p = await person('Host'), a = await invite(p); expect(a.code).toMatch(/^[0-9A-HJKMNP-TV-Z]{8}$/); expect((await invite(p)).code).toBe(a.code); expect(a.link).toEndWith(`?ref=${a.code}`)
     expect([readCode('ab-cd 1234'), readCode('ABCDOIL1'), readCode('short'), readCode('ABCD123U')]).toEqual(['ABCD1234', 'ABCD0111', null, null])
-    // Two people can never get the same one, even if the dice fall the same way.
     const b = await person('Twin'); let i = 0; expect(await codeOf(db, await idOf(b), () => (i++ ? newCode() : a.code))).not.toBe(a.code); const q = await person('Burst'), id = await idOf(q); expect(new Set(await Promise.all(Array.from({ length: 10 }, () => codeOf(db, id)))).size).toBe(1)
   })
   test('₹200 comes once the friend’s first order has arrived, works once, and is named on the bill', async () => {
@@ -172,10 +166,8 @@ describe('inviting friends', () => {
   })
   test('cheats earn nothing', async () => {
     const p = await googlePerson('Cheat'), { code } = await invite(p); expect((await use(p, code)).status).toBe(400); expect((await use(await person('Plain'), code)).status).toBe(400); expect((await use(await googlePerson('Wrong'), 'ZZZZZZZZ')).status).toBe(404)
-    // The same browser, a second account. An old hand. A second invitation.
     expect((await use(await googlePerson('Self', {}, p.key), code)).json.error.code).toBe('CONFLICT'); const old = await googlePerson('Old'); await eats(old); expect((await use(old, code)).json.error.code).toBe('CONFLICT')
     const once = await googlePerson('Once'), tries = await Promise.all(Array.from({ length: 8 }, () => use(once, code))); expect(tries.filter(r => r.status === 200).length).toBe(1)
-    // Too little paid, or cancelled.
     await eats(once, REFERRAL.friendMin - 1); expect((await invite(p)).earned).toBe(0); const quit = await googlePerson('Quit'); await use(quit, code); const id = await eats(quit, 900, -60_000); await db.update(orderEvents).set({ at: new Date() }).where(eq(orderEvents.orderId, id)); await db.insert(orderEvents).values({ orderId: id, status: 'CANCELLED', at: new Date() }).catch(() => cancelOrder(db, '', id)); expect((await invite(p)).earned).toBe(0)
   })
   test('ten a month at most, even when all arrive at once, and the rest wait', async () => {

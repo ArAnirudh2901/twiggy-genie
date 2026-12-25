@@ -7,7 +7,6 @@ import { Password } from './Setup'
 
 const WORD = 'delete'
 const ago = (iso: string) => { const h = Math.round((Date.now() - Date.parse(iso)) / 3_600_000); return h < 1 ? 'in the last hour' : h < 24 ? `${h} ${h === 1 ? 'hour' : 'hours'} ago` : new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'long' }) }
-/** Every browser and app that can use this account, each with its own way out. */
 function Ways() {
   const [w, setW] = useState<WaysIn | null>(null), [error, setError] = useState(''), [busy, setBusy] = useState('')
   const load = () => api<WaysIn>('/api/me/ways', undefined, 'GET', null).then(setW, e => setError(e.message))
@@ -27,7 +26,6 @@ function Ways() {
 export function YourData({ me, onNote, onDelete }: { me: Me; onNote: (text: string) => void; onDelete: () => void }) {
   const [busy, setBusy] = useState(false), [error, setError] = useState('')
   const others = async () => { setBusy(true); setError(''); try { await api('/api/auth/others', undefined, 'DELETE'); onNote('Every other browser, connected app and group link is logged out.') } catch (e) { setError((e as Error).message) } setBusy(false) }
-  // Not a plain link: a link that fails, for example without internet, says nothing.
   const download = async () => {
     setBusy(true); setError('')
     try {
@@ -48,7 +46,6 @@ export function YourData({ me, onNote, onDelete }: { me: Me; onNote: (text: stri
     </section>
   )
 }
-/** An account with a password asks for it. The others have none, so they type a word instead. */
 export function DeleteAccount({ me, onDone }: { me: Me; onDone: () => void }) {
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), secret = !!me.user.email && !me.user.by_google
   const submit = async (e: FormEvent<HTMLFormElement>) => {

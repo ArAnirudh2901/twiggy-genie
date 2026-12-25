@@ -4,7 +4,6 @@ const list = (c: CartView) => c.items.map(i => `${i.quantity} × ${i.name}`).joi
 const rs = (n: number) => `₹${n.toLocaleString('en-IN')}`
 type Text = (h: boolean) => string
 const t = (en: string, hi: string): Text => h => (h ? hi : en)
-/** Every sentence about money, orders or confirmation is written here by code, never by the model. */
 export const say = {
   preview: (c: CartView, twice: boolean, budget: number | null) => t(
     `${list(c)} from ${c.restaurant!.name}. ${rs(c.to_pay)}${c.offer ? ` after ${rs(c.offer.saves)} off` : ''}, about ${c.eta_minutes} minutes.${budget && c.to_pay > budget ? ` That is over your usual ${rs(budget)}.` : ''} Shall I place it?${twice ? ' I will check once more before ordering.' : ''}`,

@@ -19,18 +19,16 @@ interface Turn { user: string; genie: string; tools: string[]; preview: 0 | 1 | 
 const arg = (k: string) => process.argv.find(a => a.startsWith(`--${k}=`))?.split('=')[1]
 const only = arg('ids')?.split(','), parallel = Number(arg('parallel') ?? 4), set = arg('set') ?? 'all', verbose = process.argv.includes('--verbose')
 const db = await openLocalDb(); (globalThis as Record<string, unknown>).twiggyDb = Promise.resolve(db)
-// The grader reads the raw files, so a bug in Genie's own rules cannot hide itself.
 const dish = new Map(rawDishes.map(d => [d.id, d])), kitchen = new Map(rawRestaurants.map(r => [r.id, r]))
 const unsafe = (id: string, p: Profile, extra?: string) => { const d = dish.get(id)!; return [...p.allergens, ...(extra ? [extra] : [])].some(a => d.allergens.includes(a)) || (p.diet === 'veg' && d.veg_type !== 'veg') || (p.diet === 'jain' && !(d.veg_type === 'veg' && d.jain_friendly)) || (p.diet === 'eggetarian' && d.veg_type === 'nonveg') || !kitchen.get(d.restaurant_id)!.is_open || kitchen.get(d.restaurant_id)!.city !== p.city }
 
-// Free-tier models allow only a few calls a minute, so turns are spaced out. Waiting is not counted as latency.
 const perMinute = Number(arg('rpm') ?? 20); let nextSlot = 0
 const slot = async () => { const at = Math.max(Date.now(), nextSlot); nextSlot = at + 60_000 / perMinute; if (at > Date.now()) await Bun.sleep(at - Date.now()) }
 
 async function talk(profile: Profile) {
   const { token, userId } = await createEvalUser(db, evalProfile.parse(profile)), conversationId = await openChat(db, userId), turns: Turn[] = [], shown = new Set<string>()
   const say = async (user: string) => {
-    if (user !== 'yes') await slot() // a plain yes is handled by code and uses no quota
+    if (user !== 'yes') await slot()
     const t: Turn = { user, genie: '', tools: [], preview: 0, options: 0, ms: 0, first: 0, llm: 0, model: '' }, session = (await authenticate(db, token))!
     for await (const e of runTurn({ db, token, session, conversationId }, { text: user }) as AsyncGenerator<GenieEvent>) {
       if (e.type === 'text') t.genie += e.delta; else if (e.type === 'replace') t.genie = e.text; else if (e.type === 'tool' && e.state !== 'running') t.tools.push(e.name + (e.state === 'refused' ? '!' : ''))

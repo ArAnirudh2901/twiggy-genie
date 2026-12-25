@@ -1,9 +1,5 @@
 import type { City } from './types'
 
-/**
- * How fast cars move in each city centre, in km/h, for every hour from midnight, Indian time.
- * Worked out from the hourly "time for 10 km" tables for 2025 in the TomTom Traffic Index, read on 25 December 2026.
- */
 const CARS: Record<'weekday' | 'weekend', Record<City, readonly number[]>> = {
   weekday: {
     Bengaluru: [28, 29.8, 31.2, 30.9, 28.8, 25.7, 23.1, 19.7, 17.4, 15.2, 14.6, 14.6, 14.8, 15.3, 15.2, 14.8, 14.6, 13.8, 13.2, 14.6, 16.6, 18.6, 21.2, 25.1],
@@ -22,10 +18,8 @@ const CARS: Record<'weekday' | 'weekend', Record<City, readonly number[]>> = {
     Pune: [27.8, 29.9, 31, 31.3, 31.3, 28.5, 26.4, 23.9, 21.6, 19.7, 18.4, 17.2, 16.7, 17, 17.3, 17.2, 16.6, 16, 15.9, 16.5, 18.1, 19.8, 22.6, 25.8],
   },
 }
-/** A scooter gets past a queue that a car sits in. No published figure exists for these cities, so this one is an estimate. */
 const SCOOTER = 1.2
 const clock = new Intl.DateTimeFormat('en-GB', { weekday: 'short', hour: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Kolkata' })
-/** The usual speed of a delivery rider in this city at this hour. */
 export function riderKmph(city: City, now: Date): number {
   const p = Object.fromEntries(clock.formatToParts(now).map(x => [x.type, x.value])), day = p.weekday === 'Sat' || p.weekday === 'Sun' ? 'weekend' : 'weekday'
   return Math.round(CARS[day][city][Number(p.hour)]! * SCOOTER * 10) / 10

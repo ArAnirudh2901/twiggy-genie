@@ -2,10 +2,8 @@ import type { CSSProperties } from 'react'
 import { Katori } from '../Katori'
 
 const BOWLS = ['Paneer Butter Masala', 'Gulab Jamun', 'Dal Makhani', 'Rasmalai', 'Kadai Paneer', 'Veg Manchurian', 'Fruit Custard']
-/** How far each bowl lifts off the plate while the page scrolls, in percent of its own size. */
 const DEPTH = [34, 62, 20, 48, 70, 28, 54]
 
-/** The one big picture on the page: a steel plate laid with bowls. */
 export function Thali() {
   return (
     <div className="thali" aria-hidden="true">

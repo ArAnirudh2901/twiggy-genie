@@ -10,15 +10,12 @@ import { canTell, startTelling, telling } from './notify'
 
 export const Deal = ({ b }: { b: BundlePrice }) => <span className="deal"><b>{b.count} for {rupees(b.pay)}</b>, {rupees(b.each)} each</span>
 
-/** An extra that costs clearly less than its menu price. The server worked out the exact difference. */
 export function SmartAdd({ s, cart, busy, onSet }: { s: CartView['smart_adds'][number]; cart: CartView; busy: boolean; onSet: (id: string, name: string, q: number) => void }) {
   const have = cart.items.find(i => i.dish_id === s.dish_id)?.quantity ?? 0
   return <button className="smart" disabled={busy} onClick={() => onSet(s.dish_id, s.name, have + s.quantity)}><Katori name={s.name} size={40} /><span><b>{have ? `${s.quantity} more` : s.quantity} {dishName(s.name)}</b><small>{s.extra > 0 ? `${rupees(s.extra)} extra` : s.extra ? `Pay ${rupees(-s.extra)} less` : 'Free'} instead of {rupees(s.worth)}</small></span><PlusIcon size={18} /></button>
 }
 export const clock = (iso: string | number) => new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })
-/** An order from another chat, in one line. */
 const Other = ({ order, onOpen }: { order: OrderView; onOpen?: () => void }) => { const text = <><b>{STAGES.find(([s]) => s === order.status)?.[1]}</b><small>{order.restaurant.name}, {rupees(order.total)}</small></>; return <li>{onOpen ? <button onClick={onOpen}>{text}</button> : <div>{text}</div>}</li> }
-/** Offers messages while this page is in the background. Without a push service a closed page cannot get any, and the text says so. */
 function Tell() {
   const [on, setOn] = useState<boolean | null>(null), [note, setNote] = useState('')
   useEffect(() => { if (canTell()) setOn(telling()) }, [])
@@ -26,14 +23,12 @@ function Tell() {
   if (on !== false) return null
   return <button className="btn quiet" onClick={() => void startTelling().then(ok => { setOn(ok); setNote(ok ? 'You will get a message at each step while this tab stays open.' : 'Messages are blocked in your browser.') }, () => setNote('Messages do not work in this browser.'))}>Tell me when it moves</button>
 }
-/** Counts down by the server's clock and shows nothing once the time is over. */
 export function Left({ until, children }: { until: number; children: (left: string) => ReactNode }) {
   const [now, setNow] = useState(serverNow)
   useEffect(() => { const t = setInterval(() => setNow(serverNow()), 1000); return () => clearInterval(t) }, [])
   const s = Math.ceil((until - now) / 1000)
   return s > 0 ? children(`${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`) : null
 }
-/** Every change of status with its time. An order on its way also shows what is still to come, one that is over only what happened. */
 export function Steps({ order }: { order: Pick<OrderView, 'status' | 'timeline'> }) {
   const over = order.status === 'CANCELLED' || order.status === 'DELIVERED', all = order.timeline.filter(t => !over || t.done), at = all.findLastIndex(t => t.done)
   return <ol>{all.map((t, i) => <li key={t.status} className={t.done ? 'done' : ''} aria-current={i === at && !over ? 'step' : undefined}><span>{stepName(t.status)}</span><time dateTime={t.at}>{clock(t.at)}</time></li>)}</ol>

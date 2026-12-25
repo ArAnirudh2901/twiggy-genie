@@ -15,7 +15,6 @@ const RESUME_MS = 6 * 3_600_000
 const noItems = sql`${carts.items} = '[]'::jsonb`
 const mine = (userId: string) => and(eq(conversations.userId, userId), not(carts.incognito))
 
-/** Starts a chat with a cart of its own. An unused chat is handed back instead of piling up, and the first chat takes the main cart. `used` names chats the page has already written in, in case that message is still on its way here. */
 export async function startChat(db: Db, userId: string, incognito = false, used: string[] = []): Promise<OpenChat> {
   return steady(() => atomic(db, async (tx, last) => {
     const [, [blank], [spare]] = await Promise.all([
@@ -32,12 +31,10 @@ export async function startChat(db: Db, userId: string, incognito = false, used:
   }))
 }
 export const openChat = async (db: Db, userId: string, incognito = false, used: string[] = []): Promise<string> => (await startChat(db, userId, incognito, used)).id
-/** Where to pick up again: the last chat used today, or one that still has food in its tiffin. */
 export async function recentChat(db: Db, userId: string, now = new Date()): Promise<OpenChat | undefined> {
   const [c] = await db.select({ id: conversations.id, cart: carts }).from(conversations).innerJoin(carts, eq(carts.id, conversations.cartId)).where(and(mine(userId), or(gt(carts.updatedAt, new Date(now.getTime() - RESUME_MS)), not(noItems)))).orderBy(desc(carts.updatedAt)).limit(1)
   return c
 }
-/** Incognito chats are never listed. */
 export async function listChats(db: Db, { user, ...earned }: Pick<Session, 'user' | 'orders' | 'coupon'>): Promise<ChatRow[]> {
   const rows = await db.select({
     id: conversations.id, title: conversations.title, items: carts.items, restaurantId: carts.restaurantId, updatedAt: carts.updatedAt,
@@ -47,10 +44,6 @@ export async function listChats(db: Db, { user, ...earned }: Pick<Session, 'user
 }
 export type Talk = Pick<typeof conversations.$inferSelect, 'title' | 'state'>
 const TURN_LEASE_MS = 60_000
-/**
- * Lets one message at a time into a chat, on any server, so two tabs cannot both act on the same talk. The lease runs out by itself if a server dies.
- * Returns what was said so far, and the cart version, because an earlier message may have changed the cart since the caller was signed in.
- */
 export async function claimTurn(db: Db, userId: string, id: string, now = new Date()): Promise<{ cartVersion: number; talk: Talk; release: () => Promise<unknown> }> {
   const until = new Date(now.getTime() + TURN_LEASE_MS)
   const [c] = await db.update(conversations).set({ busyUntil: until }).where(and(eq(conversations.id, id), eq(conversations.userId, userId), or(isNull(conversations.busyUntil), lt(conversations.busyUntil, now))))
@@ -58,7 +51,6 @@ export async function claimTurn(db: Db, userId: string, id: string, now = new Da
   if (!c) throw new AppError('BUSY', 'Genie is still answering your last message in this chat. Give it a moment.')
   return { cartVersion: c.cartVersion, talk: { title: c.title, state: c.state }, release: () => steady(async () => db.update(conversations).set({ busyUntil: null }).where(and(eq(conversations.id, id), eq(conversations.busyUntil, until)))).catch(e => log('warn', 'turn lease not released', {}, e)) }
 }
-/** Removes the talk, the cart and every confirmation made from it. Orders stay. The main cart is emptied instead, because outside clients use it too. */
 export async function deleteChat(db: Db, userId: string, id: string) {
   await db.transaction(async tx => {
     const [c] = await tx.select({ cartId: carts.id, main: carts.main }).from(conversations).innerJoin(carts, eq(carts.id, conversations.cartId)).where(and(eq(conversations.id, id), eq(conversations.userId, userId)))
@@ -68,11 +60,9 @@ export async function deleteChat(db: Db, userId: string, id: string) {
     await tx.delete(conversations).where(eq(conversations.id, id))
   })
 }
-/** A closed incognito chat already refuses to open. This removes what is left of it, whoever it belonged to. */
 export const sweepIncognito = (db: Db, now = new Date()) => db.delete(carts).where(and(carts.incognito, lt(carts.updatedAt, new Date(now.getTime() - INCOGNITO_MS))))
 const SWEEP_EVERY_MS = 10 * 60_000
 let swept = 0
-/** Between two nightly clean-ups, each server also does this now and then, so nothing waits on it. */
 export async function sweepNowAndThen(db: Db, now = Date.now()) {
   if (now - swept < SWEEP_EVERY_MS) return
   swept = now

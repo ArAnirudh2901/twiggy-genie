@@ -11,7 +11,6 @@ import { carts, conversations } from '@/server/db/schema'
 import { person } from './browser'
 import { openTestDb } from './db'
 
-// The real packages of both companies build these requests. Only the network is replaced, so a test reads exactly what each company would get.
 let db: Db, hour = 5000
 const realFetch = globalThis.fetch, before = { gemini: process.env.GEMINI_API_KEY, groq: process.env.GROQ_API_KEY }
 beforeAll(async () => { const p = openTestDb(); (globalThis as any).twiggyDb = p; db = await p })
@@ -19,7 +18,7 @@ beforeEach(() => { process.env.GEMINI_API_KEY = 'key-one'; process.env.GROQ_API_
 afterEach(() => { globalThis.fetch = realFetch; setSystemTime(); for (const [k, v] of [['GEMINI_API_KEY', before.gemini], ['GROQ_API_KEY', before.groq]] as const) if (v === undefined) delete process.env[k]; else process.env[k] = v })
 
 type Reply = { say?: string; calls?: [string, object][] } | { fail: number }
-type Sent = { to: 'google' | 'groq'; model: string; key: string | null; body: any; /** The conversation in one shape for both companies. */ talk: { who: 'person' | 'genie' | 'tool'; text: string }[] }
+type Sent = { to: 'google' | 'groq'; model: string; key: string | null; body: any; talk: { who: 'person' | 'genie' | 'tool'; text: string }[] }
 const refusal = (status: number) => new Response(JSON.stringify({ error: { code: status, message: status === 401 ? 'API key not valid. Please pass a valid API key.' : 'overloaded' } }), { status, headers: { 'content-type': 'application/json' } })
 const stream = (...rows: object[]) => new Response(rows.map(r => `data: ${JSON.stringify(r)}\n\n`).join(''), { headers: { 'content-type': 'text/event-stream' } })
 let callNo = 0
@@ -30,7 +29,6 @@ function talkOf(to: Sent['to'], body: any): Sent['talk'] {
   if (to === 'groq') return body.messages.filter((m: any) => m.role !== 'system').map((m: any) => ({ who: m.role === 'user' ? 'person' : m.role === 'tool' ? 'tool' : 'genie', text: m.role === 'assistant' ? [m.content, ...(m.tool_calls ?? []).map((c: any) => `${c.function.name}(${c.function.arguments})`)].filter(Boolean).join('') : typeof m.content === 'string' ? m.content : m.content.map((p: any) => p.text).join('') }))
   return body.contents.map((c: any) => { const tool = c.parts.some((p: any) => p.functionResponse); return { who: tool ? 'tool' : c.role === 'user' ? 'person' : 'genie', text: c.parts.filter((p: any) => !p.thought).map((p: any) => p.text ?? (p.functionCall ? `${p.functionCall.name}(${JSON.stringify(p.functionCall.args)})` : String(p.functionResponse.response.content ?? JSON.stringify(p.functionResponse.response)))).join('') } })
 }
-/** Answers each request with the next reply of that company. The last one repeats. */
 function network(google: Reply[], groq: Reply[] = [{ fail: 500 }]) {
   const sent: Sent[] = [], left = { google: [...google], groq: [...groq] }
   globalThis.fetch = (async (input: any, init: any) => {
@@ -53,7 +51,6 @@ async function chat(token = '', models?: () => ModelSpec[]) {
 }
 const ask = { say: 'Which dish would you like?' }, all = (s: Sent) => JSON.stringify(s.body)
 const [one, two] = menuOf('R001').filter(d => d.vegType === 'veg' && !d.allergens.length) as [any, any]
-/** Requests have no obvious search behind them, so nothing but the talk itself is in them. */
 const plain = 'get me food that matches my mood today'
 
 describe('every model gets the whole conversation', () => {
@@ -79,7 +76,6 @@ describe('every model gets the whole conversation', () => {
     expect(sent.map(s => s.to)).toEqual(['google', 'google', 'groq', 'groq', 'google']); expect(sent[3]!.talk.length).toBe(5); expect(all(sent[2]!)).not.toContain('private thinking of Gemini')
     const back = sent.at(-1)!, calls = back.body.contents.flatMap((x: any) => x.parts).filter((p: any) => p.functionCall)
     expect(back.to).toBe('google'); expect(back.model).not.toBe(sent[0]!.model); expect(back.talk.map(t => t.who)).toEqual(['person', 'genie', 'tool', 'genie', 'tool'])
-    // A Gemini model refuses a tool call without a signature, and one signed for another model is not its own. Google's documented placeholder stands in.
     expect(calls.map((p: any) => p.thoughtSignature)).toEqual(['skip_thought_signature_validator', 'skip_thought_signature_validator']); expect(all(back)).not.toContain('private thinking')
   })
   test('the same model gets its own signed steps back unchanged', async () => {

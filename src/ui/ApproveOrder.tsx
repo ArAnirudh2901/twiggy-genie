@@ -6,7 +6,6 @@ import { api, ApiError, rupees } from './api'
 import { canPasskey, makeWith, signWith } from './passkey'
 import { Left } from './Tiffin'
 
-/** An order or a cancellation that waits for the person. The bill comes from our server. An order also needs a passkey, which signs this one bill. */
 export function ApproveOrder({ ask, onDone, onOver }: { ask: OpenApproval; onDone: (said: string, order: OrderView | null) => void; onOver: (why: string) => void }) {
   const [busy, setBusy] = useState(false), [twice, setTwice] = useState(false), [hide, setHide] = useState(ask.incognito), [stuck, setStuck] = useState(false), [error, setError] = useState('')
   const place = ask.action === 'place', key = ask.passkey, able = !key || canPasskey(), fresh = !!key && !key.keys.length
@@ -14,7 +13,6 @@ export function ApproveOrder({ ask, onDone, onOver }: { ask: OpenApproval; onDon
     if (allow && ask.reasons.length && !twice) return setTwice(true)
     setBusy(true); setError('')
     try {
-      // The prompt comes first, straight from the press. Safari refuses it any later.
       const proof = !allow || !key ? {} : fresh ? { made: await makeWith(key) } : { signed: await signWith(key) }
       const { order } = await api<{ order: OrderView | null }>('/api/approve', { id: ask.id, allow, sure: twice, disconnect, ...(place && !ask.incognito_fixed ? { incognito: hide } : {}), ...proof })
       onDone(allow ? `Your order from ${ask.restaurant} is ${place ? 'placed' : 'cancelled'}.` : ask.own ? 'Not ordered. Your tiffin is as it was.' : `Refused. Nothing was ${place ? 'ordered' : 'cancelled'}.${disconnect ? ` ${ask.app} is disconnected.` : ''}`, order)

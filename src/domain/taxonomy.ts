@@ -1,6 +1,5 @@
 import type { Course } from './types'
 
-/** Course, lightness and extra search words for each of the 46 base dishes in the dataset. */
 const T: Record<string, [Course, boolean, string]> = {
   'Aloo Paratha': ['main', false, 'potato bread breakfast punjabi'], 'Bhel Puri': ['snack', true, 'chaat'], 'Butter Chicken': ['main', false, 'murgh makhani curry gravy'],
   'Chettinad Chicken': ['main', false, 'curry murgh gravy'], 'Chicken Kathi Roll': ['snack', false, 'wrap frankie murgh'], 'Chilli Paneer': ['main', false, 'indo chinese starter'],

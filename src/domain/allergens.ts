@@ -16,7 +16,6 @@ export function lookupAllergen(word: string): Allergen[] | undefined {
   const w = clean(word)
   return WORDS[w] ?? WORDS[singular(w)] ?? WORDS[w.replace(/ /g, '_')]
 }
-/** Unknown words are kept, never dropped: the policy then matches them against dish names and warns. */
 export function normaliseAllergens(input: readonly string[]): string[] {
   const out = new Set<string>()
   for (const raw of input) {
@@ -30,5 +29,4 @@ const IMPLIED: [RegExp, Allergen][] = [
   [/\b(peanut|groundnut)/i, 'peanut'], [/\b(cashew|almond|kaju|badam|pista|walnut)/i, 'tree_nut'], [/\b(paneer|cheese|custard|rasmalai|butter|kheer|lassi)\b/i, 'dairy'],
   [/\b(prawn|shrimp|crab|lobster)/i, 'shellfish'], [/\begg\b/i, 'egg'], [/\b(soy|soya)\b/i, 'soy'], [/\b(naan|roti|paratha|bhature|pav|noodles?)\b/i, 'gluten'],
 ]
-/** Second line of defence if a restaurant forgets to declare an allergen its own dish name gives away. */
 export const impliedAllergens = (dishName: string) => IMPLIED.filter(([re]) => re.test(dishName)).map(([, a]) => a)

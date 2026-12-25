@@ -21,7 +21,6 @@ const ask = async (clientId: string, challenge: string, more: Record<string, str
 const requestIn = (to: string) => new URL(to, 'http://localhost:3000').searchParams.get('request')!
 const answer = (p: Pick<Person, 'cookie'>, request: string, allow = true, more = {}) => call({ path: 'api/connect', method: 'POST', cookie: p.cookie, body: { request, allow }, ...more })
 const swap = (form: Record<string, string>) => call({ path: 'oauth/token', method: 'POST', key: null, form })
-/** From nothing to a working connection. */
 async function connect(p: Pick<Person, 'cookie'>, app?: string) {
   const id = app ?? (await newApp()), k = pkce(), request = requestIn(await ask(id, k.challenge)), url = new URL((await answer(p, request)).json.url), code = url.searchParams.get('code')!
   const redeem = (more: Record<string, string> = {}) => swap({ grant_type: 'authorization_code', client_id: id, code, code_verifier: k.verifier, redirect_uri: BACK, ...more })
@@ -45,7 +44,6 @@ describe('an app connects through the browser', () => {
     }
     const open = () => new StreamableHTTPClientTransport(new URL('http://localhost:3000/mcp'), { authProvider: provider, fetch: net as any }), client = new Client({ name: 'desk', version: '1' }), one = open()
     await expect(client.connect(one)).rejects.toThrow(); expect(kept.page?.pathname).toBe('/oauth/authorize'); expect(seen).toContain('POST /oauth/register')
-    // The browser: no login yet, so it goes to Google and comes back to the same question.
     const browser = newKey(), page = (await call({ path: 'oauth/authorize', key: null, url: kept.page!.pathname + kept.page!.search })).headers.get('location')!, request = requestIn(page)
     expect((await call({ path: 'api/connect', key: browser, url: `/api/connect?request=${request}` })).status).toBe(401)
     const g = who('Desk'), back = await comeBack(browser, await start(browser, { request }), g); expect(back.to).toBe(`/connect?request=${request}&google=new`)
@@ -55,7 +53,6 @@ describe('an app connects through the browser', () => {
     await one.finishAuth(url.searchParams); const agent = new Client({ name: 'desk', version: '1' }); await agent.connect(open())
     expect((await agent.listTools()).tools.map(t => t.name)).toContain('update_profile')
     const use = async (name: string, args = {}) => { const r: any = await agent.callTool({ name, arguments: args }); return JSON.parse(r.content[0].text) }
-    // No address yet, so nothing can be ordered, and the app is told where to send the person.
     await use('add_to_cart', { dish_id: first.id, quantity: 1 }); expect((await use('preview_order')).error).toMatchObject({ code: 'ADDRESS_NEEDED' })
     expect((await call({ path: 'api/place', method: 'PUT', cookie, body: { address: 'Flat 4, Lake Road', lat: 12.97, lng: 77.59 } })).status).toBe(200)
     const bill = await use('preview_order'); expect(bill.delivery_address).toContain('Flat 4, Lake Road')
@@ -180,7 +177,6 @@ describe('codes', () => {
     const c = await connect(await person('Thief')), other = await newApp(['https://other.example/cb'])
     for (const bad of [{ code_verifier: pkce().verifier }, { client_id: other }, { redirect_uri: 'https://evil.example' }, { code: `twg_code_${'a'.repeat(43)}` }] as Record<string, string>[]) expect((await c.redeem(bad)).json.error).toBe('invalid_grant')
     const t = (await c.redeem()).json; expect(await works(t.access_token)).toBe(true); expect((await c.redeem({ code_verifier: pkce().verifier })).json.error).toBe('invalid_grant'); expect(await works(t.access_token)).toBe(true)
-    // The right secret a second time means that two parties have everything, so the connection ends.
     expect((await c.redeem()).json.error).toBe('invalid_grant'); expect(await works(t.access_token)).toBe(false)
   })
   test('a code can be copied by hand, and ends after five minutes', async () => {

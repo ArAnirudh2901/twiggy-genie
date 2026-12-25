@@ -9,7 +9,6 @@ import { log } from '@/server/log'
 import { assertSameOrigin, readJson, serve, withQuota } from '@/server/pipeline'
 
 export const maxDuration = 60
-/** AI answers this server works on at once. Above it Genie answers by plain search, so a rush makes it simpler, not slower or down. */
 const MOST_AT_ONCE = 40
 let thinking = 0
 const dishId = z.string().regex(/^D\d{4}$/)
@@ -26,7 +25,6 @@ export const POST = serve(async request => {
   const stream = new ReadableStream<Uint8Array>({
     start(out) {
       const send = (e: GenieEvent | { type: 'error'; message: string }) => { if (open) try { out.enqueue(encoder.encode(`data: ${JSON.stringify(e)}\n\n`)) } catch { open = false } }
-      // Keep going if the browser disconnects, so a confirmed order and its chat record are always finished.
       const work = (async () => {
         let last: GenieEvent | undefined, mine = 0
         const mayAskModel = async () => { if (thinking >= MOST_AT_ONCE) return false; thinking++; mine++; return mayUseAi(db, session.user, net) }

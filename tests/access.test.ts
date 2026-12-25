@@ -17,7 +17,6 @@ beforeAll(async () => { const p = openTestDb(); (globalThis as any).twiggyDb = p
 afterAll(() => quiet.forEach(q => q.mockRestore()))
 const APP = join(import.meta.dir, '../src/app')
 const routes = (dir = APP): string[] => readdirSync(dir).flatMap(f => { const p = join(dir, f); return statSync(p).isDirectory() ? routes(p) : f === 'route.ts' ? [p.slice(APP.length + 1, -9)] : [] })
-/** Everything that answers without a login, and why that is safe. A new route is private unless someone adds it here. */
 const PUBLIC: Record<string, string> = {
   'openapi.json': 'describes the calls and holds no data',
   'api/auth/google/start': 'starts a login', 'api/auth/google': 'ends a login, only in the browser that started it', 'api/auth/google/callback': 'only passes on what Google said', 'api/auth/google/finish': 'ends a login, only in the browser that started it', 'api/auth/guest': 'makes a new account', 'api/auth/login': 'checks a password', 'api/auth/logout': 'ends the login it is sent', 'api/auth/signup': 'makes a new account',
@@ -75,7 +74,6 @@ describe('one person never reaches another', () => {
     }
     expect((await call({ path: 'api/orders/live', url: `/api/orders/live?ids=${id}`, cookie: bob.cookie })).json.orders).toEqual([]); expect((await call({ path: 'api/orders/live', url: `/api/orders/live?ids=${id}`, cookie: ann.cookie })).json.orders).toHaveLength(1)
     expect((await call({ path: 'api/orders', url: `/api/orders?before=${id}`, cookie: bob.cookie })).json.orders).toEqual([])
-    // Nothing of Ann's moved, and her own bill still works.
     expect((await rest(ann, 'GET', ['cart'])).json.items).toHaveLength(1); expect((await rest(ann, 'GET', ['orders', id])).json.status).not.toBe('CANCELLED')
     expect((await rest(ann, 'POST', ['orders'], { confirmation_id: open })).json.status).toBe('placed')
   }, 30_000)

@@ -5,7 +5,6 @@ import { log } from './log'
 
 const AUTH = 'https://accounts.google.com/o/oauth2/v2/auth', TOKEN = 'https://oauth2.googleapis.com/token'
 export const CALLBACK = '/api/auth/google/callback'
-/** `owned` is true when Google itself runs the mailbox, so nobody else can hold that address. */
 export interface GoogleUser { sub: string; email: string; name: string; owned: boolean }
 
 const read = () => ({ id: process.env.GOOGLE_CLIENT_ID?.trim() ?? '', secret: process.env.GOOGLE_CLIENT_SECRET?.trim() ?? '' })
@@ -14,9 +13,7 @@ const keys = () => { if (!hasGoogle()) throw new AppError('NOT_FOUND', 'Google l
 const failed = () => new AppError('BAD_LOGIN', 'Google login did not work. Try again.')
 const random = () => randomBytes(32).toString('base64url')
 
-// What waits between two steps. It is encrypted, so nobody can read or change it, and it lasts as long as an app waits for its answer.
 export const HOLD_SECONDS = 1200
-/** `key` is the browser that left for Google. The ticket goes along as Google's `state`, so every tab has its own and no cookie can get lost. */
 const ticket = z.object({ nonce: z.string(), verifier: z.string(), keep: z.boolean(), key: z.string(), request: z.string().nullable() })
 const pending = z.object({ sub: z.string(), email: z.string(), name: z.string(), owned: z.boolean(), key: z.string() })
 const KINDS = { ticket, pending }
@@ -37,7 +34,6 @@ export function unseal<K extends keyof typeof KINDS>(kind: K, text: string | nul
   return until > now ? (KINDS[kind].parse(value) as Held<K>) : null
 }
 
-/** Where to send the browser. With `keep`, the person asked to keep what they did as a guest. `request` names an app that is waiting to be connected. */
 export function askGoogle(origin: string, { keep, key, request }: Pick<Ticket, 'keep' | 'key' | 'request'>): string {
   const t = { nonce: random(), verifier: random(), keep, key, request }
   const q = new URLSearchParams({ client_id: keys().id, redirect_uri: origin + CALLBACK, response_type: 'code', scope: 'openid email profile', state: seal('ticket', t), nonce: t.nonce, code_challenge: createHash('sha256').update(t.verifier).digest('base64url'), code_challenge_method: 'S256', prompt: 'select_account' })
@@ -45,7 +41,6 @@ export function askGoogle(origin: string, { keep, key, request }: Pick<Ticket, '
 }
 
 const claims = z.object({ iss: z.enum(['https://accounts.google.com', 'accounts.google.com']), aud: z.string(), exp: z.number(), nonce: z.string(), sub: z.string().min(1).max(255), email: z.email().max(200).transform(e => e.toLowerCase()), email_verified: z.literal(true), name: z.string().nullish(), hd: z.string().nullish() })
-/** Swaps the one-time code for the person. The token comes straight from Google over TLS, so Google's docs ask only for the checks below and not for its signature. */
 export async function googleUser(origin: string, code: string, t: Ticket, now = Date.now()): Promise<GoogleUser> {
   const { id, secret } = keys()
   let status = 0, body: { id_token?: string; error?: string } | null

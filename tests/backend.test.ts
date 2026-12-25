@@ -78,7 +78,6 @@ test('the database certificate is always checked', () => {
 describe('many queries in one trip', () => {
   const row = (key: string) => ({ key, window: 1, count: 1, expiresAt: new Date(Date.now() + 1e6) }), saved = async (key: string) => (await db.select().from(rateLimits).where(eq(rateLimits.key, key))).length
   test('a transaction saves everything or nothing, wherever it fails, and its connection stays usable', async () => {
-    // More rounds than the pool has connections, so a connection left in a bad state would show.
     for (let i = 0; i < 12; i++) {
       const a = someone(), b = someone(), c = someone(), d = someone()
       await expect(atomic(db, (tx, last) => last(tx.insert(rateLimits).values(row(a)), tx.insert(rateLimits).values(row(a)), tx.insert(rateLimits).values(row(b))))).rejects.toThrow()

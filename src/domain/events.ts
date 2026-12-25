@@ -8,11 +8,8 @@ export type GenieEvent =
   | { type: 'heard'; items: string[] }
   | { type: 'tool'; id: string; name: string; label: string; state: 'running' | 'ok' | 'refused'; note?: string; ms?: number }
   | { type: 'text'; delta: string } | { type: 'replace'; text: string } | { type: 'options'; dishes: OptionCard[] }
-  /** This dish is from another kitchen, so it can go into an order of its own. */
   | { type: 'separate'; dish: OptionCard }
   | { type: 'cart'; cart: CartView }
-  /** The page should ask where the food goes. */
   | { type: 'place' }
-  /** The order waits for the passkey, or a change waits for Apply. The page shows it. */
   | { type: 'approve' } | { type: 'compare' }
   | { type: 'preview'; preview: PreviewCard } | { type: 'order'; order: OrderView; placed?: true } | { type: 'chips'; items: string[] } | { type: 'guard'; note: string } | { type: 'done'; stats: TurnStats }

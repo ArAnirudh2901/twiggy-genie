@@ -5,7 +5,6 @@ import { api } from './api'
 import { canPasskey, makeWith, signWith } from './passkey'
 
 const day = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'long' }), hour = (iso: string) => new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' })
-/** The passkeys of this account. Whatever makes it weaker asks for one of them first. */
 export function Passkeys() {
   const [page, setPage] = useState<PasskeyPage | null>(null), [by, setBy] = useState<SignedAnswer | null>(null), [going, setGoing] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState(''), [note, setNote] = useState('')
   const load = useCallback(() => api<PasskeyPage>('/api/passkeys', undefined, 'GET', null).then(p => { setPage(p); setBy(null) }), [])

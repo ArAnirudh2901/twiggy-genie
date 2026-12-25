@@ -27,11 +27,9 @@ const dishIndex = new Map(dishes.map(d => [d.id, d]))
 export const getRestaurant = (id: string) => restaurantIndex.get(id)
 export const getDish = (id: string) => dishIndex.get(id)
 export const menuOf = (restaurantId: string) => byRestaurant.get(restaurantId) ?? []
-/** The dataset lists some dishes twice in one kitchen. To a person they are one dish. */
 export const twinsOf = (dishId: string) => { const d = getDish(dishId); return d ? menuOf(d.restaurantId).filter(x => x.name === d.name).map(x => x.id) : [] }
 export const restaurantsIn = (city: City) => byCity.get(city) ?? []
 const KITCHEN = new Map<string, Kitchen>(restaurants.map(r => { const m = menuOf(r.id); return [r.id, m.every(d => d.vegType === 'veg') ? 'pure_veg' : m.every(d => d.vegType !== 'nonveg') ? 'no_meat' : 'any'] }))
-/** Decided from the whole menu, never from what a kitchen says about itself. */
 export const kitchenOf = (restaurantId: string): Kitchen => KITCHEN.get(restaurantId) ?? 'any'
 export const kitchenFits = (restaurantId: string, want: Kitchen = 'any') => KITCHENS.indexOf(kitchenOf(restaurantId)) >= KITCHENS.indexOf(want)
 export const openKitchens = (city: City, want: Kitchen) => restaurantsIn(city).filter(r => r.isOpen && kitchenFits(r.id, want)).length

@@ -13,7 +13,6 @@ import { Sheet } from '../Sheet'
 const loadSetup = () => import('../Setup').then(m => m.Setup), Setup = dynamic(loadSetup, { ssr: false, loading: () => <Thinking label="One moment" /> })
 const TITLE: Partial<Record<Mode, string>> = { login: 'Log in', signup: 'Sign up', guest: 'Order as a guest' }, HIDDEN = 'twiggy-welcome'
 
-/** Log in, sign up and log out on the front page. The page is one static file, so a mark set before the first paint (see layout.tsx) decides which buttons show. */
 export function Door({ google }: { google: boolean }) {
   const [mode, setMode] = useState<Mode | null>(null), [menu, setMenu] = useState(false), [hello, setHello] = useState<Greeting | null>(null), [hidden, setHidden] = useState(false), [note, setNote] = useState(''), [busy, setBusy] = useState(false), box = useRef<HTMLDivElement>(null), button = useRef<HTMLButtonElement>(null)
   useEffect(() => {
@@ -27,7 +26,6 @@ export function Door({ google }: { google: boolean }) {
     document.addEventListener('pointerdown', away); document.addEventListener('keydown', esc)
     return () => { document.removeEventListener('pointerdown', away); document.removeEventListener('keydown', esc) }
   }, [menu])
-  // A guest has chats that a login would leave behind, and the app explains that. So a guest follows the link instead.
   const enter = (m: Mode) => ({ onPointerEnter: () => void loadSetup(), onClick: (e: MouseEvent) => { if (e.metaKey || e.ctrlKey || e.shiftKey || document.documentElement.dataset.known) return; e.preventDefault(); setMode(m) } })
   const leave = async () => { setBusy(true); setNote(''); try { await logOut(); setHello(null); setMenu(false); setNote('You are logged out.'); setTimeout(() => setNote(''), 5000) } catch (e) { setNote((e as Error).message) } setBusy(false) }
   const { live, again } = hello ?? {}, order = live ?? again

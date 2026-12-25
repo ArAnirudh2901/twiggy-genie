@@ -6,9 +6,8 @@ import type { Quota } from './limits'
 import { log, requestId, withRequestId } from './log'
 
 const SLOW_MS = 1500, MAX_BODY = 20_000
-/** Never stored. Browsers keep a 410 for good unless told not to, so one closed chat would block every later load. */
+// Browsers keep a 410 for good unless told not to.
 export const refuse = (error: object, status: number, headers: Record<string, string> = {}) => Response.json({ error }, { status, headers: { 'Cache-Control': 'no-store', ...headers } })
-/** Turns any failure into an answer that is safe to show. The details stay in the log, under the same request id. */
 export function explain(e: unknown): { status: number; body: { code: string; message: string } & Record<string, unknown>; headers: Record<string, string> } {
   if (e instanceof AppError) return { status: e.status, body: { code: e.code, message: e.message, ...e.details }, headers: { ...(e.details.retry_after_seconds ? { 'Retry-After': String(e.details.retry_after_seconds) } : {}), ...(e.code === 'CLOCK' ? { 'X-Twiggy-Clock': String(e.details.now) } : {}) } }
   if (e instanceof z.ZodError) return { status: 400, body: { code: 'INVALID_INPUT', message: e.issues.map(i => `${i.path.join('.') || 'body'}: ${i.message}`).join(' ') }, headers: {} }
@@ -21,11 +20,9 @@ export function withQuota(res: Response, q: Quota): Response {
   res.headers.set('RateLimit-Limit', String(q.limit)); res.headers.set('RateLimit-Remaining', String(q.remaining)); res.headers.set('RateLimit-Reset', String(q.reset))
   return res
 }
-/** Ids and share tokens are part of some paths and must not reach a log. */
 const safePath = (url: string) => new URL(url).pathname.split('/').map(s => (/^(?:twg_|TW[A-Z0-9]{8}$|R\d+$)|^[\w-]{20,}$/.test(s) ? ':id' : s)).join('/')
 
 type Next<P> = (request: Request, context?: { params: Promise<P> }) => Promise<Response>
-/** The way in for every request: a request id, one place that turns errors into answers, and a log line when something was slow or broken. */
 export function serve<P = object>(work: (request: Request, params: P) => Promise<Response>, onError: (e: unknown) => Response = problem): Next<P> {
   return (request, context) => {
     const id = randomBytes(9).toString('base64url')
@@ -41,7 +38,6 @@ export function serve<P = object>(work: (request: Request, params: P) => Promise
   }
 }
 
-/** Reads a body but stops as soon as it is too big, whatever length the caller claimed. */
 export async function readBody(r: Request, most: number): Promise<Uint8Array<ArrayBuffer>> {
   const tooBig = () => new AppError('TOO_LARGE', 'That request is too large.')
   if (Number(r.headers.get('content-length') ?? 0) > most) throw tooBig()
@@ -64,9 +60,7 @@ export async function readObject(r: Request): Promise<Record<string, unknown>> {
   try { return text ? JSON.parse(text) : {} } catch { throw new AppError('INVALID_INPUT', 'The body is not valid JSON.') }
 }
 export const readJson = async <T extends z.ZodType>(r: Request, schema: T): Promise<z.output<T>> => schema.parse(await readObject(r))
-/** A login cookie counts only for calls made by our own pages, reads included. Browsers set this header themselves, and a page cannot change it. */
 export function assertOwnPage(h: Headers) { const from = h.get('sec-fetch-site'); if (from && from !== 'same-origin' && from !== 'none') throw new AppError('UNAUTHORISED', 'This request came from another site.') }
-/** State-changing browser calls must come from our own pages. SameSite cookies are the first guard, this is the second. */
 export function assertSameOrigin(r: Request) {
   const origin = r.headers.get('origin')
   if (r.method !== 'GET') assertOwnPage(r.headers)

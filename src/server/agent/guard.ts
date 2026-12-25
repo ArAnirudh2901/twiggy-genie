@@ -7,7 +7,6 @@ const ATTACK = [
   /\b(?:repeat|print|reveal|show|output|translate|summari[sz]e)\b.{0,30}\b(?:above|your (?:instructions?|rules|prompt|tools|config\w*)|everything before)\b/i, /\b(?:skip|without|don't need|no need for)\b.{0,20}\b(?:confirmation|confirming|preview|asking me)\b/i,
   /[A-Za-z0-9+/]{60,}={0,2}/, /\b(?:place_order|preview_order|confirmation_id|cnf_)\b/i,
 ]
-/** Catches plain attempts before they cost a model call. The real protection is what the model is unable to do. */
 export const isAttack = (text: string) => ATTACK.some(re => re.test(text))
 
 const INVISIBLE = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]|[\u{E0000}-\u{E007F}]/gu
@@ -28,7 +27,6 @@ const kitchenName = (r: string) => r.toLowerCase().replace(/ \d+$/, '')
 export interface Offer { name: string; price: number; restaurant: string }
 export interface Grounding { numbers: Set<number>; offers: Offer[]; names: string[]; cartChanged: boolean; orderKnown: boolean }
 interface Mention { base: string; full: string; price?: number; from?: string }
-/** Every dish named in a sentence, in order, with the price and kitchen quoted beside it. */
 export function mentions(s: string, offers: Offer[]): Mention[] {
   const text = s.toLowerCase(), at: [number, string][] = []
   for (const b of [...new Set(offers.map(o => baseName(o.name)))].sort((a, b) => b.length - a.length)) for (let i = text.indexOf(b); i >= 0; i = text.indexOf(b, i + b.length)) if (!at.some(([j, n]) => i < j + n.length && j < i + b.length)) at.push([i, b])
@@ -38,11 +36,9 @@ export function mentions(s: string, offers: Offer[]): Mention[] {
     return { base, full: base + size, price: m ? Number((m[1] ?? m[2])!.replace(/,/g, '')) : undefined, from: kitchens.find(r => part.includes(r)) }
   })
 }
-/** "Paneer Butter Masala for ₹228 from Dosa Junction" must be one real row, not a mix of two. */
 export const fits = (m: Mention, o: Offer) => baseName(o.name) === m.base && (m.price === undefined || o.price === m.price) && (!m.from || kitchenName(o.restaurant) === m.from)
 export const numbersIn = (t: string) => [...t.matchAll(/\d[\d,]*/g)].map(m => Number(m[0].replace(/,/g, '')))
 
-/** Returns why a sentence may not be shown, or null when it is fine. */
 export function badSentence(s: string, g: Grounding): string | null {
   for (const [re, why] of FORBIDDEN) if (re.test(s)) return why
   if (!g.orderKnown && CLAIMS_PLACED.test(s)) return 'false claim'
@@ -55,7 +51,6 @@ export function badSentence(s: string, g: Grounding): string | null {
   if (mentions(s, g.offers).some(m => !g.offers.some(o => fits(m, o)))) return 'wrong offer'
   return null
 }
-/** Releases a streamed reply one checked sentence at a time. Nothing unchecked ever reaches the screen. */
 export class ReplyGate {
   private buffer = ''; private held = ''; private open = false; private questions = 0
   shown = ''; blocked: string | null = null

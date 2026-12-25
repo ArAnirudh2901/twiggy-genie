@@ -1,7 +1,6 @@
 import googleG from './google-g.webp'
 import type { CSSProperties, ReactNode } from 'react'
 
-/** Everything drawn in the app comes from one object: a steel tiffin carrier and the food inside it. */
 export function Mark({ size = 36, className }: { size?: number; className?: string }) {
   return (
     <svg width={size} height={size} viewBox="0 0 48 48" className={className} aria-hidden="true">
@@ -45,7 +44,6 @@ export const HeartIcon = (p: P) => <Ico {...p}><path d="M12 20C6.500 16 3.500 12
 export const NeverIcon = (p: P) => <Ico {...p}><circle cx="12" cy="12" r="8.500" /><path d="m6 6 12 12" /></Ico>
 export const StopIcon = (p: P) => <Ico {...p}><rect x="7" y="7" width="10" height="10" rx="1.500" fill="currentColor" /></Ico>
 
-/** The food marks printed on every packet in India: green dot, brown triangle. Egg is shown with its own shape. */
 export function FoodMark({ type, size = 15 }: { type: string; size?: number }) {
   const [c, label] = type === 'veg' ? ['var(--dhaniya)', 'Vegetarian'] : type === 'egg' ? ['var(--egg)', 'Contains egg'] : ['var(--lal)', 'Non-vegetarian']
   return <svg width={size} height={size} viewBox="0 0 16 16" role="img" aria-label={label} className="food-mark"><rect x="1" y="1" width="14" height="14" rx="1.500" fill="none" stroke={c} strokeWidth="1.800" />{type === 'veg' ? <circle cx="8" cy="8" r="3.500" fill={c} /> : type === 'egg' ? <ellipse cx="8" cy="8.300" rx="2.900" ry="3.700" fill={c} /> : <path d="M8 4.200 12 11.500H4z" fill={c} />}</svg>
@@ -55,5 +53,4 @@ export function Spice({ level }: { level: number }) {
   return <span className="spice" role="img" aria-label={`Spice ${level} of 5`}>{Array.from({ length: level }, (_, i) => <svg key={i} width="10" height="14" viewBox="0 0 10 14" aria-hidden="true"><path d="M5.500 3.500C8.500 4 9 7 7.500 9.500 6 12 3.500 13.300 1 13.200c2-1.200 2.300-2.800 2-5.200-.2-2.300.7-4.200 2.500-4.500z" fill="var(--lal)" /><path d="M5.500 3.600C5.300 2.300 6 1.300 7.200.8" stroke="var(--dhaniya)" strokeWidth="1.500" fill="none" strokeLinecap="round" /></svg>)}</span>
 }
 export { Katori } from './Katori'
-/** Google's own file, cut from its button pack. Its rules forbid redrawing the mark. */
 export const GoogleMark = () => <img src={googleG.src} width={22} height={22} alt="" />

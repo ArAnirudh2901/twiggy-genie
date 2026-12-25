@@ -5,9 +5,7 @@ import { menuOf, restaurantsIn } from '@/domain/catalog'
 import { CITY_CENTRES } from '@/domain/geo'
 import { signedText } from '@/server/device'
 
-/** Pretend browsers. The real routes run, and only Next's own cookie helpers are replaced. */
 export let jar = new Map<string, string>()
-/** Calls that run at the same time each keep their own cookies. After a call, `jar` holds what it left. */
 const mine = new AsyncLocalStorage<Map<string, string>>()
 mock.module('next/headers', () => ({
   headers: async () => new Headers(),
@@ -22,7 +20,6 @@ export const load = (path: string) => import(`../src/app/${path}/route.ts`) as P
 export interface Key { priv: KeyObject; id: string }
 export const newKey = (): Key => { const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' }), j = publicKey.export({ format: 'jwk' }); return { priv: privateKey, id: `${j.x}.${j.y}` } }
 export const prove = (key: Key, method: string, url: string, time = Date.now()) => `${key.id}.${time}.${sign('sha256', Buffer.from(signedText(method, url, time)), { key: key.priv, dsaEncoding: 'ieee-p1363' }).toString('base64url')}`
-/** Which key each login was made with, so a call with that cookie comes from the right browser unless a test says otherwise. */
 export const keyOf = new Map<string, Key>()
 
 export interface Call { path: string; method?: string; url?: string; params?: object; body?: unknown; form?: Record<string, string>; cookie?: string; cookies?: Record<string, string>; key?: Key | null; headers?: Record<string, string> }
@@ -55,10 +52,9 @@ export async function order(p: Person) {
   const bill = (await rest(p, 'POST', ['orders', 'preview'], {})).json.confirmation_id as string
   return { bill, id: (await rest(p, 'POST', ['orders'], { confirmation_id: bill })).json.order.order_id as string }
 }
-/** One call to /mcp, the way Claude or Cursor makes it. */
 export async function mcp(token: string | null, method: string, params: object = {}) {
   const r = await call({ path: 'mcp', method: 'POST', key: null, body: { jsonrpc: '2.0', id: 1, method, params }, headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...(token ? { authorization: `Bearer ${token}` } : {}) } })
   const data = r.json ?? JSON.parse(r.text.split(/^data: ?/m).at(-1)!)
   return { ...r, json: data }
 }
-export async function useTool(token: string, name: string, args: object = {}) { const r = await mcp(token, 'tools/call', { name, arguments: args }), c = r.json.result; let body: any = c?.content?.[0]?.text; try { body = JSON.parse(body) } catch { /* plain text */ } return { status: r.status, bad: !!c?.isError, data: body } }
+export async function useTool(token: string, name: string, args: object = {}) { const r = await mcp(token, 'tools/call', { name, arguments: args }), c = r.json.result; let body: any = c?.content?.[0]?.text; try { body = JSON.parse(body) } catch {} return { status: r.status, bad: !!c?.isError, data: body } }

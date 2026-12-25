@@ -2,7 +2,6 @@ import { expect, test } from 'bun:test'
 import { provenKey } from '@/server/device'
 import { BOOT_SCRIPT, PROOF_SCRIPT } from '@/ui/proof'
 
-/** Runs the script of every page the way a browser does, without its key storage, as in some private windows. */
 function boot(path: string, store: Record<string, string> = {}) {
   const sent: { url: string; headers: Record<string, string> }[] = [], kept = { ...store }, window: any = {}, html = { dataset: {} as Record<string, string> }, box = { getItem: (k: string) => kept[k] ?? null, setItem: (k: string, v: string) => void (kept[k] = v) }, u = new URL(path, 'https://food.test')
   new Function('window', 'document', 'location', 'localStorage', 'sessionStorage', 'indexedDB', 'fetch', BOOT_SCRIPT)(window, { documentElement: html }, u, box, box, { open: () => { throw new Error('blocked') } }, async (url: string, init: any) => { sent.push({ url, headers: init.headers }); return new Response('{}') })

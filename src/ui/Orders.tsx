@@ -10,7 +10,6 @@ type Past = PastOrders['orders'][number]
 const monthOf = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' }), dayOf = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })
 const state = (o: Past) => (o.status === 'DELIVERED' ? '' : o.status === 'CANCELLED' ? 'Cancelled' : (STAGES.find(([s]) => s === o.status)?.[1] ?? ''))
 
-/** Every past order as a receipt with all its changes of status, and the place to say what was good. */
 export function Orders({ me, onAgain, onTaste, onAsk, onFollow, children }: { onFollow: (o: OrderView) => void; me: Me; onAgain: (id: string) => Promise<string>; onTaste: (dish: string, verdict: Verdict | null) => Promise<void>; onAsk: () => void; children: ReactNode }) {
   const [list, setList] = useState<Past[] | null>(null), [month, setMonth] = useState<PastOrders['month'] | null>(null), [more, setMore] = useState(false), [open, setOpen] = useState(''), [busy, setBusy] = useState(''), [error, setError] = useState(''), [note, setNote] = useState(''), [lost, setLost] = useState('')
   const newest = me.chat.incognito ? '' : me.orders.map(o => `${o.order_id}${o.status === 'CANCELLED'}`).join()

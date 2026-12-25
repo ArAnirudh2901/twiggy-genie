@@ -16,10 +16,6 @@ async function writeDown(wav: Uint8Array<ArrayBuffer>): Promise<string> {
   return data.text
 }
 
-/**
- * Speech in and out. Genie records the sentence and has the server write it down, the same way in every browser.
- * The browser's own recognition is used only where recording is missing: it often fails, and the first words are lost with it.
- */
 export function useVoice(onText: (text: string, final: boolean) => void) {
   const [supported, setSupported] = useState(false), [state, setState] = useState<'idle' | 'listening' | 'writing'>('idle'), [problem, setProblem] = useState(''), [heard, setHeard] = useState(false), mic = useRef<HTMLButtonElement>(null)
   const live = useRef<{ stop(): void; cancel(): void } | null>(null), turn = useRef(0), cb = useRef(onText)
@@ -32,7 +28,6 @@ export function useVoice(onText: (text: string, final: boolean) => void) {
 
   const recordOnce = useCallback(async (mine: number) => {
     try {
-      // The button's ring follows the voice, so a dead microphone shows at once.
       const r = await record((level, on) => { if (turn.current !== mine) return; mic.current?.style.setProperty('--level', String(Math.max(0, Math.min(1, (20 * Math.log10(level + 1e-6) + 52) / 34)))); setHeard(on) })
       if (turn.current !== mine) return r.cancel()
       live.current = r
@@ -50,7 +45,6 @@ export function useVoice(onText: (text: string, final: boolean) => void) {
   const start = useCallback(() => {
     const mine = ++turn.current, Ctor = getCtor()
     setProblem(''); setHeard(false); setState('listening')
-    // iPhones only let a page talk later if it has talked during a tap.
     const s = window.speechSynthesis; s?.cancel(); s?.speak(new SpeechSynthesisUtterance(''))
     if (!Ctor || canRecord()) return void recordOnce(mine)
     const r = new Ctor(); r.lang = 'en-IN'; r.interimResults = true; r.continuous = false
@@ -68,9 +62,7 @@ export function useVoice(onText: (text: string, final: boolean) => void) {
     live.current = { stop: () => { asked = true; r.stop() }, cancel: () => r.abort() }
     try { r.start() } catch { finish(FAILED) }
   }, [finish, recordOnce])
-  /** Stop talking and use what was said. While the microphone is still opening, or the text is on its way, this cancels. */
   const stop = useCallback(() => { if (live.current) live.current.stop(); else { turn.current++; finish() } }, [finish])
-  /** Drop everything, for example when another chat opens. */
   const cancel = useCallback(() => { turn.current++; live.current?.cancel(); finish(); window.speechSynthesis?.cancel() }, [finish])
   const speak = useCallback((text: string) => {
     const s = window.speechSynthesis

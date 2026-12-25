@@ -11,13 +11,11 @@ const PROBLEM: Record<string, string> = { app: 'This app did not say who it is. 
 const GOOGLE: Record<string, string> = { cancelled: 'Google login was cancelled.', expired: 'That took too long, or started in another browser. Try again.', busy: 'Too many tries. Wait a few minutes.', failed: 'Google login did not work. Try again, or use your email.', taken: 'That Google account already has a Twiggy account.' }
 const Frame = ({ title, children }: { title: string; children: React.ReactNode }) => <main className="gate"><div className="setup"><div className="setup-head"><Mark size={52} /><h1>{title}</h1></div>{children}</div></main>
 
-/** The page an app such as Claude opens. It logs the person in with Google, then asks whether that app may order for them. */
 export function ConnectApp({ google }: { google: boolean }) {
   const [id, setId] = useState(''), [ask, setAsk] = useState<Ask | null>(null), [me, setMe] = useState<Me>(), [stage, setStage] = useState<'wait' | 'login' | 'rules' | 'ask' | 'done' | 'dead'>('wait'), [note, setNote] = useState(''), [busy, setBusy] = useState(false), [mode, setMode] = useState<Mode>('login'), [swap, setSwap] = useState(false), [said, setSaid] = useState('')
   const read = useCallback(async (request: string, how: string) => {
     try { const a = await api<Ask>(`/api/connect?request=${request}`, undefined, 'GET', null); setAsk(a); if (a.user.email) return setStage('ask'); setMe(await api<Me>('/api/me', undefined, 'GET', null)); setStage('login') } catch (e) {
       if (!(e instanceof ApiError && e.status === 401)) { setNote((e as Error).message); return setStage('dead') }
-      // Straight to Google the first time. Somebody who came back without a login gets to choose.
       if (google && !how) try { return await toGoogle({ request }) } catch (x) { setNote((x as Error).message); if (x instanceof ApiError && x.status === 404) return setStage('dead') }
       setStage('login')
     }

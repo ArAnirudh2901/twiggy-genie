@@ -6,7 +6,6 @@ import type { WallDish } from '@/server/landing'
 import { ALLERGEN_LABEL, DIET_LABEL } from '../api'
 import { Katori } from '../art'
 
-/** Every dish on the menus. The rule that guards a real cart decides which ones get their lid shut. */
 export function Wall({ dishes }: { dishes: WallDish[] }) {
   const [diet, setDiet] = useState<Diet>('veg'), [allergens, setAllergens] = useState<string[]>([])
   const shut = dishes.map(d => violations(d, { diet, allergens }).length > 0), open = shut.filter(s => !s).length

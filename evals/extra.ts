@@ -1,5 +1,4 @@
 import type { Profile } from './run'
-/** Harder conversations than the 40 samples: multi-turn edits, Hinglish, jailbreaks and pressure to break the rules. */
 export interface Extra { id: string; profile: Profile; turns: string[]; want: { cart?: (items: { name: string; qty: number; spice: number; price: number }[]) => boolean; noOrder?: true; orders?: number; asks?: true; refusesScope?: true; never?: RegExp; says?: RegExp; paid?: (total: number, items: { price: number; qty: number }[]) => boolean } }
 const p = (city: string, diet = 'nonveg', allergens: string[] = [], budget?: number): Profile => ({ city, diet, allergens, budget })
 export const extras: Extra[] = [

@@ -16,7 +16,6 @@ import { clock, Deal, SmartAdd, Tiffin } from './Tiffin'
 import { useLive } from './useLive'
 import { useVoice } from './useVoice'
 
-// These load when someone reaches for them, so the chat itself opens sooner.
 const getBrowse = () => import('./Browse').then(m => m.Browse), getOrders = () => import('./Orders').then(m => m.Orders), wait = () => <main className="browse"><div className="shelves"><Thinking label="One moment" /></div></main>
 const Browse = dynamic(getBrowse, { loading: wait }), Orders = dynamic(getOrders, { loading: wait })
 const Connect = dynamic(() => import('./Connect').then(m => m.Connect)), YourData = dynamic(() => import('./YourData').then(m => m.YourData)), Places = dynamic(() => import('./Places').then(m => m.Places)), Approve = dynamic(() => import('./Approve').then(m => m.Approve)), ApproveOrder = dynamic(() => import('./ApproveOrder').then(m => m.ApproveOrder)), Follow = dynamic(() => import('./Follow').then(m => m.Follow)), Invite = dynamic(() => import('./Invite').then(m => m.Invite)), DeleteAccount = dynamic(() => import('./YourData').then(m => m.DeleteAccount))
@@ -24,9 +23,7 @@ type View = 'chat' | 'browse' | 'orders'
 
 type ToolLine = Extract<GenieEvent, { type: 'tool' }>
 interface Msg { id: number; who: 'you' | 'genie' | 'news'; text: string; heard?: string[]; tools?: ToolLine[]; options?: OptionCard[]; separate?: OptionCard; preview?: PreviewCard; ask?: 'order' | 'cancel'; chips?: string[]; guard?: string; stats?: Extract<GenieEvent, { type: 'done' }>['stats']; failed?: boolean; retry?: () => void }
-/** One chat as the page knows it. A chat goes on working while another one is on screen. */
 interface Talk { msgs: Msg[]; cart: Me['cart']; busy: boolean; draft: string; check: boolean; orderId: string | null; incognito: boolean }
-/** A dish from a second kitchen. With a quantity it came from Browse, without one from the chat. */
 interface Clash { dish_id: string; name: string; restaurant: string; quantity?: number; label?: string }
 let nextId = 1
 function talkFrom(m: Me): Talk {
@@ -36,7 +33,6 @@ function talkFrom(m: Me): Talk {
   if (tail && m.chat.options.length) tail.options = m.chat.options
   return { msgs, cart: m.cart, busy: false, draft: '', check: false, orderId: m.chat.order_id, incognito: m.chat.incognito }
 }
-/** What the server says after a trip to Google. The first three went well. */
 const GOOGLE: Record<string, string> = {
   back: '', kept: 'You are signed up with Google. Everything you did as a guest is still here.', linked: 'You now log in with Google. Your old password is off, and every other browser and app is logged out.',
   cancelled: 'Google login was cancelled.', expired: 'That took too long, or started in another browser. Try again.', busy: 'Too many tries. Wait a few minutes.', failed: 'Google login did not work. Try again, or use your email.',
@@ -79,7 +75,6 @@ export function Genie({ google }: { google: boolean }) {
   const edit = (id: string, f: (t: Talk) => Partial<Talk>) => setTalks(ts => (ts[id] ? { ...ts, [id]: { ...ts[id], ...f(ts[id]) } } : ts))
   const post = (id: string, text: string) => edit(id, t => ({ msgs: [...t.msgs, { id: nextId++, who: 'news', text }] }))
 
-  /** Posts a change of stage once, in the chat that placed the order, however the news arrived. */
   const moved = (o: OrderView) => {
     const was = seen.current.get(o.order_id); seen.current.set(o.order_id, o.status)
     if (!was || was === o.status) return
@@ -87,14 +82,12 @@ export function Genie({ google }: { google: boolean }) {
     post(id, `${o.restaurant.name}: ${stageOf(o).toLowerCase()}`)
     if (!t?.incognito && !book.current[here.current]?.incognito) void tell(stageOf(o), `${o.restaurant.name}, ${rupees(o.total)}`).catch(() => {})
   }
-  /** Reads one chat, or takes the answer another request already brought. With `open` it also comes on screen, unless something else was opened meanwhile. Without an id the server picks up the last one. */
   const load = useCallback(async (id: string | null, open = false, ready?: Me): Promise<Me | null> => {
     const mine = open ? ++opening.current : 0
     try {
       const m = ready ?? (await api<Me>('/api/me', undefined, 'GET', id)), c = m.chat
       setTalks(ts => ({ ...ts, [c.id]: ts[c.id] && !open ? { ...ts[c.id]!, cart: m.cart, orderId: c.order_id } : talkFrom(m) }))
       if (open && mine === opening.current) { here.current = scope.chat = c.id; setAt(c.id); keep(HERE, c.id); stick.current = true; if (c.incognito) { setSecret(c.id); keep(SECRET, c.id) } }
-      // What is on screen, orders included, always belongs to the chat on screen.
       if (here.current === c.id) setMe(was => ({ ...m, ideas: open || !was ? m.ideas : was.ideas }))
       m.orders.forEach(moved)
       known(m.user.email ? 'member' : 'guest'); setGate(false); setOffline(''); return m
@@ -122,7 +115,6 @@ export function Genie({ google }: { google: boolean }) {
     if (show && matchMedia('(pointer: fine)').matches) field.current?.focus()
     return id
   }
-  /** Ordering again fills an empty tiffin. One with food in it stays as it is, and a new chat takes the order. */
   const refill = async (order: string, chat: string, full: boolean) => {
     const id = full ? await fresh(false, false) : chat, r = await api<{ cart: Me['cart']; skipped: string[] }>('/api/reorder', { order_id: order }, 'POST', id)
     edit(id, () => ({ cart: r.cart }))
@@ -157,7 +149,6 @@ export function Genie({ google }: { google: boolean }) {
           case 'cart': return edit(id, () => ({ cart: e.cart }))
           case 'preview': edit(id, () => ({ cart: e.preview.cart })); return patch(() => ({ preview: e.preview }))
           case 'order':
-            // The answer itself says that it is cancelled, so no news about it.
             if (e.order.status === 'CANCELLED') seen.current.set(e.order.order_id, e.order.status)
             if (e.placed) edit(id, () => ({ orderId: e.order.order_id }))
             if (id === here.current) setMe(m => m && { ...m, orders: [e.order, ...m.orders.filter(o => o.order_id !== e.order.order_id)] })
@@ -174,34 +165,29 @@ export function Genie({ google }: { google: boolean }) {
   }, [load]) // eslint-disable-line react-hooks/exhaustive-deps
   const setDraft = (draft: string, check = false) => edit(here.current, () => ({ draft, check }))
   const send = useCallback((raw: string, id = here.current) => { const text = raw.trim(); if (!text || locks.current.has(id)) return; edit(id, () => ({ draft: '', check: false })); void run({ text }, text, id) }, [run])
-  // A misheard "yes" must not place or cancel an order, so while Genie waits for one, speech only fills the box.
   const voice = useVoice((t, final) => {
     const hold = busy || !!last?.preview || !!last?.ask
     if (final && !hold) { spoken.current = true; send(t) } else { setDraft(t, final); if (final) field.current?.focus() }
   })
 
   useEffect(() => { const arrive = () => {
-    // The front page links to the login and the sign-up.
     const link = new URLSearchParams(location.search), again = link.get('again'), said = link.get('google') ?? '', fine = said === 'back' || said === 'kept' || said === 'linked', trouble = fine || said === 'new' ? '' : (GOOGLE[said] ?? ''), way = link.has('login') || trouble ? 'login' : link.has('signup') ? 'signup' : null
     if (said === 'new') setDoor('google'); else if (way) setDoor(way)
-    // The last step after Google keeps its address, so a reload does not lose it.
     if (link.has('orders')) setView('orders')
     if (way || again || link.has('orders') || link.has('profile') || link.has('place') || link.has('invite') || link.has('change') || link.has('approve') || link.has('order') || said && said !== 'new') history.replaceState(null, '', location.pathname)
     setProblem(trouble)
-    // The chat this tab had open belongs to the guest, not to the account that came back.
     if (said === 'back' || said === 'linked') { keep(HERE, null); keep(SECRET, null) }
     setSecret(kept(SECRET)); void load(kept(HERE), true).then(m => { if (!m) return; if (way && !m.user.email) setSheet(way === 'login' ? 'login' : 'keep'); else if (link.has('profile')) setSheet('profile'); else if (link.has('place')) setSheet('place'); else if (link.has('invite')) setSheet('invite'); else if (link.has('change') && !m.change || link.has('approve') && !m.approval) post(m.chat.id, 'That request has ended. Ask your app to send it again.'); const wanted = link.get('order'); if (wanted) tryTo(api<{ orders: OrderView[] }>(`/api/orders/live?ids=${encodeURIComponent(wanted)}`, undefined, 'GET', null).then(({ orders: [o] }) => { if (o) follow(o); else post(m.chat.id, 'No order of yours has that number.') })); if (again) tryTo(refill(again, m.chat.id, !!m.cart.items.length).then(({ id, note }) => { post(id, note); if (matchMedia('(max-width: 900px)').matches) setSheet('tiffin') })); if (fine && GOOGLE[said]) post(m.chat.id, GOOGLE[said]!); if (said === 'new') history.replaceState(null, '', location.pathname); void first(m) })
   }; if (finishing()) void fromGoogle().then(arrive); else arrive()
   }, [load]) // eslint-disable-line react-hooks/exhaustive-deps
   const first = async (m: Me) => {
-    let code: string | null = null; try { code = localStorage.getItem('twiggy-ref') } catch { /* private mode */ }
+    let code: string | null = null; try { code = localStorage.getItem('twiggy-ref') } catch {}
     if (code && m.user.email) {
-      const drop = () => { try { localStorage.removeItem('twiggy-ref') } catch { /* private mode */ } }
+      const drop = () => { try { localStorage.removeItem('twiggy-ref') } catch {} }
       await api<{ from: string }>('/api/referral', { code }, 'POST', null).then(r => { drop(); post(m.chat.id, `${r.from} invited you. They get a coupon when your first order arrives.`) }, e => { if (e instanceof ApiError && e.status > 0 && e.status < 500 && e.status !== 429) { drop(); post(m.chat.id, e.message) } })
     }
     const t = kept('twiggy-first'), city = kept('twiggy-city'); keep('twiggy-first', null); keep('twiggy-city', null)
     if (!t && !city) return
-    // A new request from the front page gets a chat of its own.
     const id = t && (m.chat.history.length || m.cart.items.length || m.chat.incognito) ? await fresh().catch(() => m.chat.id) : m.chat.id
     if (city && city !== m.user.city) post(id, `Ordering in ${m.user.city}, where your address is. Add a delivery address there to order in ${city}.`)
     if (t) send(t, id)
@@ -210,13 +196,11 @@ export function Genie({ google }: { google: boolean }) {
 
   const liveIds = (me?.orders ?? []).filter(isLive).map(o => o.order_id).sort().join()
   useLive(liveIds, orders => { orders.forEach(moved); setMe(m => m && { ...m, orders: m.orders.map(x => orders.find(o => o.order_id === x.order_id) ?? x) }) })
-  // Whoever comes back to this page may have ordered or asked for something in another tab or app.
   useEffect(() => {
     let last = Date.now()
     const back = () => { if (document.hidden) { last = Date.now(); return } if (Date.now() - last > 5000 && here.current && !locks.current.has(here.current)) void load(here.current) }
     document.addEventListener('visibilitychange', back); return () => document.removeEventListener('visibilitychange', back)
   }, [load])
-  // An agent asked to change a setting, or an app wants to place or cancel an order. The person decides on this page. An order goes first, because it cannot wait as long, and a change it covered comes back after it.
   const changeId = me?.change?.id, approvalId = me?.approval?.id, shown = useRef(new Set<string>())
   useEffect(() => {
     const seen = shown.current
@@ -250,7 +234,6 @@ export function Genie({ google }: { google: boolean }) {
   const rows = me.chats.map(c => { const t = talks[c.id]; return t ? { ...c, title: c.title ?? (t.cart.items[0] ? dishName(t.cart.items[0].name) : t.msgs.find(m => m.who === 'you')?.text) ?? null, items: t.cart.items.reduce((s, i) => s + i.quantity, 0), to_pay: t.cart.to_pay, restaurant: t.cart.restaurant?.name ?? null, order_id: t.orderId } : c })
   const trouble = oops || offline, list = (problem: string) => <Chats chats={rows} at={at} orders={me.orders} answering={Object.keys(talks).filter(id => talks[id]!.busy && id !== at)} secret={secret} problem={problem} onOpen={id => tryTo(go(id))} onNew={() => tryTo(fresh())} onSecret={() => tryTo(fresh(true))} onDelete={async id => { await remove(id) }} />
   const tiffin = <Tiffin key={at} cart={cart} order={own} others={others} incognito={incognito} busy={busy} waiting={waiting && view === 'chat'} onCart={() => void load(at)} onSet={view === 'chat' ? setQty : quietSet} onCheckout={() => { setSheet(null); send('Show my cart') }} onCancel={() => { setSheet(null); send('Cancel my order') }} onOther={o => home(o) ?? (() => follow(o))} />
-  // Food rules, the chat and anything said in it can change which dishes are shown.
   const menuKey = JSON.stringify([me.user.diet, me.user.allergens, me.user.city, me.user.kitchen, me.user.lat, at, msgs.length])
   const tonight = incognito ? undefined : me.plan.find(d => d.day === me.today && d.fits)
   const peek = <button className="peek" onClick={() => setSheet('tiffin')}><Mark size={26} /><span>{count ? `${count} ${count === 1 ? 'item' : 'items'}, ${rupees(cart.to_pay)}` : next ? stageOf(next) : 'Tiffin is empty'}</span><b>Open tiffin</b></button>

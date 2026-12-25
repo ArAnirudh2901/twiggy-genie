@@ -2,10 +2,8 @@ import { z } from 'zod'
 import { SITE } from '@/site'
 import * as s from './mcp/schemas'
 
-/** The REST calls in the OpenAPI format, for agents and tools that do not speak MCP. The rules come from the same schemas as the MCP tools, and a test makes every call listed here. */
 const json = (schema: z.ZodType, io: 'input' | 'output') => { const { $schema: _, ...rest } = z.toJSONSchema(schema, { io }) as Record<string, unknown>; return rest }
 const props = (schema: z.ZodType) => Object.entries((json(schema, 'input').properties ?? {}) as Record<string, { description?: string }>)
-/** Where REST has a shorter name than the tool. */
 const SHORT: Record<string, string> = { restaurant_name: 'name', veg_only: 'veg', max_eta_minutes: 'max_eta' }, MCP_ONLY = ['light', 'past_favourites']
 const order = s.orderFor(false)
 const inPath = (name: string, description: string) => ({ name, in: 'path', required: true, description, schema: { type: 'string' } })

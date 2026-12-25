@@ -6,14 +6,11 @@ import type { Area } from '@/server/area'
 import { api } from './api'
 import { PinIcon } from './art'
 
-/** `house` and `address` are what the map knows about the spot, for a form to fill in. */
 export interface Spot { lat: number; lng: number; name: string; house?: string; address?: string }
-/** Asks this device where it is. Call it when a form about places opens, so the question makes sense when it appears. */
 export const whereAmI = () => new Promise<{ lat: number; lng: number; accuracy: number }>((ok, no) => {
   if (!navigator.geolocation) return no(new Error('This browser cannot share a location.'))
   navigator.geolocation.getCurrentPosition(p => ok({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy }), e => no(new Error(e.code === 1 ? 'Location is blocked for this site.' : 'Your location could not be found.')), { timeout: 10_000, maximumAge: 60_000, enableHighAccuracy: true })
 })
-/** Picks the spot the rider goes to: where this device is, or an area found by name. `auto` asks the device at once. */
 export function SpotPicker({ city, auto, spot, onSpot }: { city: string; auto: boolean; spot: Spot | null; onSpot: (s: Spot | null) => void }) {
   const [note, setNote] = useState(''), [finding, setFinding] = useState(false), [text, setText] = useState(''), [areas, setAreas] = useState<Area[] | null>(null), [down, setDown] = useState(false), turn = useRef(0)
   const locate = useCallback(async () => {

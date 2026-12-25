@@ -13,7 +13,6 @@ const refuse = (status: number, message: string, headers: Record<string, string>
 
 const mcp = createMcpHandler(({ authInfo }) => { const x = authInfo!.extra as { db: Db; session: Session }; return buildServer(x.db, x.session) }, { onerror: e => log('warn', 'mcp', {}, e) })
 
-/** The library turns away anyone who does not name both formats. Simple agents name one or none, so they get the answer as plain JSON. */
 const BOTH = 'application/json, text/event-stream'
 async function plainAnswer(request: Request, authInfo: Parameters<typeof mcp.fetch>[1]): Promise<Response> {
   const accept = request.headers.get('accept') ?? ''
@@ -25,7 +24,6 @@ async function plainAnswer(request: Request, authInfo: Parameters<typeof mcp.fet
   out.set('content-type', 'application/json')
   return new Response(last ?? '', { status: res.status, headers: out })
 }
-/** Tells an app where to send the person to sign in. */
 const ASK = `Bearer resource_metadata="${RESOURCE_META}", scope="${SCOPE}"`
 async function answer(request: Request, chat: string | null, limit?: LimitName): Promise<Response> {
   const token = /^Bearer\s+(\S+)$/i.exec(request.headers.get('authorization') ?? '')?.[1]
@@ -39,10 +37,9 @@ async function answer(request: Request, chat: string | null, limit?: LimitName):
   const out = new Response(res.body, { status: res.status, headers })
   return quota ? withQuota(out, quota) : out
 }
-/** Bearer tokens only. Cookies are ignored here, so a web page can never ride on a login. Outside clients always get the main cart. */
+// Cookies are ignored here, so a web page can never ride on a login.
 export const handleMcp = serve(
   async request => (request.method === 'OPTIONS' ? new Response(null, { status: 204, headers: CORS }) : answer(request, null, 'mcp')),
   e => { const { status, body, headers } = explain(e); return refuse(status, body.message, headers, body) },
 )
-/** Genie comes in here, because only our own code may name a chat. Its limit was already counted for the whole message. */
 export const serveMcp = (request: Request, chat: string | null) => answer(request, chat)

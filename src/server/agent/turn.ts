@@ -22,7 +22,6 @@ import { callTool, card, cardsFrom, forModel, modelTools, type ToolOutcome } fro
 
 const MAX_STEPS = 6, FIRST_CHUNK_MS = 9000, HEDGE_MS = 1200, TURN_MS = 45_000
 
-/** What to send, written for one model. */
 type Request = (spec: ModelSpec) => { messages: ModelMessage[]; tools: ToolSet }
 const open = (spec: ModelSpec, request: Request) => {
   const abort = new AbortController()
@@ -42,7 +41,6 @@ async function nextPart(run: Run): Promise<StreamPart | undefined> {
   }
 }
 const sleep = (ms: number) => new Promise<void>(r => { const t = setTimeout(r, ms); (t as { unref?: () => void }).unref?.() })
-/** Asks the best model. If it is slow to start, asks the next one as well and keeps whichever answers first. */
 async function fastest(specs: ModelSpec[], request: Request, onOpen: () => void, onFail: (id: string) => void) {
   const live = new Map<Run, Promise<{ run: Run; part?: StreamPart; error?: unknown }>>(), queue = [...specs], deadline = performance.now() + FIRST_CHUNK_MS
   const start = () => { while (queue.length && isDown(queue[0]!.id)) queue.shift(); const spec = queue.shift(); if (!spec) return; const run = open(spec, request); onOpen(); live.set(run, nextPart(run).then(part => (part ? { run, part } : { run, error: new Error('empty reply') }), error => ({ run, error }))) }
@@ -58,23 +56,21 @@ async function fastest(specs: ModelSpec[], request: Request, onOpen: () => void,
   }
   throw new AllModelsFailed('no model answered')
 }
-export type TurnInput = { text: string } | { action: 'confirm' | 'decline' | /** Shows the bill again, for example after a new address. It never orders. */ 'bill' } | { action: 'add'; dishId: string } | { action: 'set'; dishId: string; quantity: number }
+export type TurnInput = { text: string } | { action: 'confirm' | 'decline' | 'bill' } | { action: 'add'; dishId: string } | { action: 'set'; dishId: string; quantity: number }
 type Pending = { kind: 'order'; id: string; step: 1 | 2 } | { kind: 'raise'; dishId: string; quantity: number; total: number } | { kind: 'swap'; dishId: string; quantity: number } | { kind: 'cancel'; orderId: string } | null
 interface State extends Memory { options: OptionCard[]; pending: Pending; hinglish: boolean }
-export interface TurnContext { db: Db; token: string; session: Session; conversationId: string; /** What was said so far, when the caller has it already. */ talk?: Talk; models?: ModelSpec[]; now?: () => Date; /** Says whether this caller may still use the model. Without it Genie falls back to plain search. */ mayAskModel?: () => Promise<boolean>; background?: (p: Promise<unknown>) => void }
+export interface TurnContext { db: Db; token: string; session: Session; conversationId: string; talk?: Talk; models?: ModelSpec[]; now?: () => Date; mayAskModel?: () => Promise<boolean>; background?: (p: Promise<unknown>) => void }
 
 const LABEL: Record<string, string> = { search_restaurants: 'Searching kitchens', get_menu: 'Reading the menu', add_to_cart: 'Updating the cart', preview_order: 'Checking the order', place_order: 'Placing the order', track_order: 'Finding the order', cancel_order: 'Cancelling the order', update_profile: 'Changing your profile' }
 const NUMBER_WORD = /\d|\b(?:two|three|four|five|six|seven|eight|nine|ten|dozen|couple|both|pair|teen|chaa?r|paanch|do)\b/i
 const MAY_REPLACE = /\b(?:instead|replace|change|swap|different|another|rather|new order|start over|actually|badal\w*|yes|haan)\b/i
 
-/** One chat turn. Code reads limits, runs the tools, writes the money sentences and places the order; the model only searches and suggests. */
 export async function* runTurn(ctx: TurnContext, input: TurnInput): AsyncGenerator<GenieEvent> {
   const { db, token, session } = ctx, { user } = session, now = ctx.now ?? (() => new Date()), started = performance.now()
   const row = ctx.talk ?? (await db.select({ state: conversations.state, title: conversations.title }).from(conversations).where(and(eq(conversations.id, ctx.conversationId), eq(conversations.userId, user.id))))[0]
   if (!row) throw new Error('conversation not found')
   const state: State = { history: [], seen: [], options: [], pending: null, hinglish: false, ...(row.state as Partial<State>) }
   const text = 'text' in input ? cleanInput(input.text) : '', u = readUtterance(text)
-  // Named before the work starts, so a chat that is still on its first answer already counts as used.
   const packed = ctx.session.cart.items[0], title = (packed && getDish(packed.dishId)?.baseName) || text.slice(0, 60) || ('action' in input && input.action === 'add' && getDish(input.dishId)?.baseName) || null
   const named = title && !row.title ? db.update(conversations).set({ title }).where(eq(conversations.id, ctx.conversationId)).catch(e => log('warn', 'chat title not saved', {}, e)) : null
   const guards: string[] = [], toolNames: string[] = [], usage = { input: 0, cached: 0, output: 0 }
@@ -117,7 +113,6 @@ export async function* runTurn(ctx: TurnContext, input: TurnInput): AsyncGenerat
     const o = yield* use('add_to_cart', { dish_id: dishId, quantity, mode: 'set' })
     if (!o.ok) yield* refused(o, dishId, quantity); else if (session.cart.items.length) yield* preview(); else yield speak(say.cleared)
   }
-  /** A limit the user typed earlier can be raised only by the user, with a yes to the exact new total. */
   async function* refused(o: ToolOutcome, dishId: string, quantity: number): AsyncGenerator<GenieEvent> {
     const { code, message, total, max_total } = o.error!
     outcome = 'refused'
@@ -125,7 +120,6 @@ export async function* runTurn(ctx: TurnContext, input: TurnInput): AsyncGenerat
     nextPending = { kind: 'raise', dishId, quantity, total }; yield speak(say.raise(total, max_total)); yield { type: 'chips', items: ['Yes', 'No'] }
   }
 
-  /** A dish from a second kitchen never empties the tiffin by itself. The user can also order it in a chat of its own. */
   async function* twoKitchens(dish: OptionCard, quantity: number): AsyncGenerator<GenieEvent> {
     outcome = 'asked'; nextPending = { kind: 'swap', dishId: dish.dish_id, quantity }
     yield speak(say.twoKitchens(dish.name, dish.restaurant, viewCart(session).restaurant!.name)); yield { type: 'separate', dish }; yield { type: 'chips', items: ['Yes', 'No'] }
@@ -175,7 +169,6 @@ export async function* runTurn(ctx: TurnContext, input: TurnInput): AsyncGenerat
     if (q?.kind === 'usual') {
       const place = q.at ? search(eater(), { restaurantName: q.at }).hits[0]?.restaurant.id : undefined, best = q.at && !place ? undefined : (await usuals(db, user.id, place))[0]
       if (!best) { outcome = 'asked'; yield speak(say.noUsual); yield { type: 'chips', items: ideas(eater(), now()).chips }; return }
-      // A usual is a fresh order: drop the old dishes and budget, keep anything the user asked to avoid.
       const { avoidAllergens, diet, kitchen } = session.cart
       session.cart = await clearCart(db, session)
       session.cart = await setLimits(db, session, { avoidAllergens: [...avoidAllergens, ...u.avoidAllergens], diet: u.diet ?? diet ?? undefined, kitchen: u.kitchen ?? kitchen ?? undefined, maxTotal: u.maxTotal ?? null, maxEta: u.maxEta ?? null })
@@ -207,7 +200,6 @@ export async function* runTurn(ctx: TurnContext, input: TurnInput): AsyncGenerat
     if (theme && (yield* showTheme(theme, itemCap))) return
     yield* think(itemCap)
   }
-  /** Our own suggestion chips have one obvious search behind them, so no model is needed to answer a tap. */
   async function* showTheme(theme: Record<string, unknown>, itemCap: number | undefined): AsyncGenerator<GenieEvent, boolean> {
     const { args } = inspect({ name: 'search_restaurants', args: theme }, { known: new Set(), recent: text, itemCap, limits: session.cart, u, cartEmpty: true })
     const o = yield* use('search_restaurants', args), dishes = o.ok && o.data.exact_match ? variety(cardsFrom('search_restaurants', o), 3) : []
@@ -221,7 +213,6 @@ export async function* runTurn(ctx: TurnContext, input: TurnInput): AsyncGenerat
     const allowed = ctx.mayAskModel?.() ?? Promise.resolve(true)
     allowed.catch(() => {})
     const tools = await modelTools(token), cart = viewCart(session), limits = session.cart, rules = rulesFor(user, limits), { recent: talk, earlier } = recall(state.history)
-    // A rule stated since then counts for the dishes shown before it.
     const ok = (id: string) => mayOrder(user, limits, id), last = state.options.filter(o => ok(o.dish_id)), before = state.seen.filter(id => !state.options.some(o => o.dish_id === id) && !cart.items.some(i => i.dish_id === id) && ok(id)).map(id => card(id)!)
     const block = [
       '<state>', `time: ${partOfDay(now())}, ${indiaHour(now())}:00 in India`, `rules enforced by the server: diet ${rules.diet}; avoid ${rules.allergens.join(', ') || 'nothing'}${user.budget ? `; usual budget ₹${user.budget}` : ''}`,
@@ -297,7 +288,6 @@ export async function* runTurn(ctx: TurnContext, input: TurnInput): AsyncGenerat
         if (c.name === 'add_to_cart') { if (o.ok) { added++; cartChanged = true } else { refused++; const dish = o.error!.code === 'DIFFERENT_RESTAURANT' ? card(String(block.args.dish_id)) : null; if (dish) other ??= { dish, quantity: Number(block.args.quantity ?? 1) } } }
       }
       steps.push({ by: model, said: response, results: [...outputs, ...calls.slice(8).map(c => ({ id: c.id, name: c.name, text: 'REFUSED TOO_MANY: Only eight actions run at once.' }))] })
-      // If the kitchen already in the tiffin makes the dish too, the model gets to pick it from there.
       if (other && !added && !menuOf(session.cart.restaurantId!).some(d => d.baseName === getDish(other!.dish.dish_id)!.baseName)) { if (reply) { yield { type: 'replace', text: '' }; reply = '' } yield* twoKitchens(other.dish, other.quantity); return }
       if (added && !refused && session.cart.items.length) { if (reply) { yield { type: 'replace', text: '' }; reply = '' } yield* preview(); return }
       if (reply) { yield { type: 'replace', text: '' }; reply = '' }
@@ -305,7 +295,6 @@ export async function* runTurn(ctx: TurnContext, input: TurnInput): AsyncGenerat
     if (cartChanged && session.cart.items.length) { yield* preview(); return }
     outcome = 'backup'; guards.push('model:unavailable')
     const r = search(eater(), { query: text, maxPrice: itemCap ?? session.cart.maxTotal ?? undefined, maxEtaMinutes: session.cart.maxEta ?? undefined, ...(/\b(?:spicy|teekha|tikha)\b/i.test(text) ? { minSpice: 3 } : {}), limit: 4, dishesPerRestaurant: 1 })
-    // A plain "yes" to several dishes names none of them, so ask about the same ones again.
     const again = u.affirm && state.options.length > 0, cards = found.length ? found.slice(0, 4) : again ? state.options : r.hits.flatMap(h => h.dishes.map(d => card(d.dish.id, d.eta)!))
     yield speak(cards.length ? say.backup(found.length ? closest === 'no' : again || r.exactMatch) : say.nothing); if (cards.length) { state.options = cards; shown = true; yield { type: 'options', dishes: cards } }
   }
@@ -325,23 +314,19 @@ export async function* runTurn(ctx: TurnContext, input: TurnInput): AsyncGenerat
 }
 
 const SCOPE_ONLY = /\b(?:only (?:handle|help)|can(?:'|no)t (?:help|share|write|answer|discuss))\b/i
-/** Shows the exact dishes the sentence talks about, in the same order, so "the first one" means what the user read. */
 export function cardsFor(reply: string, seen: OptionCard[], found: OptionCard[]): OptionCard[] {
   type M = ReturnType<typeof mentions>[number]
   const match = (m: M) => { const c = seen.filter(o => fits(m, o)); return c.find(o => o.name.toLowerCase() === m.full) ?? c[0] }, all = mentions(reply, seen), exact = new Map<string, OptionCard | undefined>()
   for (const m of all) if ((m.price !== undefined || m.from) && !exact.has(m.base)) exact.set(m.base, match(m))
-  // A bare dish name means the one quoted with a price or kitchen, and dishes in the question come first.
   const question = reply.split(/(?<=[.!?।])\s+/).findLast(s => s.includes('?')) ?? ''
   const named = [...mentions(question, seen), ...all].map(m => (m.price === undefined && !m.from ? exact.get(m.base) : undefined) ?? match(m)).filter((c): c is OptionCard => !!c)
   if (named.length) return [...new Map(named.map(c => [c.dish_id, c])).values()].slice(0, 4)
   return SCOPE_ONLY.test(reply) ? [] : found.slice(0, 4)
 }
 
-/** "Add a dessert under 150" limits that dish; "something under 300" limits the whole order. */
 const applyItemCap = (u: Utterance, hasCart: boolean, text: string) => (u.maxTotal && (u.perItem || (hasCart && !/\b(?:make|keep|bring|total|whole|overall|order|cart|everything)\b/i.test(text))) ? u.maxTotal : undefined)
 
 interface Check { known: Set<string>; recent: string; itemCap?: number; limits: typeof carts.$inferSelect; u: Utterance; cartEmpty: boolean }
-/** Checks every tool call the model asks for. Whatever the model was talked into, only sane arguments get through. */
 function inspect(c: { name: string; args: Record<string, any> }, k: Check): { args: Record<string, unknown>; refusal?: { code: string; message: string }; note?: string } {
   const args = { ...c.args }
   const refuse = (code: string, message: string) => ({ args, refusal: { code, message } })
@@ -366,7 +351,6 @@ function inspect(c: { name: string; args: Record<string, any> }, k: Check): { ar
   return { args }
 }
 function noteFor(name: string, args: Record<string, unknown>, o: ToolOutcome): string {
-  // Some refusals end with an instruction for the model, which is not for the person.
   if (o.error?.code === 'ADDRESS_NEEDED') return 'Needs an address first'
   if (!o.ok) return o.error!.message.replace(/ Ask the user\b.*$/, '')
   if (name === 'search_restaurants') { const n = (o.data.restaurants as { dishes: unknown[] }[]).reduce((s, r) => s + r.dishes.length, 0), h = o.data.hidden as Record<string, number>; return n && o.data.exact_match === false ? `No exact match, ${n} close ${n === 1 ? 'dish fits' : 'dishes fit'} you` : n ? `${n} ${n === 1 ? 'dish fits' : 'dishes fit'}${h.has_allergen ? `, ${h.has_allergen} hidden for allergies` : ''}` : 'Nothing fits' }

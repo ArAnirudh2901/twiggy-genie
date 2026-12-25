@@ -3,7 +3,6 @@ import { travelMinutes } from './geo'
 import { violations } from './policy'
 import type { Dish, Eater } from './types'
 
-/** The best main dish for one day of the week, pushed away from what the other days already have. */
 export function pickDinner(eater: Eater, maxPrice: number, others: readonly Dish[], skip: ReadonlySet<string>): Dish | null {
   let best: Dish | null = null, top = -Infinity
   for (const r of restaurantsIn(eater.city)) {

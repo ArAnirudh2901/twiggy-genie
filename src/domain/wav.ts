@@ -1,4 +1,3 @@
-/** The one audio format Genie uses: 16 kHz, mono, 16-bit. Every browser can produce it and Gemini accepts it. */
 export const RATE = 16_000
 export const MAX_SECONDS = 20
 const HEADER = 44
@@ -9,16 +8,13 @@ export function encodeWav(samples: Float32Array): Uint8Array<ArrayBuffer> {
   samples.forEach((s, i) => v.setInt16(HEADER + i * 2, Math.max(-1, Math.min(1, s)) * 32767, true))
   return out
 }
-/** Loud enough above the background to be a voice. The fixed part stays low, because many laptops have the microphone turned down. */
 export const isLoud = (level: number, floor: number) => level > Math.max(.002, floor * 2)
-/** True when at least 0.3 s stands out from the background. Asked to write down silence, a model invents an order. */
 export function hasSpeech(b: Uint8Array): boolean {
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength), step = RATE / 10, levels: number[] = []
   for (let at = HEADER; at + step * 2 <= b.length; at += step * 2) { let sum = 0; for (let i = 0; i < step; i++) sum += (v.getInt16(at + i * 2, true) / 32768) ** 2; levels.push(Math.sqrt(sum / step)) }
   const floor = Math.max(.001, [...levels].sort((x, y) => x - y)[Math.floor(levels.length / 10)] ?? 0)
   return levels.filter(l => isLoud(l, floor)).length >= 3
 }
-/** Length in seconds, or null when the bytes are not exactly what encodeWav writes. */
 export function wavSeconds(b: Uint8Array): number | null {
   if (b.length <= HEADER) return null
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength), tag = (at: number) => String.fromCharCode(...b.subarray(at, at + 4))

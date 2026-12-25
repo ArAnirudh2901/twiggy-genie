@@ -14,7 +14,6 @@ const ago = (iso: string) => {
 }
 export const stageOf = (o: OrderView) => STAGES.find(([s]) => s === o.status)?.[1] ?? 'Cancelled'
 
-/** Every chat holds one order, so this is also the list of orders being put together. */
 export function Chats({ chats, at, orders, answering, secret, problem, onOpen, onNew, onSecret, onDelete }: { chats: ChatRow[]; at: string; orders: OrderView[]; answering: string[]; secret: string | null; problem: string; onOpen: (id: string) => void; onNew: () => void; onSecret: () => void; onDelete: (id: string) => Promise<void> }) {
   const [sure, setSure] = useState<string | null>(null), shown = chats.filter(c => c.title || c.items || c.order_id || c.id === at)
   const about = (c: ChatRow) => {

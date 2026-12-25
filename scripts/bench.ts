@@ -10,11 +10,9 @@ const person = async () => (await createEvalUser(db, evalProfile.parse({ diet: '
 let token = await person()
 async function call(name: string, args = {}) {
   const res = await handleMcp(new Request('http://t/mcp', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: `Bearer ${token}` }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) })), text = await res.text()
-  // A refusal is much faster than an answer, so counting one would flatter the result.
   if (res.status !== 200 || text.includes('"isError":true')) throw new Error(`${name} was refused: ${text.slice(0, 200)}`)
 }
 async function measure(label: string, limit: number, f: () => unknown, n = 300, prepare?: () => unknown) {
-  // A new person each time, so no tool runs into the limit of 600 calls a minute.
   token = await person(); await prepare?.()
   for (let i = 0; i < 40; i++) await f()
   const t: number[] = []; for (let i = 0; i < n; i++) { const a = performance.now(); await f(); t.push(performance.now() - a) }

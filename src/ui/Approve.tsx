@@ -9,7 +9,6 @@ const NAME: Record<Line, string> = { name: 'Your name', diet: 'What you eat', al
 const KITCHEN = { any: 'Any kitchen', no_meat: 'No meat cooked there', pure_veg: 'Fully vegetarian only' }, MARK = { loved: 'Loved', disliked: 'Not again' }
 type Side = Waiting['lines'][number]['after']
 const allergen = (a: string) => ALLERGEN_LABEL[a] ?? a
-/** One side of the comparison. What goes away is struck through on the left, and what is new is bold on the right. */
 function Value({ line, v, other, names, now }: { line: Line; v: Side; other: Side; names: Record<string, string>; now: boolean }): ReactNode {
   const all = (s: string) => (now ? s : <ins>{s}</ins>)
   if (line === 'allergens') return !v.allergens!.length ? 'None' : v.allergens!.map((a, i) => { const both = other.allergens!.includes(a), Tag = both ? 'span' : now ? 'del' : 'ins'; return <span key={a}>{i > 0 && ', '}<Tag>{allergen(a)}</Tag></span> })
@@ -20,7 +19,6 @@ function Value({ line, v, other, names, now }: { line: Line; v: Side; other: Sid
   if (line === 'budget') return all(v.budget ? rupees(v.budget) : 'No limit')
   return all(`${v.recipient ? `${v.recipient}, ` : ''}${v.address}, ${v.city}`)
 }
-/** Shows a change that an assistant asked for, old next to new. Nothing in the profile moves before Apply, and nothing here was written by the assistant except the new value itself. */
 export function Approve({ change, places, onDone }: { change: Waiting; places: Place[]; onDone: (applied: boolean) => void }) {
   const [on, setOn] = useState<Line[]>(change.lines.map(l => l.line)), [spot, setSpot] = useState<Spot | null>(null), [busy, setBusy] = useState(false), [error, setError] = useState('')
   const address = change.lines.find(l => l.line === 'address')?.after, known = !!address && places.some(p => p.address === address.address && p.city === address.city && p.recipient === address.recipient), needsSpot = !!address && !known && on.includes('address')

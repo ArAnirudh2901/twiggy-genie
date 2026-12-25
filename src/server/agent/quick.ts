@@ -31,12 +31,10 @@ export function quickIntent(text: string, u: Utterance): Quick | null {
 }
 const LEAD = String.raw`^(?:(?:please|can you|could you|i want to|i need to|i would like to|ok|okay|actually|hey genie)[, ]+)*`, SET = '(?:set|change|make|update|switch|raise|increase|lower|reduce|cut|remove|delete|drop|clear|forget)'
 const PLACE = new RegExp(String.raw`${LEAD}(?:(?:change|update|set|edit|switch|add|use|enter|give)\s+(?:(?:to|my|the|a|an|this|another|different|new|delivery|home|office|current|other)\s+)*(?:address|location)\b|deliver (?:it |this |that |the food |my (?:food|order) )?(?:to\b|somewhere else))|\baddress (?:badlo|badal do|change karo|change kar do)`, 'i')
-/** The person wants to say where the food goes. That needs a spot on a map, so the page asks for it. */
 export const wantsPlace = (text: string) => PLACE.test(text)
 const BUDGET = new RegExp(String.raw`\b${SET}\s+(?:my |the )?(?:usual |normal |default )?budget\b`, 'i'), DIET = new RegExp(String.raw`\b${SET}\s+(?:my |the )?(?:diet|profile|kitchens?|settings?)\b|\b(?:from now on|for good|permanently)\b`, 'i')
 const EATS: [Diet, RegExp][] = [['nonveg', /\bto (?:non[- ]?veg(?:etarian)?|everything|anything)\b/i], ['eggetarian', /\bto egg(?:etarian|itarian)\b/i], ['jain', /\bto jain\b/i], ['veg', /\bto (?:pure |only )?veg(?:etarian)?\b/i]]
 const MORE_ALLERGY = /\b(?:add|put|save|include)\b.{1,60}\b(?:to|in|under) my (?:allerg|profile)|\bremember\b.{0,30}\ballergic\b/i, LESS_ALLERGY = /\b(?:remove|delete|drop|take)\b.{1,60}\bfrom my (?:allerg|profile)|\bremove my .{1,40}\ballerg|\b(?:no longer|not) allergic\b/i, FOR_NOW = /\b(?:this order|today|tonight|this time|right now)\b/i
-/** A setting the person clearly asks to change for good. Code reads it, so no text from a kitchen or a model can ask for one. An allergy mentioned while ordering counts for that order and is not a setting. */
 export function settingsIn(text: string, u: Utterance): ChangeInput | null {
   if (FOR_NOW.test(text)) return null
   const name = /\b(?:change|set|update|make) my name (?:to|as) (\p{L}[\p{L}\p{M} .'-]{0,58})/iu.exec(text)?.[1]?.trim()
@@ -54,7 +52,6 @@ export function settingsIn(text: string, u: Utterance): ChangeInput | null {
   if (DIET.test(text)) { const said = EATS.find(([, r]) => r.test(text))?.[0] ?? u.diet; if (said) out.diet = said; if (/\bvegan\b/i.test(text)) out.add_allergies = ['dairy', 'egg']; if (u.kitchen) out.kitchen = u.kitchen }
   return Object.keys(out).length ? out : null
 }
-/** The search a person would obviously run for this sentence. Doing it up front saves a whole model round trip. */
 export function guessSearch(text: string, u: Utterance, city: Eater['city'], hasCart: boolean): Record<string, unknown> | null {
   const t = romanise(text).toLowerCase(), restaurant = namedRestaurant(text, city), args: Record<string, unknown> = {}
   if (hasCart && /\b(?:swap|replace|remove|delete|instead of|less|the (?:first|second|third|last)|cheaper|quantity)\b/.test(t)) return null
@@ -75,12 +72,10 @@ const SLOTS: [number, string, [string, SearchFilters][]][] = [
   [19, 'evening', [['Biryani', { query: 'biryani' }], ['North Indian', { cuisine: 'North Indian' }], ['Spicy, under ₹300', { minSpice: 3, maxPrice: 300 }], ['Something light', { lightOnly: true, course: 'main' }], ['Something sweet', { course: 'dessert' }]]],
   [23, 'evening', [['Something light', { lightOnly: true }], ['Something sweet', { course: 'dessert' }], ['Quick, under 30 minutes', { maxEtaMinutes: 30 }]]],
 ]
-/** The search behind one of our own suggestion chips, word for word, or null for anything a person wrote differently. */
 export function themeSearch(text: string): Record<string, unknown> | null {
   const f = SLOTS.flatMap(s => s[2]).find(([label]) => label === text)?.[1]
   return f ? Object.fromEntries(Object.entries({ query: f.query, cuisine: f.cuisine, course: f.course, light: f.lightOnly, max_price: f.maxPrice, min_spice: f.minSpice, max_eta_minutes: f.maxEtaMinutes, limit: 10 }).filter(([, v]) => v !== undefined)) : null
 }
-/** Different dishes from different kitchens, in a new order each time, so people do not all see the same few. */
 export function variety<T extends { name: string; restaurant_id: string }>(list: T[], n: number, random: () => number = Math.random): T[] {
   const names = new Set<string>(), kitchens = new Set<string>()
   return shuffle(list, random).filter(d => { const base = d.name.toLowerCase(); if (names.has(base) || kitchens.has(d.restaurant_id)) return false; names.add(base); kitchens.add(d.restaurant_id); return true }).slice(0, n)
@@ -89,7 +84,6 @@ export const indiaHour = (now: Date) => Number(new Intl.DateTimeFormat('en-GB', 
 const slotAt = (now: Date) => { const h = indiaHour(now); return h < 5 ? SLOTS.at(-1)! : SLOTS.findLast(s => h >= s[0])! }
 export const partOfDay = (now: Date) => slotAt(now)[1]
 function shuffle<T>(list: readonly T[], random: () => number): T[] { const a = [...list]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [a[i], a[j]] = [a[j]!, a[i]!] } return a }
-/** Random ideas for this person and this time of day: up to two themes and two real dishes they could order right now. */
 export function ideas(eater: Eater, now: Date, random: () => number = Math.random): { part: string; chips: string[] } {
   const slot = slotAt(now), themes = slot[2].map(([label, f]) => ({ label, r: search(eater, { ...f, limit: 10 }) })).filter(t => t.r.hits.length && t.r.exactMatch)
   const dishes = [...new Map(shuffle(themes.flatMap(t => t.r.hits.flatMap(h => h.dishes.map(d => d.dish))), random).map(d => [d.baseName, d])).values()].slice(0, 2)

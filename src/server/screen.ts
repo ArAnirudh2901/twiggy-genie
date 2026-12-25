@@ -12,7 +12,6 @@ import { conversations } from './db/schema'
 import { getPlan, indiaDay } from './plan'
 import { openChange } from './profile'
 
-/** Everything the app needs to draw one chat. `session` must hold that chat's cart. */
 export async function screen(db: Db, session: Session, id: string, now = new Date()) {
   const { user, cart } = session
   const [orders, [talk], chats, saved, plan, [own], change, approval] = await together(db, one => Promise.all([recentOrders(one, session, 10, now), one.select({ state: conversations.state }).from(conversations).where(eq(conversations.id, id)), listChats(one, session), savedSoFar(one, user.id), getPlan(one, session, now), ownOrder(one, session, now), openChange(one, user.id, now), openApproval(one, user, now)]))
@@ -23,5 +22,4 @@ export async function screen(db: Db, session: Session, id: string, now = new Dat
   }
 }
 export const screenOf = (db: Db, session: Session, { id, cart }: OpenChat) => screen(db, { ...session, cart, orders: cart.incognito ? 0 : session.orders, coupon: session.coupon && !cart.incognito }, id)
-/** Picks up the last chat, or starts one. */
 export const resume = async (db: Db, session: Session) => screenOf(db, session, (await recentChat(db, session.user.id)) ?? (await startChat(db, session.user.id)))

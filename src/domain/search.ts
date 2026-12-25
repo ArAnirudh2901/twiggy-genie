@@ -48,7 +48,6 @@ function toVocab(w: string): string | undefined {
   return best
 }
 
-/** Falls back to real alternatives when nothing matches, but never relaxes diet, allergies, price or time. */
 export function search(eater: Eater, f: SearchFilters): SearchResult {
   const parts = f.query ? dishParts(f.query) : []
   if (parts.length > 1 && parts.length <= 4) {
@@ -86,7 +85,6 @@ function scan(eater: Eater, f: SearchFilters, share: number): SearchResult {
     if (f.cuisine && r.cuisine !== f.cuisine) continue
     if (f.minRating && r.rating < f.minRating) continue
     if (!kitchenFits(r.id, eater.kitchen)) { if (r.isOpen) hidden.kitchen++; continue }
-    // "Biryani" asks for a dish, so a kitchen that only has the word in its name is no answer. All words together can still be a kitchen's name.
     const named = terms.length > 1 && terms.every(t => nameWords.get(r.id)!.has(t))
     let closedMatch = false
     const travel = travelMinutes(r, eater.location, eater.kmph), found: DishHit[] = []
@@ -117,8 +115,6 @@ function scan(eater: Eater, f: SearchFilters, share: number): SearchResult {
 const DISH_VOCAB = new Set([...dishWords.values()].flatMap(s => [...s]))
 const NOT_FOOD = new Set(['veg', 'vegetarian', 'nonveg', 'main', 'side', 'snack', 'dessert', 'sweet', 'meetha', 'light', 'healthy', 'special', 'large', 'regular', 'combo', 'meal', 'platter', 'free'])
 const isDishWord = (w: string) => DISH_VOCAB.has(w) && !NOT_FOOD.has(w)
-/** Dish words the catalogue really knows, in the user's sentence. */
 export const foodTerms = (text: string) => [...new Set(words(text).filter(w => !STOP.has(w)).map(toVocab).filter((w): w is string => !!w && isDishWord(w)))]
-/** "mutton biryani and egg biryani" is two dishes from one kitchen, not one dish with every word. */
 export const dishParts = (q: string) => q.split(/\s*(?:,|&|\+|\band\b|\baur\b|\bplus\b)\s*/i).filter(p => foodTerms(p).length)
 export const namedRestaurant = (text: string, city: Eater['city']) => restaurantsIn(city).find(r => text.toLowerCase().includes(r.name.toLowerCase()))?.name ?? /\bfrom (?:the )?([A-Z][\w']*(?: (?:[A-Z][\w']*|\d+)){1,3})/.exec(text)?.[1]

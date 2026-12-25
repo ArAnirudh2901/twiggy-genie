@@ -16,7 +16,6 @@ const WEEK = 7
 const eaterOf = (user: User): Eater => eaterFor(user, { avoidAllergens: [], diet: null, kitchen: null })
 export const indiaDay = (now: Date, plus = 0) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(now.getTime() + plus * 86_400_000))
 
-/** Food rules can change after a plan is made, so every read checks each dish again. */
 function view(user: User, row: typeof plans.$inferSelect): PlanDay {
   const d = getDish(row.dishId)!, r = getRestaurant(d.restaurantId)!, eater = eaterOf(user)
   return { day: row.day, dish_id: d.id, name: d.name, veg_type: d.vegType, restaurant: r.name, eta_minutes: d.prepMinutes + rideTo(user, r), price: d.price, to_pay: bill(r.id, [{ dish: d, qty: 1 }], { fifth: false }).to_pay, fits: r.isOpen && r.city === user.city && kitchenFits(r.id, eater.kitchen) && !violations(d, eater).length }
@@ -30,7 +29,6 @@ export async function makePlan(db: Db, s: Owner, maxPrice: number, now = new Dat
   await atomic(db, (tx, last) => last(tx.delete(plans).where(eq(plans.userId, s.user.id)), tx.insert(plans).values(chosen.map((d, i) => ({ userId: s.user.id, day: indiaDay(now, i), dishId: d.id, maxPrice })))))
   return getPlan(db, s, now)
 }
-/** Dishes already turned down for a day stay out, so swapping moves on instead of going back and forth. */
 export async function swapDay(db: Db, s: Owner, day: string, now = new Date()): Promise<PlanDay[]> {
   const rows = await db.select().from(plans).where(and(eq(plans.userId, s.user.id), gte(plans.day, indiaDay(now)))), row = rows.find(r => r.day === day)
   if (!row) throw new AppError('NOT_FOUND', 'That day is not in your plan.')

@@ -8,7 +8,6 @@ import { Device, proofFor } from './authenticator'
 import { call, first, newKey, order, person, rest, second, useTool, type Person } from './browser'
 import { openTestDb } from './db'
 
-/** The app is hostile here, or it was tricked. It holds a valid key and still may not spend or destroy anything without a press on our own page, and an order needs a passkey as well. */
 let db: Db
 const quiet = (['log', 'warn', 'error'] as const).map(k => spyOn(console, k).mockImplementation(() => {}))
 beforeAll(async () => { const p = openTestDb(); (globalThis as any).twiggyDb = p; db = await p })
@@ -18,7 +17,6 @@ const idOf = async (p: Person) => (await authenticate(db, p.cookie))!.user.id
 const api = (t: string, method: string, path: string[], body?: unknown) => call({ path: 'api/v1/[...path]', url: `/api/v1/${path.join('/')}`, method, params: { path }, body, key: null, headers: { authorization: `Bearer ${t}` } })
 const asked = async (p: Person) => (await call({ path: 'api/me', cookie: p.cookie })).json.approval
 const devices = new Map<string, Device>(), deviceOf = (p: Pick<Person, 'cookie'>) => { if (!devices.has(p.cookie)) devices.set(p.cookie, new Device()); return devices.get(p.cookie)! }
-/** A press by an honest person. What they are asked for, their own device confirms. */
 const press = async (p: Pick<Person, 'cookie'>, body: { id: string; allow: boolean; sure?: boolean; disconnect?: boolean; incognito?: boolean }, more: object = {}) => { const q = body.allow && !('key' in more || 'headers' in more) ? await asked(p as Person) : null; return call({ path: 'api/approve', method: 'POST', cookie: p.cookie, body: { ...body, ...(q ? proofFor(q.passkey, deviceOf(p)) : {}) }, ...more }) }
 const placed = async (p: Person) => (await db.select().from(orders).where(eq(orders.userId, await idOf(p)))).length
 async function bill(t: string, quantity = 1): Promise<string> { await useTool(t, 'add_to_cart', { dish_id: first.id, quantity, mode: 'set' }); return (await useTool(t, 'preview_order')).data.confirmation_id }

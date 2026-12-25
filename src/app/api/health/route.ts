@@ -3,7 +3,6 @@ import { aiHealth } from '@/server/agent/models'
 import { open } from '@/server/http'
 
 export const dynamic = 'force-dynamic'
-/** For uptime checks. It answers 200 only when the database answers too, and 503 when it does not. `?ai` also asks Google and the backup company whether they take our keys. */
 export const GET = open('visitor', async ({ request, db }) => {
   const started = performance.now()
   await db.execute(sql`select 1`)

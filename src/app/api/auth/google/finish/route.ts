@@ -11,7 +11,6 @@ import { explain, readJson } from '@/server/pipeline'
 
 const input = z.object({ code: z.string().min(1).max(2000), state: z.string().min(1).max(6000) })
 const say = (how: string) => Response.json({ how }, { headers: { 'Cache-Control': 'no-store' } })
-/** Step three: the page brings back what Google gave it, signed. Only the browser that left for Google gets in, so a copied link opens nothing and nobody can be logged in to a stranger's account. */
 export const POST = open('loginNetwork', async ({ request, db }) => {
   const device = deviceOf(request), { code, state } = await readJson(request, input), ticket = unseal('ticket', state)
   if (ticket?.key !== device.key) { log('warn', 'google login refused', { why: ticket ? 'another browser' : 'late or changed' }); return say('expired') }

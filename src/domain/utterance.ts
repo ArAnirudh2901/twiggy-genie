@@ -1,7 +1,6 @@
 import { lookupAllergen } from './allergens'
 import type { Diet, Kitchen } from './types'
 
-/** Facts read from the user's own words by code, so a hard limit never depends on the model noticing it. */
 export interface Utterance { maxTotal?: number; maxEta?: number; avoidAllergens: string[]; diet?: Diet; kitchen?: Kitchen; quantity?: number; affirm: boolean; deny: boolean; perItem: boolean; hinglish: boolean }
 const NUM: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, ek: 1, do: 2, teen: 3, char: 4, chaar: 4, paanch: 5, dozen: 12 }
 const AMOUNT = String.raw`(?:₹|rs\.?|inr|rupees?)?\s*(\d[\d,]*(?:\.\d+)?)\s*(k\b)?`, NOT_TIME = String.raw`(?!\s*(?:-|–)?\s*(?:min|mins|minute|minutes|hour|hours|hr|hrs|km|people|person|star|%))(?![\d,.]*\d)`
@@ -15,7 +14,6 @@ const NO = /^(?:no|nope|nah|n|nahi+n?|mat karo|rehne do|stop|cancel(?: it| that)
 const HINDI = new Set('hai hain kar karo kardo mujhe mera meri kuch chahiye chaiye nahi nahin haan haanji aur andar teekha tikha khana khilao bhook lagi wala wali bhejo dedo jaldi sasta accha acha theek mat bina rupaye kitna kahan abhi yaar bhai'.split(' '))
 export const isHinglish = (t: string) => t.split(/[^\p{L}]+/u).filter(w => HINDI.has(w)).length >= (t.trim().split(/\s+/).length < 4 ? 1 : 2)
 
-/** Words that decide money, allergies or consent, so Hindi script gets the same protection as Latin letters. */
 const DEVANAGARI: [string, string][] = [['ठीक है', 'theek hai'], ['कर दीजिए', 'kar do'], ['कर दो', 'kar do'], ['कर दें', 'kar do'], ['मत करो', 'mat karo'], ['रहने दो', 'rehne do'], ['जी हाँ', 'haan'], ['हाँ', 'haan'], ['हां', 'haan'], ['नहीं', 'nahi'], ['नही', 'nahi'], ['बिना', 'bina'], ['के अंदर', 'ke andar'], ['के अन्दर', 'ke andar'], ['से कम', 'se kam'], ['तक', 'tak'], ['रुपये', 'rupees'], ['रुपए', 'rupees'], ['मिनट', 'min'], ['शाकाहारी', 'shakahari'], ['जैन', 'jain'], ['मूंगफली', 'peanut'], ['मूँगफली', 'peanut'], ['दूध', 'milk'], ['डेयरी', 'dairy'], ['अंडा', 'egg'], ['अंडे', 'egg'], ['ग्लूटेन', 'gluten'], ['गेहूं', 'wheat'], ['सोया', 'soy'], ['झींगा', 'prawn'], ['मेवे', 'nuts'], ['काजू', 'cashew'], ['बादाम', 'almond'], ['एलर्जी', 'allergy'], ['तीखा', 'teekha'], ['मीठा', 'meetha'], ['हल्का', 'halka'], ['खाना', 'khana'], ['बिरयानी', 'biryani'], ['पनीर', 'paneer'], ['चिकन', 'chicken'], ['डोसा', 'dosa'], ['थाली', 'thali'], ['समोसा', 'samosa'], ['चावल', 'rice'], ['और', 'aur'], ['से', 'se'], ['के', 'ke'], ['दो', 'do'], ['एक', 'ek'], ['तीन', 'teen'], ['प्लेट', 'plate']]
 export const romanise = (t: string) => (/[\u0900-\u097F]/.test(t) ? DEVANAGARI.reduce((s, [d, l]) => s.replace(new RegExp(`(?<![\\u0900-\\u097F])${d}(?![\\u0900-\\u097F])`, 'g'), l), t.replace(/[०-९]/g, c => String(c.charCodeAt(0) - 0x966)).normalize('NFC')) : t)
 

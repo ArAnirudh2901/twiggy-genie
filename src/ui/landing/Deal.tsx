@@ -5,7 +5,6 @@ import { rupees } from '../api'
 import { MinusIcon, PlusIcon } from '../art'
 import { Katori } from '../Katori'
 
-/** One bill the visitor can change, next to the rest of the board. Every total was worked out by the code that charges real orders. */
 export function DealBill({ deals }: { deals: Deal[] }) {
   const [at, setAt] = useState(0), [count, setCount] = useState(3), d = deals[at]!, b = d.bills[count - 1]!, pay = rupees(b.pay)
   return (

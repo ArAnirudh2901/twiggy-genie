@@ -8,12 +8,11 @@ import { FoodRulesFields, readRules } from './Setup'
 interface Group { host: string; restaurant: { name: string; cuisine: string }; items: { dish_id: string; name: string; quantity: number; added_by: string | null; mine: boolean }[]; menu: { id: string; name: string; price: number; veg_type: string; jain: boolean; spice_level: number; allergens: string[] }[] }
 interface Guest { name: string; diet: string; allergens: string[] }
 const allowed = (d: Group['menu'][number], g: Guest) => !d.allergens.some(a => g.allergens.includes(a)) && (g.diet === 'nonveg' || (g.diet === 'eggetarian' ? d.veg_type !== 'nonveg' : d.veg_type === 'veg' && (g.diet !== 'jain' || d.jain)))
-/** Proves to the server which dishes this browser added. Nobody else is ever shown it. */
 function friend(): string {
   const key = 'twiggy-friend'
-  try { const old = localStorage.getItem(key); if (old) return old } catch { /* private mode */ }
+  try { const old = localStorage.getItem(key); if (old) return old } catch {}
   const id = crypto.randomUUID()
-  try { localStorage.setItem(key, id) } catch { /* private mode */ }
+  try { localStorage.setItem(key, id) } catch {}
   return id
 }
 export function Join({ token }: { token: string }) {

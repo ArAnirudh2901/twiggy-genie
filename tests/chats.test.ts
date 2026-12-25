@@ -63,7 +63,7 @@ describe('several chats, several orders', () => {
     expect(await title()).toBeNull(); await p.add(a, two.id); expect(await title()).toBe(two.baseName); await p.talk(a, 'show my cart'); expect(await title()).toBe(two.baseName)
   })
   test('a chat still on its first answer counts as used', async () => {
-    const p = await person(), a = await p.open(), turn = runTurn({ db, token: p.token, session: await p.at(a), conversationId: a }, { text: 'show my cart' }); await turn.next(); expect(await p.open()).not.toBe(a); for await (const _ of turn) { /* finish */ }
+    const p = await person(), a = await p.open(), turn = runTurn({ db, token: p.token, session: await p.at(a), conversationId: a }, { text: 'show my cart' }); await turn.next(); expect(await p.open()).not.toBe(a); for await (const _ of turn) {}
     const q = await person(), b = await q.open(); expect(await openChat(db, q.userId, false, [b])).not.toBe(b)
   })
   test("nobody can reach another person's chat or its cart", async () => {
@@ -79,7 +79,7 @@ describe('several chats, several orders', () => {
     const p = await person(); for (let i = 0; i < 4; i++) await p.buy(undefined, one.id)
     const bills: string[] = []; for (let i = 0; i < 4; i++) { const c = await p.open(); await p.add(c, one.id, 20); const b = await previewOrder(db, await p.at(c), new Date(), 'FIFTH75'); expect(b.snapshot.offer?.code).toBe('FIFTH75'); bills.push(b.confirmationId) }
     const user = (await p.at()).user, last: string[] = []; for (const id of bills) { const r = await placeOrder(db, user, id); if (r.status === 'placed') throw new Error('a large order should ask twice'); last.push(r.confirmationId) }
-    await Promise.all(last.map(() => db.execute(sql`select pg_sleep(0.05)`))) // opens the connections first, so the orders really overlap
+    await Promise.all(last.map(() => db.execute(sql`select pg_sleep(0.05)`)))
     expect((await Promise.all(last.map(id => code(placeOrder(db, user, id))))).sort()).toEqual(['OFFER_INVALID', 'OFFER_INVALID', 'OFFER_INVALID', 'OK'])
   })
   test('a profile change cancels open previews in every chat', async () => {

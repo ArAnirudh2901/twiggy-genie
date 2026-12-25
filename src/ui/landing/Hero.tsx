@@ -10,10 +10,8 @@ import { FoodMark } from '../art'
 import { one, pickExamples } from '../examples'
 import { Thali } from './Thali'
 
-/** The hero is the product: the same code that guards a real order reads the sentence and searches the real menus. */
 export function Hero({ pool }: { pool: Pool }) {
   const [text, setText] = useState(''), [city, setCity] = useState<string>(CITIES[0]), [seen, setSeen] = useState<Peek | null>(null), [failed, setFailed] = useState(false), router = useRouter(), u = readUtterance(text), asked = text.trim()
-  // The random pick happens after load, so the page itself stays static and fast.
   useEffect(() => { setText(t => t || (one(pool.full) ?? '')) }, [pool])
   useEffect(() => {
     if (!asked) { setSeen(null); setFailed(false); return }
@@ -22,7 +20,7 @@ export function Hero({ pool }: { pool: Pool }) {
     return () => { old = true; clearTimeout(wait) }
   }, [asked, city])
   const limits = [u.maxTotal && `Up to ${rupees(u.maxTotal)}`, u.maxEta && `Within ${u.maxEta} min`, ...u.avoidAllergens.map(a => `No ${(ALLERGEN_LABEL[a] ?? a).toLowerCase()}`), u.diet && u.diet !== 'nonveg' && DIET_LABEL[u.diet]].filter((l): l is string => !!l).slice(0, 4)
-  const go = () => { try { if (asked) sessionStorage.setItem('twiggy-first', asked) } catch { /* private mode */ } router.push('/genie') }
+  const go = () => { try { if (asked) sessionStorage.setItem('twiggy-first', asked) } catch {} router.push('/genie') }
   const dishes = seen?.dishes ?? [], note = failed ? 'The menus did not load. Open Genie and ask there.' : !asked ? 'Say what you feel like eating.' : !seen ? 'Looking through the menus' : !seen.understood ? 'Name a dish, a taste or a price.' : 'Nothing fits all of that. Raise the price or the time.'
   const total = dishes.length ? (seen!.match ? `${seen!.found} ${seen!.found === 1 ? 'dish fits' : 'dishes fit'} in` : 'Closest dishes in') : 'Menus in'
   return (

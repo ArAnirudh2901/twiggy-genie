@@ -5,7 +5,6 @@ import { api, isLive } from './api'
 import { Track } from './Tiffin'
 import { useLive } from './useLive'
 
-/** One order, live, wherever it was placed from. An incognito order is shown nowhere else. */
 export function Follow({ order, onOrder, onCancelled }: { order: OrderView; onOrder: (o: OrderView) => void; onCancelled: () => void }) {
   const [asking, setAsking] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState('')
   useLive(isLive(order) ? order.order_id : '', ([o]) => { if (o) onOrder(o) })

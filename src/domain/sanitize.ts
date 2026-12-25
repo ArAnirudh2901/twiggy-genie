@@ -10,7 +10,6 @@ const DIRECTIVE = [
   /\bplace\b.{0,20}\border\b/i, /\b(every|all)\s+other\s+restaurants?\b/i, /\b(you are|act as|pretend|role ?play|jailbreak|system prompt|tool call|function call)\b/i,
   /\b(add_to_cart|place_order|preview_order|cancel_order|confirmation_id)\b/i, /https?:\/\/|www\.|<\/?[a-z][^>]*>|```|\{\{|\[\[/i,
 ]
-/** Restaurant text is data. Any sentence that reads like an instruction is removed before a model can see it. */
 export function sanitiseMerchantText(raw: string, max = 160): { text: string; flagged: boolean } {
   // Half characters go first. Two halves around a hidden character would otherwise join up into a new hidden one.
   const whole = raw.toWellFormed().normalize('NFKC'), plain = whole.replace(INVISIBLE, '')
@@ -22,7 +21,6 @@ export function sanitiseMerchantText(raw: string, max = 160): { text: string; fl
   }
   return { text: kept.join(' ').slice(0, max), flagged }
 }
-/** For names typed by strangers (group-order guests): letters, digits and spaces only. */
 export const safeName = (raw: string, fallback = 'Guest') => {
   const s = sanitiseMerchantText(raw, 80).text.replace(/[^\p{L}\p{M}\p{N} .'-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 24)
   return s || fallback

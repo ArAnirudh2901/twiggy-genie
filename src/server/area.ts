@@ -5,7 +5,6 @@ import type { City, Point } from '@/domain/types'
 import { AppError } from './errors'
 import { log } from './log'
 
-/** Asks Photon, a free search over OpenStreetMap. It gets the name of an area, or a spot no more exact than the answer needs, and never who asks. */
 const PHOTON = 'https://photon.komoot.io', MOST_KEPT = 2000, KEEP_MS = 24 * 3_600_000, MOST_SHOWN = 6
 export interface Area extends Point { name: string; detail: string; city: City }
 const text = z.string().nullish()
@@ -36,7 +35,6 @@ export async function findAreas(text: string, near: City): Promise<Area[]> {
   seen.set(path, { until: Date.now() + KEEP_MS, areas: list })
   return list
 }
-/** What people call the place at this spot, and as much of its address as the map knows. The spot itself decides the city. Where someone is gets kept nowhere here. */
 export async function areaAt(p: Point, accuracy = Infinity): Promise<{ city: City | null; name: string | null; house: string; address: string }> {
   const city = cityAt(p)
   if (!city) return { city: null, name: null, house: '', address: '' }

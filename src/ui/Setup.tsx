@@ -6,7 +6,6 @@ import { ALLERGEN_LABEL, api, DIET_LABEL, toGoogle, type Me } from './api'
 import { FoodMark, GoogleMark, Mark } from './art'
 import { whereAmI } from './Spot'
 
-/** `guest`, `signup` and `login` are for a new visitor. `google` asks someone new, who just came back from Google, for their food rules. `keep` turns the guest who is here into an account, and `edit` changes a profile. */
 export type Mode = 'guest' | 'google' | 'signup' | 'login' | 'keep' | 'edit'
 const TITLE = { guest: 'What should Genie know about you?', google: 'What should Genie know about you?', signup: 'Sign up', login: 'Log in' }
 const ACTION: Record<Mode, string> = { guest: 'Start ordering', google: 'Start ordering', signup: 'Sign up', login: 'Log in', keep: 'Sign up', edit: 'Save changes' }
@@ -39,15 +38,13 @@ export function FoodRulesFields({ diet, allergens }: { diet?: string; allergens?
 const KITCHEN_CHOICES: [Kitchen, string][] = [['any', 'Any kitchen'], ['no_meat', 'No meat cooked there'], ['pure_veg', 'Fully vegetarian only']]
 export const readRules = (f: FormData) => ({ diet: String(f.get('diet')), allergens: [...f.getAll('allergen').map(String), ...String(f.get('other') ?? '').split(',').map(s => s.trim()).filter(Boolean)] })
 
-/** The city a visitor already chose on the landing page. */
 const pickedCity = () => { try { const c = sessionStorage.getItem('twiggy-city'); return CITIES.find(x => x === c) ?? null } catch { return null } }
-export function Setup({ mode, me, bare = false, google = false, problem = '', request, choices, onMode, onDone }: { mode: Mode; me?: Me; bare?: boolean; google?: boolean; problem?: string; /** The app that waits to be connected. */ request?: string; choices?: readonly Mode[]; onMode?: (m: Mode) => void; onDone: (first?: Me) => void }) {
+export function Setup({ mode, me, bare = false, google = false, problem = '', request, choices, onMode, onDone }: { mode: Mode; me?: Me; bare?: boolean; google?: boolean; problem?: string; request?: string; choices?: readonly Mode[]; onMode?: (m: Mode) => void; onDone: (first?: Me) => void }) {
   const [error, setError] = useState(problem), [busy, setBusy] = useState(false), [pin, setPin] = useState<{ lat: number; lng: number } | null>(null), [city, setCity] = useState<City | null>(null), [cityNote, setCityNote] = useState('')
   const u = me?.user, named = mode === 'signup' || mode === 'edit' || mode === 'keep', places = mode === 'guest' || mode === 'google' || mode === 'signup', rules = mode !== 'login' && mode !== 'keep', byEmail = mode === 'login' || mode === 'signup' || mode === 'keep'
   const others: Mode[] = mode === 'edit' ? [] : mode === 'google' ? ['guest'] : me ? [mode === 'keep' ? 'login' : 'keep'] : (choices ?? (['login', 'signup', 'guest'] as const)).filter(m => m !== mode)
   const [invited, setInvited] = useState(false)
-  useEffect(() => { try { setInvited((mode === 'signup' || mode === 'keep') && !!localStorage.getItem('twiggy-ref')) } catch { /* private mode */ } }, [mode])
-  // The device says which city this is. A city the person already chose stays chosen, and a refusal changes nothing.
+  useEffect(() => { try { setInvited((mode === 'signup' || mode === 'keep') && !!localStorage.getItem('twiggy-ref')) } catch {} }, [mode])
   useEffect(() => {
     if (!places) return
     let here = true; const picked = pickedCity(); setCity(picked ?? CITIES[0])

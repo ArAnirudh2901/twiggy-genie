@@ -30,7 +30,6 @@ export const addIn = z.object({
   avoid_allergens: z.array(z.string().max(40)).max(10).optional().describe('Extra ingredients the user said to avoid. They stay in force for this cart.'),
 })
 export const previewIn = z.object({ offer_code: z.string().max(20).optional() })
-/** Only connected apps are offered this one. */
 export const previewAppIn = previewIn.extend({ incognito: z.boolean().optional().describe('Only when the user asks for a private order. It stays out of their order history, usual dishes and savings, and earned rewards do not apply.') })
 export const placeIn = z.object({ confirmation_id: z.string().min(1).max(80) })
 const offerOut = z.object({ code: z.string(), title: z.string(), saves: z.number() })
@@ -46,7 +45,6 @@ export const orderOut = z.object({
   order_id: z.string(), status: z.enum(['PLACED', 'ACCEPTED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED']), restaurant: z.object({ id: z.string(), name: z.string() }), items: z.array(z.object({ name: z.string(), quantity: z.number() })),
   total: z.number(), discount: z.number(), address: z.string(), eta_minutes: z.number(), placed_at: z.string(), can_cancel: z.boolean(), timeline: z.array(z.object({ status: z.string(), at: z.string(), done: z.boolean() })),
 })
-/** Test tokens never see an incognito order, so their contract does not have the field. */
 const orderAppOut = orderOut.extend({ incognito: z.boolean().optional().describe('Only on an incognito order. It is in no list, so its order_id is the only way back to it.') })
 export const orderFor = (test: boolean) => (test ? orderOut : orderAppOut)
 export const pastIn = z.object({ before: z.string().max(20).optional().describe('The last order_id you got, for the next page') })

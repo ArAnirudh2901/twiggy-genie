@@ -7,19 +7,13 @@ import { look } from './peek'
 export const KINDS = ['full', 'dish', 'sharing', 'without', 'hinglish'] as const
 export type Pool = Record<(typeof KINDS)[number], string[]>
 
-/** True when Genie would really find this for this person, read and searched by the code that serves a real message. */
 export function finds(text: string, eater: Eater): boolean {
   const r = look(text, eater)?.result
   return !!r && r.hits.length > 0 && r.exactMatch
 }
-/** Small seeded generator, so a build always produces the same pool. The visitor's browser does the random picking. */
 function seeded(seed: number) { return () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 } }
 const each = <T,>(...lists: readonly (readonly (string | number)[])[]) => lists.reduce<(string | number)[][]>((all, l) => all.flatMap(a => l.map(x => [...a, x])), [[]]) as T[]
 
-/**
- * Example sentences for a visitor whose city and diet are still unknown, so each must work for a vegetarian.
- * No dish is sold in all six cities, so each must work in Bengaluru, the preselected city, and in at least three others.
- */
 export function examplePool(perKind = 30): Pool {
   const random = seeded(2026), eaters: Eater[] = CITIES.map(city => ({ city, diet: 'veg', allergens: [], location: pinInCity(city) }))
   const dishes = [...new Set(restaurants.flatMap(r => menuOf(r.id)).filter(d => d.vegType === 'veg').map(d => d.baseName))]

@@ -11,7 +11,6 @@ import { Device, proofFor, type Twist } from './authenticator'
 import { call, first, person, rest, useTool, type Person } from './browser'
 import { openTestDb } from './db'
 
-/** Whoever attacks here has a login or an app's key, but not the finger that unlocks the passkey. */
 let db: Db
 beforeAll(async () => { const p = openTestDb(); (globalThis as any).twiggyDb = p; db = await p })
 spyOn(console, 'warn').mockImplementation(() => {})
@@ -22,7 +21,6 @@ const allow = (p: Person, id: string, proof: object) => call({ path: 'api/approv
 const page = async (p: Person) => (await call({ path: 'api/passkeys', cookie: p.cookie })).json as { ask: Ceremony; always: boolean; passkeys: { id: string; label: string; remove_at: string | null }[] }
 const change = (p: Person, body: object) => call({ path: 'api/passkeys', method: 'POST', cookie: p.cookie, body })
 const placed = async (p: Person) => (await db.select().from(orders).where(eq(orders.userId, await idOf(p)))).length
-/** An app fills the cart and asks for the order. Returns what the person then sees. */
 async function wants(p: Person, t: string) { await useTool(t, 'add_to_cart', { dish_id: first.id, quantity: 1, mode: 'set' }); await useTool(t, 'place_order', { confirmation_id: (await useTool(t, 'preview_order')).data.confirmation_id }); return asked(p) }
 async function owner(name: string, d = new Device()) { const p = await person(name); expect((await change(p, { do: 'add', made: d.make((await page(p)).ask) })).status).toBe(200); return { p, d, t: await appOf(p) } }
 
@@ -40,7 +38,6 @@ describe('an order from an app', () => {
     for (const [name, signed] of Object.entries({ 'someone else’s passkey': stranger.d.sign(q.passkey), 'changed data': { ...good, data: d.sign(q.passkey, { flags: 0x1d }).data }, 'empty signature': { ...good, signature: 'AA' }, 'empty data': { ...good, data: 'AA' }, 'not JSON': { ...good, client: 'bm90IGpzb24' }, 'JSON null': { ...good, client: Buffer.from('null').toString('base64url') } })) expect([name, (await allow(p, q.id, { signed })).status]).toEqual([name, 403])
     for (const signed of [{}, { ...good, id: "' or 1=1 --" }, { ...good, client: 'A'.repeat(9000) }]) expect((await allow(p, q.id, { signed })).status).toBe(400)
     expect(await placed(p)).toBe(0); expect((await allow(p, q.id, { signed: good })).status).toBe(200)
-    // The same answer is worth nothing for the next bill, and the old question is over.
     const next = await wants(p, t); for (const id of [q.id, next.id]) expect((await allow(p, id, { signed: good })).status).toBeGreaterThanOrEqual(403); expect(await placed(p)).toBe(1)
   }, 20_000)
   test('a passkey that counts must count upwards, because a copy would not', async () => {
@@ -72,14 +69,12 @@ describe('the passkeys of an account', () => {
   test('a second one needs the first, and ten are the most', async () => {
     const { p, d } = await owner('Two'), id = await idOf(p); for (let i = 0; i < 9; i++) { const { ask } = await passkeyPage(db, id); await changePasskeys(db, id, { do: 'add', made: new Device().make(ask), by: d.sign(ask) }, `Phone ${i}`) }
     const { ask, passkeys: all } = await passkeyPage(db, id); expect(all.length).toBe(10); await expect(changePasskeys(db, id, { do: 'add', made: new Device().make(ask), by: d.sign(ask) }, 'x')).rejects.toMatchObject({ code: 'QUANTITY_LIMIT' })
-    // The new passkey has to answer the same challenge as the old one, so an answer cannot be paired with a passkey from elsewhere.
     const a = await passkeyPage(db, id), b = await passkeyPage(db, id); await changePasskeys(db, id, { do: 'remove', id: all[9]!.id, by: d.sign(a.ask) }, 'x'); const c = await passkeyPage(db, id); await expect(changePasskeys(db, id, { do: 'add', made: new Device().make(b.ask), by: d.sign(c.ask) }, 'x')).rejects.toMatchObject({ code: 'PASSKEY' })
   })
   test('one passkey cannot be saved on two accounts', async () => { const { d } = await owner('Mine'), b = await person('Thief'); expect((await change(b, { do: 'add', made: d.make((await page(b)).ask) })).json.error.code).toBe('CONFLICT') })
   test('removing without it takes a day, asking again does not shorten that, and the owner can stop it', async () => {
     const { p, d, t } = await owner('Lost'), id = await idOf(p), now = Date.now(), at = (h: number) => new Date(now + h * 3_600_000); await changePasskeys(db, id, { do: 'remove', id: d.id }, 'x', at(0)); await changePasskeys(db, id, { do: 'remove', id: d.id }, 'x', at(20))
     const [k] = await passkeysOf(db, id, at(20)); expect(k!.removeAt!.getTime()).toBe(now + LOST_MS); expect((await page(p)).passkeys[0]!.remove_at).toBe(new Date(now + LOST_MS).toISOString())
-    // While it runs, a thief still cannot set up a passkey of their own.
     expect((await change(p, { do: 'add', made: new Device().make((await page(p)).ask) })).json.error.code).toBe('CONFLICT')
     expect((await change(p, { do: 'keep', id: d.id })).status).toBe(200); expect((await page(p)).passkeys[0]!.remove_at).toBeNull()
     await changePasskeys(db, id, { do: 'remove', id: d.id }, 'x', at(0)); const q = await wants(p, t); expect((await allow(p, q.id, { signed: d.sign(q.passkey) })).status).toBe(200); expect((await page(p)).passkeys[0]!.remove_at).toBeNull()

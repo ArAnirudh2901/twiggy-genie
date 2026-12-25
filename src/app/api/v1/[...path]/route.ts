@@ -7,7 +7,6 @@ import { assertOwnPage, assertSameOrigin, readObject, refuse, serve, withQuota }
 
 type Args = Record<string, unknown>
 const num = (v: string | null) => (v !== null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : undefined), flag = (v: string | null) => (v === null ? undefined : v === 'true')
-/** Plain REST over the same commerce core. Each route maps to one tool, so rules and validation exist once. */
 function match(method: string, path: string[], q: URLSearchParams, body: Args): [string, Args] | null {
   const [a, b, c] = path, key = `${method} ${a}${b ? '/:id' : ''}${c ? `/${c}` : ''}`
   switch (key) {

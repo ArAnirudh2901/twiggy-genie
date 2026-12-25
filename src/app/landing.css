@@ -1,4 +1,3 @@
-/* The landing page. Yellow and deep teal sections keep the same colours in light and dark mode; the rest follows the theme. */
 .landing { --side: max(clamp(1.25rem, 4vw, 3.5rem), calc((100% - 80rem) / 2)); background: var(--plate); overflow: clip; }
 html:has(.landing) { scroll-behavior: smooth; scroll-padding-top: 4rem; }
 .sun { --ink: #0b2d34; --soft: #43360a; --plate: #fffdf7; --line: #0b2d3440; background: #f5b31b; color: var(--ink); }
@@ -21,7 +20,6 @@ html:has(.landing) { scroll-behavior: smooth; scroll-padding-top: 4rem; }
 .hero > * { position: relative; z-index: 2; } .hero > .thali { position: absolute; z-index: 1; }
 .landing h1 { display: grid; width: max-content; font-size: clamp(1.625rem, .9rem + 2.5vw, 3.25rem); font-weight: 800; font-stretch: 125%; letter-spacing: -.028em; line-height: 1; }
 .meal { display: block; margin-left: -.05em; font-size: min(4.68em, 16.7vw); line-height: .84; letter-spacing: -.045em; color: #f5b31b; } .meal > * { display: none; } html:not([data-meal]) .dinner, [data-meal=dinner] .dinner, [data-meal=lunch] .lunch, [data-meal=breakfast] .breakfast { display: inline; } [data-meal=lunch] .meal { font-size: min(5.2em, 18.5vw); } [data-meal=breakfast] .meal { font-size: min(3.14em, 11.2vw); }
-/* The three words are sized to the same width, and the plate starts where they end. */
 .thali { left: calc(var(--side) + min(52vw, 48.5rem)); top: 2.5rem; width: min(56vw, 52rem); aspect-ratio: 1; } .thali > * { display: block; width: 100%; height: 100%; }
 .plate { position: relative; border-radius: 50%; background: radial-gradient(closest-side, #dfe6e8 0 83%, #aebbbf 84%, #f7fafa 86.5%, #dbe3e5 92%, #f7fafa 96%, #8c9a9f 98.5%, #6f7e83), #dfe6e8; box-shadow: 0 2.5rem 3.5rem #04191d80; } .plate::before { content: ''; position: absolute; inset: 8.5%; border-radius: 50%; background: conic-gradient(from 210deg, #fff0, #ffffffb3 9%, #fff0 18%, #0b3a4314 34%, #ffffff8c 47%, #fff0 58%, #0b3a4314 76%, #fff0); }
 .plate span { position: absolute; width: 26%; translate: -50% -50%; border-radius: 50%; box-shadow: 0 1.1rem 1.3rem -.2rem #04191d73; } .plate .rice { width: 33%; } .plate svg { width: 100%; height: auto; }
@@ -57,7 +55,6 @@ html:has(.landing) { scroll-behavior: smooth; scroll-padding-top: 4rem; }
 .last > :not(.feast, .road) { position: relative; z-index: 1; }
 .feast span { position: absolute; } .feast span:nth-child(1) { width: clamp(9rem, 23vw, 21rem); right: calc(var(--side) * .5); top: 9%; --d: 46; } .feast span:nth-child(2) { width: clamp(5rem, 12vw, 11rem); right: calc(var(--side) + 23vw); bottom: 6.5rem; --d: 130; } .feast span:nth-child(3) { width: clamp(3.5rem, 7vw, 6.5rem); right: calc(var(--side) + 38vw); top: 2%; --d: 210; } .feast span:nth-child(4) { width: clamp(4rem, 9vw, 8rem); left: 44%; bottom: 5rem; --d: 90; }
 .road { position: absolute; container-type: inline-size; inset: auto var(--side) 0; height: 70px; } .road span { position: absolute; bottom: -4px; left: calc(100% - 64px); --haldi: #fffdf7; }
-/* Parallax. Scrolling turns the plate and lifts each bowl off it by its own depth (--d); dishes nearer the eye travel further. Without support, or with reduced motion, everything rests in its final place. */
 @supports (animation-timeline: view()) { @media (prefers-reduced-motion: no-preference) {
   .thali { --sink: 16vh; animation: turn linear both; animation-timeline: scroll(); animation-range: 0px 100vh; } @keyframes turn { to { transform: translateY(var(--sink)) rotate(38deg); } }
   .plate span { animation: lift linear both; animation-timeline: scroll(); animation-range: 0px 100vh; } @keyframes lift { to { transform: translateY(calc(var(--d) * -1%)) scale(calc(1 + var(--d) / 300)); } }
@@ -75,6 +72,5 @@ html:has(.landing) { scroll-behavior: smooth; scroll-padding-top: 4rem; }
   .hero > .thali { position: relative; left: auto; top: auto; width: min(94vw, 30rem); margin: .5rem 0 -10.25rem auto; translate: 7vw; } .thali { --sink: 0px; } .deal-dish { right: -1.75rem; width: 7rem; } .feast span:nth-child(1) { right: -2.5rem; top: auto; bottom: 5.5rem; --d: 60; } .feast span:nth-child(2) { right: 1.25rem; top: 1rem; bottom: auto; width: 4.5rem; } .feast span:nth-child(n + 3) { display: none; } .ask { margin-top: 0; } .ask textarea { font-size: 1.25rem; } .ask-row { flex-direction: column; align-items: stretch; } .ask-row ul { min-height: 1.5rem; }
   .wall { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .5rem; } .wall .katori { width: 100%; height: auto; } .found-in { font-size: min(1.0625rem, 4.5vw); } .wall li > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .wall li { position: relative; }
 }
-/* Two buttons and the name do not fit on a small phone. The login screen links to the sign-up. */
 @media (max-width: 400px) { .top nav .join-up, [data-known=member] .top nav > a.back { display: none; } .top nav a:not(.join-up).new { padding-inline: 1rem; border: 2px solid var(--haldi); border-radius: 10px; } }
 @media (forced-colors: active) { .wall .shut div { outline: 3px dashed; border-radius: 50%; } .wall-rules input:checked + span, .board [aria-pressed=true] { outline: 3px solid Highlight; } .ask { border: 1px solid; } }

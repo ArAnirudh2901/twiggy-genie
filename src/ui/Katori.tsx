@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react'
 
 type Kind = 'rice' | 'gravy' | 'cubes' | 'dosa' | 'flat' | 'buns' | 'roll' | 'rings' | 'discs' | 'balls' | 'bits' | 'leaf' | 'sweet' | 'squares' | 'noodle' | 'thali' | 'fish' | 'prawn'
-/** Dish name, how it is drawn, then its main, light and garnish colours. The first match wins. */
 const LOOK: [RegExp, Kind, string, string, string][] = [
   [/noodles/i, 'noodle', '#C98A2B', '#F2CB72', '#4E8A3A'], [/khichdi/i, 'rice', '#DDB13C', '#F7E08F', '#4E8A3A'], [/upma/i, 'rice', '#E6CB84', '#FBF0CE', '#4E8A3A'], [/lemon rice/i, 'rice', '#EBC02F', '#FDEFA2', '#8A4B1C'], [/schezwan/i, 'rice', '#BF4A22', '#F3A866', '#3F7E39'], [/jeera/i, 'rice', '#EADFC6', '#FFFBF0', '#6B4A22'], [/egg.*rice|egg biryani/i, 'rice', '#D99A3A', '#FBE9BE', '#F6C445'], [/biryani|rice/i, 'rice', '#CF8128', '#FBE6B4', '#8A3B1A'],
   [/mysore/i, 'dosa', '#E9EEEF', '#CF7E33', '#7E1F10'], [/dosa/i, 'dosa', '#E9EEEF', '#E0A04A', '#B8461F'], [/paratha|bhature/i, 'flat', '#C9741F', '#EBBE74', '#A5601F'], [/roll/i, 'roll', '#E9EEEF', '#E6B56A', '#6FA04C'], [/pav|dabeli/i, 'buns', '#C4501F', '#E0A050', '#4E8A3A'], [/medu vada/i, 'rings', '#F4EFE0', '#C9812F', '#4E8A3A'], [/idli/i, 'discs', '#C9621F', '#FFFDF5', '#4E8A3A'], [/pani puri/i, 'balls', '#7A9A3C', '#E2A94F', '#6B3A17'], [/bhel|fruit custard/i, 'bits', '#E8B24A', '#FBE3A0', '#C8402B'],
@@ -14,7 +13,6 @@ const dot = (x: number, y: number, r: number) => `M${n(x - r)} ${n(y)}a${n(r)} $
 const leaf = (x: number, y: number, l: number, a: number) => { const dx = Math.cos(a) * l, dy = Math.sin(a) * l; return `M${n(x - dx)} ${n(y - dy)}q${n(dx - dy * .7)} ${n(dy + dx * .7)} ${n(2 * dx)} ${n(2 * dy)}q${n(-dx + dy * .7)} ${n(-dy - dx * .7)} ${n(-2 * dx)} ${n(-2 * dy)}` }
 const box = (x: number, y: number, s: number, a: number) => { const c = Math.cos(a) * s, d = Math.sin(a) * s; return `M${n(x - c + d)} ${n(y - d - c)}l${n(2 * c)} ${n(2 * d)}l${n(-2 * d)} ${n(2 * c)}l${n(-2 * c)} ${n(-2 * d)}z` }
 
-/** A steel katori seen from above with a drawing of the dish. The name seeds it, so a dish always looks the same. Shapes of one colour share a path. */
 export function Katori({ name, size = 72 }: { name: string; size?: number }) {
   const [, kind, base, light, spark] = LOOK.find(([re]) => re.test(name))!, r = rng(name)
   const spot = (max: number): [number, number] => { const a = r() * 6.283, d = Math.sqrt(r()) * max; return [40 + Math.cos(a) * d, 41 + Math.sin(a) * d] }

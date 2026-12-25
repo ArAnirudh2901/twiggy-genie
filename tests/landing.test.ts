@@ -51,7 +51,6 @@ describe('what the landing page claims', () => {
     for (const d of week) expect(d.price).toBeLessThanOrEqual(WEEK_PRICE)
     for (const d of deals) for (const b of d.bills) expect(b.pay).toBeLessThanOrEqual(b.subtotal)
     expect(wall).toHaveLength(new Set(menu.map(d => d.baseName)).size)
-    // One dish name must mean one set of ingredients, or a lid on the wall could be wrong.
     for (const d of menu) { const w = wall.find(w => w.name === d.baseName)!; expect([w.vegType, w.jainFriendly, [...w.allergens].sort()]).toEqual([d.vegType, d.jainFriendly, [...d.allergens].sort()]) }
   })
 })

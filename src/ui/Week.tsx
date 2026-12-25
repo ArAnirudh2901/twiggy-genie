@@ -5,7 +5,6 @@ import { api, dishName, rupees, type Me } from './api'
 import { FoodMark, Katori } from './art'
 
 const dayName = (day: string, i: number, today: string) => (day === today ? 'Tonight' : i === 1 ? 'Tomorrow' : new Date(`${day}T12:00:00Z`).toLocaleDateString('en-IN', { weekday: 'long', timeZone: 'UTC' }))
-/** Seven dinners inside the person's own rules and price. Nothing is ordered until they say so. */
 export function Week({ me, onPlan, onAdd }: { me: Me; onPlan: (p: PlanDay[]) => void; onAdd: (d: PlanDay) => void }) {
   const [busy, setBusy] = useState(''), [error, setError] = useState(''), days = me.plan
   const call = async (key: string, body?: object) => { setBusy(key); setError(''); try { onPlan((await api<{ plan: PlanDay[] }>('/api/plan', body ?? {}, body ? 'POST' : 'DELETE')).plan) } catch (e) { setError((e as Error).message) } setBusy('') }

@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react'
 
-/** The steel tiffin carrier. Open while you choose, latched once the order is placed. */
 export function Carrier({ state, children, base }: { state: 'open' | 'closed' | 'latched'; children: ReactNode; base?: ReactNode }) {
   return (
     <div className={`carrier ${state}`}>

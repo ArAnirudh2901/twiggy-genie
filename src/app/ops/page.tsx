@@ -10,7 +10,6 @@ import { Mark } from '@/ui/art'
 
 export const metadata: Metadata = { title: 'How Genie is doing' }
 const secs = (ms: unknown) => `${(Number(ms ?? 0) / 1000).toFixed(2)} s`
-/** Totals only. Traces hold no message text, names or addresses. The page is open to all, so the totals are counted at most once a minute per server. */
 let counted: { at: number; totals: ReturnType<typeof count> } | undefined
 async function count() {
   const db = await getDb(), week = sql`${traces.createdAt} > now() - interval '7 days'`

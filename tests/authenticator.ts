@@ -2,10 +2,8 @@ import { createHash, generateKeyPairSync, randomBytes, sign, type KeyObject } fr
 import { SITE } from '@/site'
 import type { Ceremony, MadeAnswer, SignedAnswer } from '@/server/passkeys'
 
-/** What a dishonest page, browser or app could change in an answer. */
 export interface Twist { origin?: string; type?: string; rp?: string; flags?: number; challenge?: string; counter?: number; crossOrigin?: boolean; key?: KeyObject; id?: string }
 const KINDS = { ec: () => generateKeyPairSync('ec', { namedCurve: 'P-256' }), rsa: () => generateKeyPairSync('rsa', { modulusLength: 2048 }), p384: () => generateKeyPairSync('ec', { namedCurve: 'P-384' }), weak: () => generateKeyPairSync('rsa', { modulusLength: 1024 }), ed: () => generateKeyPairSync('ed25519') }
-/** A passkey in software. It answers the way a phone does, without the finger. */
 export class Device {
   readonly raw = randomBytes(32)
   readonly id = this.raw.toString('base64url')
@@ -26,5 +24,4 @@ export class Device {
     return { id: t.id ?? this.id, client: client.toString('base64url'), data: data.toString('base64url'), signature: signature.toString('base64url') }
   }
 }
-/** The proof an honest page sends with a yes. The first time the device makes its passkey, later it signs. */
 export const proofFor = (ask: Ceremony | null, d: Device): object => (!ask ? {} : ask.keys.length ? { signed: d.sign(ask) } : { made: d.make(ask) })

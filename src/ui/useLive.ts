@@ -2,7 +2,6 @@ import { useEffect, useRef } from 'react'
 import type { OrderView } from '@/server/commerce'
 import { api, ApiError, serverNow } from './api'
 
-/** Asks how these orders are doing when the next stage is due, and again whenever the person comes back to the page. `ids` is a list with commas. */
 export function useLive(ids: string, on: (orders: OrderView[]) => void) {
   const tell = useRef(on); tell.current = on
   useEffect(() => {

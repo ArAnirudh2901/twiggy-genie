@@ -9,7 +9,6 @@ import { openChat } from '@/server/chats'
 import type { Db } from '@/server/db/client'
 import { openTestDb } from './db'
 
-// The real packages of both companies run here. Only the network is replaced.
 let db: Db, hour = 0
 const realFetch = globalThis.fetch, before = { gemini: process.env.GEMINI_API_KEY, groq: process.env.GROQ_API_KEY }
 beforeAll(async () => { const p = openTestDb(); (globalThis as any).twiggyDb = p; db = await p })

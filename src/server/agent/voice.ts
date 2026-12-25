@@ -16,7 +16,6 @@ async function write(m: ModelSpec | EarSpec, wav: Uint8Array, abortSignal: Abort
     maxRetries: 0, maxOutputTokens: 160, temperature: 0, abortSignal, providerOptions: m.options,
   })).text
 }
-/** Turns a short recording into the text the person would have typed. It has no tools, and the text then goes through every check a typed message does. */
 export async function transcribe(wav: Uint8Array, models: (ModelSpec | EarSpec)[] = defaultEars(), timeout = 6_500): Promise<string> {
   const seconds = wavSeconds(wav)
   if (seconds === null || seconds > MAX_SECONDS) throw new AppError('INVALID_INPUT', `Send up to ${MAX_SECONDS} seconds of 16 kHz mono WAV audio.`)

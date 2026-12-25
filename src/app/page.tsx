@@ -17,7 +17,6 @@ import './landing.css'
 
 export const metadata: Metadata = { title: { absolute: 'Twiggy Genie: order food in one sentence' }, alternates: { canonical: '/' } }
 
-// Built once with the page. Each visitor's browser picks its own example from it.
 const pool = examplePool()
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 const FEAST = ['Chole Bhature', 'Pani Puri', 'Gulab Jamun', 'Idli Sambar']
