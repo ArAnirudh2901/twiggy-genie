@@ -87,9 +87,9 @@ Claude Desktop, in `claude_desktop_config.json`:
 | `add_to_cart` | Add, change or remove a dish. Refuses allergens, diet conflicts and broken limits |
 | `view_cart` | Cart, menu price, best offer, price after it, and extras that are cheap to add |
 | `preview_order` | Checks everything again and returns a `confirmation_id`, valid for 10 minutes. Pass `offer_code` to charge the discounted price |
-| `place_order` | Needs that id. Above ₹2,000 or over budget it returns a second id that needs a second yes |
+| `place_order` | Needs that id. Above ₹2,000 or over budget it returns a second id that needs a second yes. For a connected app it returns `waiting_for_user` and a link, and the order is placed only when the person approves it on the website. Test tokens place it directly |
 | `track_order` | Live status |
-| `cancel_order` | Works until the kitchen starts cooking |
+| `cancel_order` | Works until the kitchen starts cooking. A connected app needs the person's approval for this too. Test tokens do not |
 | `get_profile` | Food rules, budget, address and saved places. Not offered to test tokens |
 | `update_profile` | Changes them. Stricter rules are saved at once. Anything looser, and any new address, waits for the person's yes on the website. Not offered to test tokens |
 
@@ -217,9 +217,9 @@ Same rules, same tokens.
 | `GET /api/v1/restaurants/:id/menu` | |
 | `GET` / `POST /api/v1/cart` | body: `dish_id`, `quantity`, `mode` (`add` or `set`) |
 | `POST /api/v1/orders/preview` | body: `offer_code` (optional). Returns `confirmation_id` |
-| `POST /api/v1/orders` | body: `confirmation_id` |
+| `POST /api/v1/orders` | body: `confirmation_id`. With a token from your profile it waits for your approval on the website, as over MCP |
 | `GET /api/v1/orders/:id` or `latest` | |
-| `POST /api/v1/orders/:id/cancel` | |
+| `POST /api/v1/orders/:id/cancel` | The same |
 
 `cart`, `orders/preview` and `orders` use your main cart. The web app names one of its chats with an `x-twiggy-chat` header to use that chat's cart. MCP clients cannot name a chat, so they never see those carts.
 
@@ -295,6 +295,7 @@ A flood, against a local server with the AI switched off:
 - Every route needs a login unless it is on a short public list, and `tests/access.test.ts` fails if a new one forgets. The same test logs in as a second person and tries to open the first one's orders, bills, carts, chats and history.
 - A login lives in a cookie that scripts cannot read, and no link ever contains it. A test token or a connected app's token works only on `/mcp` and `/api/v1`, and a browser login does not work there as a token.
 - **A stolen login cookie opens nothing by itself.** Each browser makes a key that cannot be exported, and signs every request with it. A cookie copied to another browser is refused.
+- **A connected AI cannot order alone.** Its login lets it search, fill the cart and ask. Placing or cancelling an order needs a second step: a press on the Twiggy website, in a browser that is logged in and holds its own key. The page shows the app, the dishes, the total and the address from the server's own bill. A question lasts 10 minutes and counts once. Three refusals in an hour stop that app from asking, and one button disconnects it. `tests/approve.test.ts` plays a hostile app.
 - A connected app gets one-hour tokens. A refresh token used twice ends that connection.
 - `tests/security.test.ts` attacks the app as a stranger, as another person and as a hostile app.
 - A group link opens one shared cart and nothing else.

@@ -97,6 +97,18 @@ export const confirmations = pgTable('confirmations', {
   snapshot: jsonb('snapshot').$type<OrderSnapshot>().notNull(), reasons: text('reasons').array().$type<StepUpReason[]>().notNull().default(none), step: integer('step').notNull().default(1),
   expiresAt: at('expires_at').notNull(), usedAt: at('used_at'), orderId: text('order_id').references(() => orders.id, { onDelete: 'cascade' }),
 }, t => [index('confirmations_user').on(t.userId), index('confirmations_cart').on(t.cartId), index('confirmations_order').on(t.orderId).where(sql`${t.orderId} is not null`)])
+/**
+ * An order or a cancellation that a connected app asked for and only the person can allow, on our own page. `way` is the app's connection.
+ * `approved` is null while the question is open, and also when it ended without an answer.
+ */
+export const approvals = pgTable('approvals', {
+  id: uuid('id').primaryKey().defaultRandom(), userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }), way: text('way').notNull(), app: text('app').notNull(), action: text('action').$type<'place' | 'cancel'>().notNull(),
+  confirmationId: text('confirmation_id').references(() => confirmations.id, { onDelete: 'cascade' }), orderId: text('order_id').references(() => orders.id, { onDelete: 'cascade' }),
+  createdAt: at('created_at').notNull().defaultNow(), expiresAt: at('expires_at').notNull(), decidedAt: at('decided_at'), approved: boolean('approved'),
+}, t => [
+  index('approvals_user').on(t.userId, t.createdAt), uniqueIndex('approvals_open').on(t.userId).where(sql`${t.decidedAt} is null`), index('approvals_confirmation').on(t.confirmationId).where(sql`${t.confirmationId} is not null`), index('approvals_order').on(t.orderId).where(sql`${t.orderId} is not null`),
+  check('approval_names_one', sql`(${t.action} = 'place' and ${t.confirmationId} is not null and ${t.orderId} is null) or (${t.action} = 'cancel' and ${t.orderId} is not null and ${t.confirmationId} is null)`),
+])
 /** One planned dinner per person and day. `skipped` holds the dishes they already turned down for that day. */
 export const plans = pgTable('plans', {
   userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }), day: text('day').notNull(), dishId: text('dish_id').notNull(), maxPrice: integer('max_price').notNull(), skipped: text('skipped').array().notNull().default(none),

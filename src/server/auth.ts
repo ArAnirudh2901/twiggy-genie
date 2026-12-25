@@ -19,7 +19,7 @@ export type Cart = typeof carts.$inferSelect
 /** An incognito chat closes after an hour without use. */
 export const INCOGNITO_MS = 3_600_000
 /** `orders` counts orders that were not cancelled. Every fifth one earns an offer. Incognito orders are neither counted nor rewarded. `coupon` is true while they hold one for inviting a friend. */
-export interface Session { user: User; cart: Cart; orders: number; coupon: boolean; kind: TokenKind; expiresAt: Date; usedAt: Date | null; grantId: string | null }
+export interface Session { user: User; cart: Cart; orders: number; coupon: boolean; kind: TokenKind; expiresAt: Date; usedAt: Date | null; grantId: string | null; /** Names this login or app the way `waysIn` lists it. */ way: string }
 
 export const hashToken = (t: string) => createHash('sha256').update(t).digest('hex')
 const derive = (password: string, salt: Buffer) => new Promise<Buffer>((ok, no) => scrypt(password, salt, 32, { N: 2 ** 15, r: 8, p: 3, maxmem: 2 ** 26 }, (e, k) => (e ? no(e) : ok(k))))
@@ -166,7 +166,7 @@ const fromDevice = (key?: string | null): SQL | undefined => (key === undefined 
  */
 async function lookUp(db: Db, hash: string, now: Date, chat?: string | null, key?: string | null) {
   const cartId = chat ? sql`(select ${conversations.cartId} from ${conversations} where ${conversations.id} = ${chat} and ${conversations.userId} = ${users.id})` : sql`coalesce(${tokens.cartId}, (select m.id from carts m where m.user_id = ${users.id} and m.main))`
-  const [row] = await db.select({ user: users, cart: carts, ...rewards(users.id, now), kind: tokens.kind, expiresAt: tokens.expiresAt, usedAt: tokens.lastUsedAt, grantId: tokens.grantId }).from(tokens).innerJoin(users, eq(users.id, tokens.userId)).leftJoin(carts, eq(carts.id, cartId)).where(and(eq(tokens.hash, hash), gt(tokens.expiresAt, now), fromDevice(key)))
+  const [row] = await db.select({ user: users, cart: carts, ...rewards(users.id, now), kind: tokens.kind, expiresAt: tokens.expiresAt, usedAt: tokens.lastUsedAt, grantId: tokens.grantId, way: sql<string>`coalesce(${tokens.grantId}::text, left(${tokens.hash}, 24))` }).from(tokens).innerJoin(users, eq(users.id, tokens.userId)).leftJoin(carts, eq(carts.id, cartId)).where(and(eq(tokens.hash, hash), gt(tokens.expiresAt, now), fromDevice(key)))
   return row
 }
 function sessionOf(row: Awaited<ReturnType<typeof lookUp>>, allow: readonly TokenKind[], now: Date): Session | null {

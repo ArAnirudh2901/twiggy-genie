@@ -3,7 +3,7 @@ import type { PgTable } from 'drizzle-orm/pg-core'
 import { sweepIncognito } from './chats'
 import { settleAll } from './referrals'
 import type { Db } from './db/client'
-import { changes, confirmations, oauthCodes, oauthGrants, oauthRefresh, oauthRequests, orders, rateLimits, tokens, traces, users } from './db/schema'
+import { approvals, changes, confirmations, oauthCodes, oauthGrants, oauthRefresh, oauthRequests, orders, rateLimits, tokens, traces, users } from './db/schema'
 
 const BATCH = 2000, PEOPLE = 1000, BUDGET_MS = 40_000
 /** Deletes in small batches, so the job never holds many locks and never runs into the query timeout. What does not fit into one night is left for the next. */
@@ -31,6 +31,7 @@ export async function sweep(db: Db, now = new Date()) {
     refresh: await purge(db, until, oauthRefresh, sql`${oauthRefresh.expiresAt} < ${ago(0)}`),
     apps: await purge(db, until, oauthGrants, sql`${oauthGrants.expiresAt} < ${ago(0)}`),
     changes: await purge(db, until, changes, sql`${changes.createdAt} < ${ago(90)}`),
+    approvals: await purge(db, until, approvals, sql`${approvals.createdAt} < ${ago(90)}`),
     traces: await purge(db, until, traces, sql`${traces.createdAt} < ${ago(30)}`),
     // Test users live as long as their two-day token.
     evalUsers: await purge(db, until, users, sql`${users.isEval} and ${users.createdAt} < ${ago(3)}`, PEOPLE),

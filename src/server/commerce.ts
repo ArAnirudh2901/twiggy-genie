@@ -138,8 +138,17 @@ export async function previewOrder(db: Db, s: Shopper, now = new Date(), offerCo
 }
 export type PlaceResult = { status: 'placed'; order: OrderView } | { status: 'second_confirmation_required'; confirmationId: string; expiresAt: Date; total: number; reasons: StepUpReason[] }
 
-/** The only code that creates an order. The id must be this user's, unexpired, unused, and match its own cart exactly as previewed. */
-export async function placeOrder(db: Db, user: User, confirmationId: string, now = new Date()): Promise<PlaceResult> {
+/** Says why a bill cannot be placed. */
+export function whyNot(c?: Pick<typeof confirmations.$inferSelect, 'usedAt' | 'orderId'>): AppError {
+  if (!c) return new AppError('CONFIRMATION_INVALID', 'That confirmation id is not valid. Call preview_order, show the user the result, and use the id it returns.')
+  if (c.usedAt) return new AppError('CONFIRMATION_USED', c.orderId ? `That confirmation was already used for order ${c.orderId}. No second order was placed.` : 'That confirmation was already used. Use the newest id or preview again.', c.orderId ? { order_id: c.orderId } : {})
+  return new AppError('CONFIRMATION_EXPIRED', 'That confirmation has expired. Preview the order again.')
+}
+/**
+ * The only code that creates an order. The id must be this user's, unexpired, unused, and match its own cart exactly as previewed.
+ * Requests come through `placeFor`, which stops an app that has no approval. `sure` means that the person already said both yeses on our page.
+ */
+export async function placeOrder(db: Db, user: User, confirmationId: string, now = new Date(), sure = false): Promise<PlaceResult> {
   // Safe to repeat: the confirmation id works once, so an order that did get through is found, not placed again.
   return steady(() => atomic(db, async (tx, last) => {
     const mine = and(eq(confirmations.id, confirmationId), eq(confirmations.userId, user.id))
@@ -153,13 +162,11 @@ export async function placeOrder(db: Db, user: User, confirmationId: string, now
     ])
     if (!c) {
       const [old] = await tx.select().from(confirmations).where(mine)
-      if (!old) throw new AppError('CONFIRMATION_INVALID', 'That confirmation id is not valid. Call preview_order, show the user the result, and use the id it returns.')
-      if (old.usedAt) throw new AppError('CONFIRMATION_USED', old.orderId ? `That confirmation was already used for order ${old.orderId}. No second order was placed.` : 'That confirmation was already used. Use the newest id or preview again.', old.orderId ? { order_id: old.orderId } : {})
-      throw new AppError('CONFIRMATION_EXPIRED', 'That confirmation has expired. Preview the order again.')
+      throw whyNot(old)
     }
     const fresh = snapshot({ user, cart: cart!, ...(cart!.incognito ? { orders: 0, coupon: false } : n!) }, c.snapshot.offer?.code, c.snapshot.kmph ?? null)
     if (c.cartVersion !== cart!.version || JSON.stringify(fresh) !== JSON.stringify(canonical(c.snapshot))) throw new AppError('CART_CHANGED', 'The cart or profile changed after this bill was made. Preview the order again for a new bill.')
-    if (c.reasons.length && c.step === 1) {
+    if (c.reasons.length && c.step === 1 && !sure) {
       const id = newConfirmation(), expiresAt = new Date(now.getTime() + CONFIRMATION_TTL_MS)
       await last(tx.insert(confirmations).values({ id, userId: user.id, cartId: c.cartId, cartVersion: c.cartVersion, snapshot: c.snapshot, reasons: c.reasons, step: 2, expiresAt }))
       return { status: 'second_confirmation_required', confirmationId: id, expiresAt, total: fresh.total, reasons: c.reasons }
@@ -191,7 +198,7 @@ function orderView(o: Omit<typeof orders.$inferSelect, 'userId' | 'private' | 'c
     timeline: [...events].sort((a, b) => a.at.getTime() - b.at.getTime() || rank(a.status) - rank(b.status)).map(e => ({ status: e.status, at: e.at.toISOString(), done: e.at <= now })),
   }
 }
-const itemsOf = sql<{ name: string; qty: number }[]>`(select coalesce(json_agg(json_build_object('name', i.name, 'qty', i.qty) order by i.line), '[]') from order_items i where i.order_id = orders.id)`
+export const itemsOf = sql<{ name: string; qty: number }[]>`(select coalesce(json_agg(json_build_object('name', i.name, 'qty', i.qty) order by i.line), '[]') from order_items i where i.order_id = orders.id)`
 const eventsOf = sql<{ status: OrderEvent['status']; at: number }[]>`(select coalesce(json_agg(json_build_object('status', e.status, 'at', (extract(epoch from e.at) * 1000)::float8)), '[]') from order_events e where e.order_id = orders.id)`
 const orderRow = { ...getTableColumns(orders), items: itemsOf, events: eventsOf }
 const datesOf = (events: { status: OrderEvent['status']; at: number }[]): OrderEvent[] => events.map(e => ({ status: e.status, at: new Date(e.at) }))
@@ -218,6 +225,8 @@ export async function trackOrder(db: Db, userId: string, orderId?: string, now =
   if (!o) throw new AppError('NOT_FOUND', orderId ? 'No order of yours has that id.' : 'There are no orders yet.')
   return o
 }
+export const tooLate = (status: string) => new AppError('TOO_LATE', status === 'DELIVERED' ? 'That order was already delivered.' : 'The kitchen has started cooking, so the order can no longer be cancelled.', { status })
+/** Requests come through `cancelFor`, for the same reason as orders. */
 export async function cancelOrder(db: Db, userId: string, orderId: string, now = new Date()) {
   return steady(() => atomic(db, async (tx, last) => {
     // The stages are read by a query of their own, after the lock, so a cancellation that got in first is seen.
@@ -225,7 +234,7 @@ export async function cancelOrder(db: Db, userId: string, orderId: string, now =
     if (!locked || !o) throw new AppError('NOT_FOUND', 'No order of yours has that id.')
     const { items, events, ...row } = o, stages = datesOf(events), status = statusAt(stages, now)
     if (status === 'CANCELLED') return orderView(row, items, stages, now)
-    if (!canCancel(status)) throw new AppError('TOO_LATE', status === 'DELIVERED' ? 'That order was already delivered.' : 'The kitchen has started cooking, so the order can no longer be cancelled.', { status })
+    if (!canCancel(status)) throw tooLate(status)
     await last(tx.delete(orderEvents).where(and(eq(orderEvents.orderId, orderId), gt(orderEvents.at, now))), tx.insert(orderEvents).values({ orderId, status: 'CANCELLED', at: now }),
       // A coupon spent on a cancelled order can be used again.
       tx.update(coupons).set({ usedAt: null, orderId: null }).where(eq(coupons.orderId, orderId)))

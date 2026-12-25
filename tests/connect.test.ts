@@ -58,6 +58,8 @@ describe('an app connects through the browser', () => {
     await use('add_to_cart', { dish_id: first.id, quantity: 1 }); expect((await use('preview_order')).error).toMatchObject({ code: 'ADDRESS_NEEDED' })
     expect((await call({ path: 'api/place', method: 'PUT', cookie, body: { address: 'Flat 4, Lake Road', lat: 12.97, lng: 77.59 } })).status).toBe(200)
     const bill = await use('preview_order'); expect(bill.delivery_address).toContain('Flat 4, Lake Road')
+    const waits = await use('place_order', { confirmation_id: bill.confirmation_id }); expect(waits).toMatchObject({ status: 'waiting_for_user', order: null }); expect((await use('track_order')).error.code).toBe('NOT_FOUND')
+    const { approval } = (await call({ path: 'api/me', cookie })).json; expect(approval).toMatchObject({ app: 'Desk app (this computer)', action: 'place', total: bill.total }); expect((await call({ path: 'api/approve', method: 'POST', cookie, body: { id: approval.id, allow: true } })).status).toBe(200)
     const order = await use('place_order', { confirmation_id: bill.confirmation_id }); expect(order.status).toBe('placed'); expect((await use('track_order')).order_id).toBe(order.order.order_id)
     await agent.close()
   }, 30_000)

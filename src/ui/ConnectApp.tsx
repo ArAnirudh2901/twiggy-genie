@@ -49,7 +49,7 @@ export function ConnectApp({ google }: { google: boolean }) {
   return (
     <Frame title={`Let ${app} order for you?`}>
       <p>You are logged in as <b>{ask!.user.email}</b>. If you say yes, this app can:</p>
-      <ul className="terms"><li>search food, fill a tiffin, and place or cancel orders as you</li><li>see your orders, food rules and delivery address</li><li>make your food rules stricter at once. Anything looser, and any new address, waits for your yes on this site</li></ul>
+      <ul className="terms"><li>search food and fill a tiffin</li><li>ask to place or cancel an order, which happens only after you approve it on this site</li><li>see your orders, food rules and delivery address</li><li>make your food rules stricter at once. Anything looser, and any new address, waits for your yes on this site</li></ul>
       <p>It never sees your password. You can end the connection in your profile at any time.</p>
       <p className="warn">The app calls itself “{app}”, and Twiggy cannot check that. Say yes only if you started this yourself. You go back to {ask!.app.host === 'this computer' ? <b>a program on this computer</b> : <b>{ask!.app.host}</b>}.</p>
       {error}

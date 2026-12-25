@@ -49,4 +49,6 @@ export const profileOut = z.object({
   saved_places: z.array(z.object({ number: z.number(), address: z.string(), city: z.string(), recipient: z.string().nullable(), in_use: z.boolean() })), liked: z.array(z.object({ dish_id: z.string(), name: z.string() })), disliked: z.array(z.object({ dish_id: z.string(), name: z.string() })),
 })
 export const changeOut = z.object({ changed: z.array(z.string()).describe('What is already in force'), waiting_for_user: z.array(z.string()).describe('What the user still has to allow on the website'), approve_at: z.string().nullable(), message: z.string(), profile: profileOut })
-export const placeOut = z.object({ status: z.enum(['placed', 'second_confirmation_required']), order: orderOut.nullable(), confirmation_id: z.string().nullable(), expires_at: z.string().nullable(), message: z.string() })
+const approveAt = z.string().optional().describe('Where the user approves it. Give them this link and do not open it yourself.')
+export const placeOut = z.object({ status: z.enum(['placed', 'second_confirmation_required', 'waiting_for_user']), order: orderOut.nullable(), confirmation_id: z.string().nullable(), expires_at: z.string().nullable(), message: z.string(), approve_at: approveAt })
+export const cancelOut = orderOut.extend({ message: z.string().optional(), approve_at: approveAt })

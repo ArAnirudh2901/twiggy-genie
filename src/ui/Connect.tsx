@@ -19,13 +19,13 @@ export function Connect({ member, onSignUp }: { member: boolean; onSignUp: () =>
   const [app, setApp] = useState<(typeof APPS)[number]>('Claude'), [token, setToken] = useState(''), [error, setError] = useState(''), url = `${location.origin}/mcp`, header = `Bearer ${token}`
   return (
     <div className="connect">
-      <p>Order from the AI app you already use. It opens a page here, you log in and say yes, and that is all.</p>
+      <p>Order from the AI app you already use. It opens a page here, and you log in and say yes. An order it wants to place or cancel then waits until you approve it on this site.</p>
       {!member && <><p className="warn">You need an account first, because nobody could get back into a guest’s.</p><button className="btn primary wide" onClick={onSignUp}>Sign up</button></>}
       <fieldset className="field"><legend>Which app?</legend><div className="picks">{APPS.map(a => <label key={a} className="pick"><input type="radio" name="app" checked={a === app} onChange={() => setApp(a)} /><span>{a}</span></label>)}</div></fieldset>
       <Steps key={app} app={app} url={url} />
       <details className="old-way"><summary>My app cannot open a login page</summary>
         <div className="connect">{!token ? <><p>Create a token and paste it into the app. It acts as you until you end it in your profile. A new token switches off the previous one.</p>{error && <p className="error" role="alert">{error}</p>}<button className="btn quiet" onClick={() => void api<{ token: string }>('/api/mcp-token', {}).then(r => setToken(r.token), e => setError(e.message))}>Create token</button></> : <>
-          <p className="warn">Copy it now. It is shown only once, and anyone who has it can order as you.</p>
+          <p className="warn">Copy it now. It is shown only once, and anyone who has it can see your orders and fill your tiffin.</p>
           <Snippet title="Token" code={token} />
           <Snippet title="As a header" code={json({ mcpServers: { twiggy: { url, headers: { Authorization: header } } } })} />
         </>}</div>

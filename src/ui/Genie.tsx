@@ -18,7 +18,7 @@ import { useVoice } from './useVoice'
 // These load when someone reaches for them, so the chat itself opens sooner.
 const getBrowse = () => import('./Browse').then(m => m.Browse), getOrders = () => import('./Orders').then(m => m.Orders), wait = () => <main className="browse"><div className="shelves"><Thinking label="One moment" /></div></main>
 const Browse = dynamic(getBrowse, { loading: wait }), Orders = dynamic(getOrders, { loading: wait })
-const Connect = dynamic(() => import('./Connect').then(m => m.Connect)), YourData = dynamic(() => import('./YourData').then(m => m.YourData)), Places = dynamic(() => import('./Places').then(m => m.Places)), Approve = dynamic(() => import('./Approve').then(m => m.Approve)), Invite = dynamic(() => import('./Invite').then(m => m.Invite)), DeleteAccount = dynamic(() => import('./YourData').then(m => m.DeleteAccount))
+const Connect = dynamic(() => import('./Connect').then(m => m.Connect)), YourData = dynamic(() => import('./YourData').then(m => m.YourData)), Places = dynamic(() => import('./Places').then(m => m.Places)), Approve = dynamic(() => import('./Approve').then(m => m.Approve)), ApproveOrder = dynamic(() => import('./ApproveOrder').then(m => m.ApproveOrder)), Invite = dynamic(() => import('./Invite').then(m => m.Invite)), DeleteAccount = dynamic(() => import('./YourData').then(m => m.DeleteAccount))
 type View = 'chat' | 'browse' | 'orders'
 
 type ToolLine = Extract<GenieEvent, { type: 'tool' }>
@@ -71,7 +71,7 @@ const Trace = ({ m }: { m: Msg }) => (!m.tools?.length && !m.heard?.length ? nul
 ))
 
 export function Genie({ google }: { google: boolean }) {
-  const [me, setMe] = useState<Me | null>(null), [talks, setTalks] = useState<Record<string, Talk>>({}), [at, setAt] = useState(''), [secret, setSecret] = useState<string | null>(null), [gate, setGate] = useState(false), [offline, setOffline] = useState(''), [oops, setOops] = useState(''), [sheet, setSheet] = useState<'tiffin' | 'profile' | 'connect' | 'chats' | 'password' | 'login' | 'keep' | 'delete' | 'place' | 'invite' | 'change' | null>(null), [door, setDoor] = useState<Mode>('guest'), [problem, setProblem] = useState(''), [view, setView] = useState<View>('chat'), [clash, setClash] = useState<Clash | null>(null), [ending, setEnding] = useState(false)
+  const [me, setMe] = useState<Me | null>(null), [talks, setTalks] = useState<Record<string, Talk>>({}), [at, setAt] = useState(''), [secret, setSecret] = useState<string | null>(null), [gate, setGate] = useState(false), [offline, setOffline] = useState(''), [oops, setOops] = useState(''), [sheet, setSheet] = useState<'tiffin' | 'profile' | 'connect' | 'chats' | 'password' | 'login' | 'keep' | 'delete' | 'place' | 'invite' | 'change' | 'approve' | null>(null), [door, setDoor] = useState<Mode>('guest'), [problem, setProblem] = useState(''), [view, setView] = useState<View>('chat'), [clash, setClash] = useState<Clash | null>(null), [ending, setEnding] = useState(false)
   const here = useRef(''), book = useRef(talks), opening = useRef(0), locks = useRef(new Set<string>()), seen = useRef(new Map<string, string>()), log = useRef<HTMLDivElement>(null), stick = useRef(true), field = useRef<HTMLTextAreaElement>(null), spoken = useRef(false)
   book.current = talks
   const talk = talks[at], msgs = talk?.msgs ?? [], busy = talk?.busy ?? false, last = msgs.findLast(m => m.who !== 'news')
@@ -180,11 +180,11 @@ export function Genie({ google }: { google: boolean }) {
     if (said === 'new') setDoor('google'); else if (way) setDoor(way)
     // The last step after Google keeps its address, so a reload does not lose it.
     if (link.has('orders')) setView('orders')
-    if (way || again || link.has('orders') || link.has('profile') || link.has('place') || link.has('invite') || link.has('change') || said && said !== 'new') history.replaceState(null, '', location.pathname)
+    if (way || again || link.has('orders') || link.has('profile') || link.has('place') || link.has('invite') || link.has('change') || link.has('approve') || said && said !== 'new') history.replaceState(null, '', location.pathname)
     setProblem(trouble)
     // The chat this tab had open belongs to the guest, not to the account that came back.
     if (said === 'back' || said === 'linked') { keep(HERE, null); keep(SECRET, null) }
-    setSecret(kept(SECRET)); void load(kept(HERE), true).then(m => { if (!m) return; if (way && !m.user.email) setSheet(way === 'login' ? 'login' : 'keep'); else if (link.has('profile')) setSheet('profile'); else if (link.has('place')) setSheet('place'); else if (link.has('invite')) setSheet('invite'); else if (link.has('change') && !m.change) post(m.chat.id, 'That request has ended. Ask your app to send it again.'); if (again) tryTo(refill(again, m.chat.id, !!m.cart.items.length).then(({ id, note }) => { post(id, note); if (matchMedia('(max-width: 900px)').matches) setSheet('tiffin') })); if (fine && GOOGLE[said]) post(m.chat.id, GOOGLE[said]!); if (said === 'new') history.replaceState(null, '', location.pathname); void first(m) })
+    setSecret(kept(SECRET)); void load(kept(HERE), true).then(m => { if (!m) return; if (way && !m.user.email) setSheet(way === 'login' ? 'login' : 'keep'); else if (link.has('profile')) setSheet('profile'); else if (link.has('place')) setSheet('place'); else if (link.has('invite')) setSheet('invite'); else if (link.has('change') && !m.change || link.has('approve') && !m.approval) post(m.chat.id, 'That request has ended. Ask your app to send it again.'); if (again) tryTo(refill(again, m.chat.id, !!m.cart.items.length).then(({ id, note }) => { post(id, note); if (matchMedia('(max-width: 900px)').matches) setSheet('tiffin') })); if (fine && GOOGLE[said]) post(m.chat.id, GOOGLE[said]!); if (said === 'new') history.replaceState(null, '', location.pathname); void first(m) })
   }; if (finishing()) void fromGoogle().then(arrive); else arrive()
   }, [load]) // eslint-disable-line react-hooks/exhaustive-deps
   const first = async (m: Me) => {
@@ -225,6 +225,9 @@ export function Genie({ google }: { google: boolean }) {
   // An agent asked to change a setting, here or in another app. The person decides on this page.
   const changeId = me?.change?.id
   useEffect(() => { if (changeId) setSheet('change') }, [changeId])
+  // The same for an order that a connected app wants to place or cancel. It comes second, because it cannot wait as long.
+  const approvalId = me?.approval?.id
+  useEffect(() => { if (approvalId) setSheet('approve') }, [approvalId])
   const soonest = (me?.orders ?? []).find(isLive), title = soonest && !talk?.incognito ? `${stageOf(soonest)}: ${soonest.restaurant.name}` : 'Order | Twiggy Genie'
   useEffect(() => { document.title = title }, [title])
 
@@ -315,6 +318,7 @@ export function Genie({ google }: { google: boolean }) {
       {sheet === 'connect' && <Sheet title="Use Twiggy elsewhere" onClose={() => setSheet(null)}><Connect member={!!me.user.email} onSignUp={() => setSheet('keep')} /></Sheet>}
       {sheet === 'place' && <Sheet title="Where should it go?" onClose={() => setSheet(null)}><Places me={me} why={me.user.pinned ? undefined : 'Every order needs an address and its location, so the time you see is right.'} onChange={() => void load(at)} onDone={address => { setSheet(null); void load(at).then(() => { if (cart.items.length && (waiting || !me.user.pinned)) void run({ action: 'bill' }, `Deliver to ${address}`, at); else post(at, `Delivering to ${address}`) }) }} /></Sheet>}
       {sheet === 'invite' && <Sheet title="Invite friends" onClose={() => setSheet(null)}>{me.user.email ? <Invite /> : <div className="setup"><p>Sign up first, so your coupons are kept for you.</p><button className="btn primary" onClick={() => setSheet('keep')}>Sign up</button></div>}</Sheet>}
+      {sheet === 'approve' && me.approval && <Sheet title={me.approval.action === 'place' ? 'Place this order?' : 'Cancel this order?'} onClose={() => setSheet(null)}><ApproveOrder key={me.approval.id} ask={me.approval} onDone={said => { setSheet(null); post(at, said); void load(at) }} /></Sheet>}
       {sheet === 'change' && me.change && <Sheet title="Allow this change?" onClose={() => setSheet(null)}><Approve key={me.change.id} change={me.change} onDone={ok => { setSheet(null); post(at, ok ? 'Your profile is changed.' : 'Nothing was changed.'); void load(at) }} /></Sheet>}
     </div>
   )
