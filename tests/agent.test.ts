@@ -36,6 +36,11 @@ describe('ordering flow', () => {
     const done = await c.say('haan kar do'); expect([done.llm, done.has('order'), await c.placed()]).toEqual([0, true, 1]); expect(done.text).toContain('ho gaya'); await c.say('yes', { text: 'What would you like to eat?' }); expect(await c.placed()).toBe(1)
     const where = await c.say('where is my order?'); expect(where.has('order')).toBe(true); await c.say('cancel my order'); expect((await c.say('yes')).get('order').order.status).toBe('CANCELLED')
   })
+  test('without a model, Genie says when the dishes are not what was asked for', async () => {
+    const down: Step = { fail: 'down' }, near = await (await chat({ diet: 'veg' })).say('veg biryani', down); expect(near.has('options')).toBe(true); expect(near.text).toContain('could not find exactly that')
+    const same = await (await chat({ diet: 'veg' })).say('masala dosa', down); expect(same.has('options')).toBe(true); expect(same.text).toContain('These fit your rules')
+    const later = await (await chat({ diet: 'veg' })).say('veg biryani', { calls: [['search_restaurants', { query: 'veg biryani' }]] }, down); expect(later.has('options')).toBe(true); expect(later.text).toContain('could not find exactly that')
+  })
   test('no, unrelated talk and "yes, but" never place an order', async () => {
     for (const s of ['no', 'yes but add a drink', 'what does yes do?', 'maybe']) { const c = await chat(), d = await found(c); await c.say('that one', add(d.dish_id)); await c.say(s, { text: 'Which dish would you like?' }); expect(await c.placed()).toBe(0) }
     const c = await chat(), d = await found(c); await c.say('that one', add(d.dish_id)); await c.say('tell me more', { text: 'Would you like a dessert too?' }); await c.say('yes', { text: 'Which dish would you like?' }); expect(await c.placed()).toBe(0)

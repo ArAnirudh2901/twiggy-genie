@@ -288,8 +288,8 @@ export async function* runTurn(ctx: TurnContext, input: TurnInput): AsyncGenerat
     outcome = 'backup'; guards.push('model:unavailable')
     const r = search(eater(), { query: text, maxPrice: itemCap ?? session.cart.maxTotal ?? undefined, maxEtaMinutes: session.cart.maxEta ?? undefined, ...(/\b(?:spicy|teekha|tikha)\b/i.test(text) ? { minSpice: 3 } : {}), limit: 4, dishesPerRestaurant: 1 })
     // A plain "yes" to several dishes names none of them, so ask about the same ones again.
-    const cards = found.length ? found.slice(0, 4) : u.affirm && state.options.length ? state.options : r.hits.flatMap(h => h.dishes.map(d => card(d.dish.id, d.eta)!))
-    yield speak(cards.length ? say.backup : say.nothing); if (cards.length) { state.options = cards; shown = true; yield { type: 'options', dishes: cards } }
+    const again = u.affirm && state.options.length > 0, cards = found.length ? found.slice(0, 4) : again ? state.options : r.hits.flatMap(h => h.dishes.map(d => card(d.dish.id, d.eta)!))
+    yield speak(cards.length ? say.backup(found.length ? closest === 'no' : again || r.exactMatch) : say.nothing); if (cards.length) { state.options = cards; shown = true; yield { type: 'options', dishes: cards } }
   }
 
   yield* handle()
