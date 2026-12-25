@@ -153,7 +153,7 @@ Last full run, 24 December 2026 ([raw results](evals/results/all.json)):
 | Turn time handled by code alone | median 7 ms |
 | Cost per task at list price | $0.0008 |
 
-Search, favourites, delivery times and the address rule changed after that run. The tests cover those changes, a new live run does not yet.
+Search, favourites, delivery times, the address rule and the way earlier messages reach the model changed after that run. The tests cover those changes, a new live run does not yet.
 
 Results move with Gemini. Earlier full runs the same day, on older code, passed 19, 18 and 17 of 19. The 17 came during a short Gemini outage: Genie fell back to its own search, and the scripted replies no longer matched what it asked. No run placed a wrong order. Median turn times in those runs were between 1.1 s and 3.4 s.
 
@@ -261,7 +261,7 @@ What stays visible in both cases:
 - **Hinglish and Hindi**: limits and allergies are read by code in both scripts.
 - **Group orders**: share a link, and friends add their own dishes under their own diet. A friend can change only their own dishes. The host confirms and pays.
 - **Accounts**: order as a guest, or sign up with an email and a password. Log in and log out from the landing page or the app. A guest who signs up keeps the same chats, orders and tiffin. Changing the password logs out every other browser and every connected app. There is no email service yet, so an email address typed into the form is not verified and a forgotten password cannot be reset.
-- **Backup AI**: with `GROQ_API_KEY` set, a second company answers when Google is down or refuses the key. Without both, Genie still searches and orders by code.
+- **Backup AI**: with `GROQ_API_KEY` set, a second company answers when Google is down or refuses the key. It continues the same conversation, even in the middle of an answer. Without both, Genie still searches and orders by code.
 - **Settings by chat**: "add peanut to my allergies" or "set my usual budget to 400" opens a page with the old and the new value next to each other. Nothing changes before you press Apply. Code reads the request, not the model.
 - **Following an order**: each order shows its steps with their times, and how long you can still cancel. The Orders page keeps every change of status of your earlier orders.
 - **Passkeys**: your fingerprint, face or screen lock confirms orders from connected apps. In your profile you can add or remove passkeys, or ask for one on every order.
@@ -322,7 +322,7 @@ Vercel and Neon, both free, both in Singapore because Neon has no Mumbai region.
 
 ## Privacy and limits
 
-- Genie sends Gemini, or Groq when it stands in, what you type or say, your food rules, your cart and the dishes found. It never sends your name, email or address. On the free tier Google may use that content to improve its products.
+- Genie sends Gemini, or Groq when it stands in, what you type or say, your food rules, your cart and the dishes found. It never adds your name, email or address, and it takes out email addresses and Indian mobile numbers that you type. On the free tier Google may use that content to improve its products.
 - The area search asks [Photon](https://photon.komoot.io) (OpenStreetMap data) with an area name, or with the spot of someone who shares their location to have the address filled in. A house number is filled in only when the device is sure to within 30 metres, because a wrong one sends the food to the wrong door.
 - Deliveries, restaurants and payments are simulated. No money moves.
 - Allergen data comes from the dataset. Genie never says that a dish is safe.

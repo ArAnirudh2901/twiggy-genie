@@ -21,7 +21,7 @@ export default function Page() {
         <li>Counts of requests, to stop abuse. Your network address is stored only as a hash.</li>
       </ul>
       <h2>What the AI sees</h2>
-      <p>Genie sends Google Gemini what you type or say, your food rules, your tiffin and the dishes it found. It does not add your name, email or address, so avoid typing them in the chat. We use Gemini’s free plan, and Google may use that content to improve its products, which can include people reading it.</p>
+      <p>Genie sends Google Gemini what you type or say, your food rules, your tiffin and the dishes it found. It does not add your name, email or address. Email addresses and Indian mobile numbers that you type are taken out first. Anything else you type is sent, so avoid other personal details in the chat. We use Gemini’s free plan, and Google may use that content to improve its products, which can include people reading it.</p>
       <p>If Google does not answer, the same content can go to a second company, Groq, when that backup is switched on.</p>
       <p>Your voice goes to Google, or to Groq as the backup, only while the microphone button is on. In browsers that cannot record, the browser’s maker turns it into text instead. We do not keep the recording.</p>
       <h2>Who else handles it</h2>

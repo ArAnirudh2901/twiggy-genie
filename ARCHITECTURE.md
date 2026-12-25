@@ -89,6 +89,28 @@ Code decides first, so the common cases are instant and predictable:
 
 The model acts without asking permission because adding to a cart is reversible and the bill is the point where the user decides. It asks when a request fits the cart in two ways, when a restaurant does not exist, or when the exact dish is not sold.
 
+## What the model reads
+
+`src/server/agent/context.ts` builds it. The conversation is stored in our database, not at an AI company, and neither the model id nor the key plays a part in choosing it. So a new key, another Gemini model or Groq reads the same conversation as the one before.
+
+| Part, in this order | Content | Most tokens (own estimate) |
+| --- | --- | --- |
+| Rules and tools | Fixed text, first, so a provider can cache it | about 2,000 |
+| Recent talk | Up to the last 6 turns, word for word | 1,000 |
+| `<state>` | Enforced rules, limits, cart, dishes last shown, up to 16 dishes shown before, and older requests shortened to 120 characters | 500 for the older requests |
+| `<results>` | The search that code already ran for this message | one search result |
+| The new message | Always whole | 600 characters |
+| This turn's tool results | Newest first, older ones shortened by whole lines | 1,800 |
+
+- **A switch in the middle of an answer** keeps the tool calls and their results. The thinking and signatures of the first model are left out for the next one, because they are private to the model that wrote them. The same model gets its own back unchanged.
+- **Old facts are checked again.** A dish shown before the user mentioned an allergy, or moved to another city, goes through the same gate as an order. If it fails, the model gets neither its id nor its name.
+- **Some messages never reach a model:** blocked attacks, and requests to change a name, an address or another setting. They stay visible in the chat. Without this, an attack that was stopped once would arrive one message later as history.
+- **Older requests are shortened by code, not by a model.** That costs no call and cannot invent anything. The price is that Genie's own older replies are dropped, and a detail after the first 120 characters of an old message is lost.
+- A chat keeps its last 30 turns. Limits the user stated live on the cart, so they hold for as long as the order does.
+- After a new key, the old key's refusals no longer count, so it is tried at once.
+
+`tests/context.test.ts` runs the real Google and Groq packages with only the network replaced, and compares what each company would receive.
+
 ## How prices work
 
 `src/domain/offers.ts` is the only place that knows an offer. The cart, the bill, Browse, the planner, MCP and REST all call the same `bill()`.

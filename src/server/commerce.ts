@@ -48,6 +48,10 @@ function find(dishId: string) {
   if (!dish || !restaurant) throw new AppError('NOT_FOUND', `No dish has the id ${dishId.slice(0, 20)}. Use an id from search_restaurants or get_menu.`)
   return { dish, restaurant }
 }
+/** The same gate as a plain question, for a dish that was shown before a rule or the city changed. */
+export function mayOrder(user: User, cart: Rules, dishId: string): boolean {
+  try { const { dish, restaurant } = find(dishId); assertServable(user, cart, dish, restaurant); return true } catch (e) { if (e instanceof AppError) return false; throw e }
+}
 export interface CartView {
   restaurant: { id: string; name: string } | null; items: { dish_id: string; name: string; quantity: number; unit_price: number; line_total: number; veg_type: string; spice_level: number; allergens: string[]; added_by: string | null }[]
   /** `total` is the menu price. `to_pay` is the price with the best offer, which `offer` names. */

@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { getDish, getRestaurant, twinsOf } from '@/domain/catalog'
+import type { Memory } from './agent/context'
 import type { Session, User } from './auth'
 import { isLive, readOrders, recentOrders, type OrderView } from './commerce'
 import { together, type Db } from './db/client'
@@ -59,6 +60,6 @@ export async function takeout(db: Db, { user }: Pick<Session, 'user'>, now = new
     made_at: now.toISOString(),
     profile: { name: user.name, email: user.email, logs_in_with: user.googleId ? 'Google' : user.passwordHash ? 'password' : 'guest', diet: user.diet, allergens: user.allergens, kitchens: user.kitchen, city: user.city, address: user.address, latitude: user.lat, longitude: user.lng, delivering_to: user.recipient, saved_addresses: user.places, usual_budget: user.budget, invitation_code: user.referralCode, joined: user.createdAt.toISOString() },
     loved: names(user.loved), not_again: names(user.disliked), orders: placed, connected_apps: apps, invitation_coupons: earned, passkeys: keys, passkey_for_every_order: user.passkeyAlways, incognito_orders_not_listed: hidden!.n,
-    chats: talks.map(t => ({ title: t.title, last_used: t.last_used.toISOString(), messages: (t.state as { history?: unknown[] }).history ?? [] })), week_plan: planned.map(p => ({ ...p, dish: getDish(p.dish)?.name ?? p.dish })),
+    chats: talks.map(t => ({ title: t.title, last_used: t.last_used.toISOString(), messages: ((t.state as Partial<Memory>).history ?? []).map(({ role, text }) => ({ role, text })), dishes_shown: names((t.state as Partial<Memory>).seen ?? []) })), week_plan: planned.map(p => ({ ...p, dish: getDish(p.dish)?.name ?? p.dish })),
   }
 }

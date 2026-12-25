@@ -17,8 +17,8 @@ export const PRICE: Record<string, [number, number]> = { 'gemini-3.5-flash-lite'
 type Provider = 'google' | 'groq'
 const KEY: Record<Provider, () => string | undefined> = { google: () => process.env.GEMINI_API_KEY?.trim(), groq: () => process.env.GROQ_API_KEY?.trim() }
 const google = createGoogle({ apiKey: () => KEY.google() ?? '' })
-let groq: ReturnType<typeof createGroq> | undefined
-const backup = () => (groq ??= createGroq({ apiKey: KEY.groq() }))
+let groq: { key?: string; api: ReturnType<typeof createGroq> } | undefined
+const backup = () => { const key = KEY.groq(); if (!groq || groq.key !== key) groq = { key, api: createGroq({ apiKey: key }) }; return groq.api }
 const googleModels = (): ModelSpec[] => (KEY.google() ? GOOGLE.map(id => ({ id, model: google(id), options: { google: { thinkingConfig: { thinkingLevel: id.includes('lite') ? 'minimal' : 'low' } } } })) : [])
 export const defaultModels = (): ModelSpec[] => [...googleModels(), ...(KEY.groq() ? GROQ.map(id => ({ id, model: backup()(id), room: 1200, options: { groq: { reasoningEffort: 'low' } } })) : [])]
 export const defaultEars = (): (ModelSpec | EarSpec)[] => [...googleModels().slice(0, 3), ...(KEY.groq() ? EARS.map(id => ({ id, ear: backup().transcription(id) })) : [])]
@@ -26,14 +26,16 @@ export const defaultEars = (): (ModelSpec | EarSpec)[] => [...googleModels().sli
 const SECOND = 1000, MINUTE = 60 * SECOND, HOUR = 60 * MINUTE
 const providerOf = (id: string): Provider | null => (id.startsWith('gemini') ? 'google' : GROQ.includes(id) || EARS.includes(id) ? 'groq' : null)
 const downUntil = new Map<string, number>()
-const until = (name: string | null) => (name && downUntil.get(name)) || 0
+/** Counted per key, so a new key starts clean instead of waiting for the old one's refusal to pass. */
+const slot = (name: string) => { const p = name in KEY ? (name as Provider) : providerOf(name); return p ? `${name} ${KEY[p]()}` : name }
+const until = (name: string | null) => (name && downUntil.get(slot(name))) || 0
 export const isDown = (id: string) => Math.max(until(id), until(providerOf(id))) > Date.now()
 /** Skips a model for a while. A refused key counts for every model of that company, so nobody waits for the same refusal again. */
 export function markDown(id: string, error: unknown) {
   const e = error as { message?: string; statusCode?: number; responseBody?: unknown; responseHeaders?: Record<string, string> } | undefined, text = String(e?.message ?? error) + JSON.stringify(e?.responseBody ?? '')
   const refused = e?.statusCode === 401 || /API_KEY_INVALID|API key not valid|PERMISSION_DENIED|UNAUTHENTICATED|invalid[ _]api[ _]key/i.test(text), gone = e?.statusCode === 404 || /model_not_found|decommissioned/i.test(text)
   const asked = Number(e?.responseHeaders?.['retry-after']), ms = refused ? 5 * MINUTE : gone || /per ?day|PerDay/i.test(text) ? HOUR : asked > 0 ? Math.min(asked * SECOND, HOUR) : /429|quota|rate/i.test(text) ? 45 * SECOND : 15 * SECOND
-  downUntil.set((refused && providerOf(id)) || id, Date.now() + ms)
+  downUntil.set(slot((refused && providerOf(id)) || id), Date.now() + ms)
   log(refused ? 'error' : 'warn', refused ? 'AI key refused' : 'model skipped', { model: id, seconds: Math.round(ms / SECOND), why: text.slice(0, 160) })
 }
 
