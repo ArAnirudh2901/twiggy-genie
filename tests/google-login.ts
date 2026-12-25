@@ -18,6 +18,12 @@ export async function start(key: Key, o: { cookie?: string; keep?: boolean; requ
   const r = await call({ path: 'api/auth/google/start', method: 'POST', key, cookie: o.cookie, body: { keep: o.keep, request: o.request } }), q = new URL(r.json.url).searchParams
   return { state: q.get('state')!, nonce: q.get('nonce')!, cookies: jar.size }
 }
+/** An app that waits for the person's answer. Gives the id of its request. */
+export async function appWaiting() {
+  const back = 'https://claude.ai/api/mcp/auth_callback', { client_id } = (await call({ path: 'oauth/register', method: 'POST', key: null, body: { client_name: 'Test app', redirect_uris: [back] } })).json
+  const r = await call({ path: 'oauth/authorize', key: null, url: `/oauth/authorize?${new URLSearchParams({ client_id, redirect_uri: back, response_type: 'code', code_challenge: 'c'.repeat(43), code_challenge_method: 'S256' })}` })
+  return new URL(r.headers.get('location')!, 'http://localhost:3000').searchParams.get('request')!
+}
 /** Google sends the browser back. A browser that follows a link cannot sign, so this step carries no proof and logs nobody in. */
 export async function land(s: { state: string; nonce: string }, g: Who, o: { state?: string; nonce?: string } = {}) {
   const code = randomUUID(); codes.set(code, { iss: 'https://accounts.google.com', aud: 'client-1', exp: Math.floor(Date.now() / 1000) + 600, nonce: o.nonce ?? s.nonce, email_verified: true, ...g })

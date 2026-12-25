@@ -18,7 +18,7 @@ export function ConnectApp({ google }: { google: boolean }) {
     try { const a = await api<Ask>(`/api/connect?request=${request}`, undefined, 'GET', null); setAsk(a); if (a.user.email) return setStage('ask'); setMe(await api<Me>('/api/me', undefined, 'GET', null)); setStage('login') } catch (e) {
       if (!(e instanceof ApiError && e.status === 401)) { setNote((e as Error).message); return setStage('dead') }
       // Straight to Google the first time. Somebody who came back without a login gets to choose.
-      if (google && !how) try { return await toGoogle({ request }) } catch (x) { setNote((x as Error).message) }
+      if (google && !how) try { return await toGoogle({ request }) } catch (x) { setNote((x as Error).message); if (x instanceof ApiError && x.status === 404) return setStage('dead') }
       setStage('login')
     }
   }, [google])

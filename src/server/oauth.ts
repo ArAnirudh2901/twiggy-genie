@@ -13,7 +13,7 @@ import { log } from './log'
 /** Signing in to /mcp from Claude, Cursor and other apps: OAuth 2.1 with PKCE, as the MCP specification asks. Every address here comes from SITE and never from a request header. */
 export const RESOURCE = `${SITE}/mcp`, SCOPE = 'mcp', RESOURCE_META = `${SITE}/.well-known/oauth-protected-resource/mcp`
 const MINUTE = 60_000, DAY = 86_400_000
-export const REQUEST_MS = 20 * MINUTE, CODE_MS = MINUTE, REFRESH_MS = 30 * DAY, GRANT_MS = 90 * DAY, ACCESS_S = 3600
+export const REQUEST_MS = 20 * MINUTE, CODE_MS = 5 * MINUTE, REFRESH_MS = 30 * DAY, GRANT_MS = 90 * DAY, ACCESS_S = 3600
 const GRACE_MS = 30_000, MOST_CHILDREN = 3, MOST_GRANTS = 20
 const secret = (kind: 'refresh' | 'code') => `twg_${kind}_${randomBytes(32).toString('base64url')}`
 
@@ -111,7 +111,7 @@ export async function readRequest(db: Db, id: string, now = new Date()) {
   if (!r) throw tooLate()
   return r
 }
-/** The person's answer. It counts once. A yes makes the connection and a code that works for one minute. Returns where the browser goes next. */
+/** The person's answer. It counts once. A yes makes the connection and a code that works for five minutes, because in some apps the person has to copy it by hand. Returns where the browser goes next. */
 export async function decide(db: Db, userId: string, id: string, allow: boolean, now = new Date()): Promise<string> {
   const code = secret('code')
   const r = await atomic(db, async tx => {

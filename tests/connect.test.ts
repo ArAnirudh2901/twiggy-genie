@@ -180,9 +180,10 @@ describe('codes', () => {
     // The right secret a second time means that two parties have everything, so the connection ends.
     expect((await c.redeem()).json.error).toBe('invalid_grant'); expect(await works(t.access_token)).toBe(false)
   })
-  test('a code ends after a minute', async () => {
+  test('a code can be copied by hand, and ends after five minutes', async () => {
     const p = await person('Late'), id = await newApp(), k = pkce(), code = new URL((await answer(p, requestIn(await ask(id, k.challenge)))).json.url).searchParams.get('code')!
     await expect(swapCode(db, { code, clientId: id, verifier: k.verifier }, new Date(Date.now() + CODE_MS + 1000))).rejects.toThrow('ended')
+    expect((await swapCode(db, { code, clientId: id, verifier: k.verifier }, new Date(Date.now() + 4 * 60_000))).access_token).toBeTruthy()
   })
   test('a form with a field twice, JSON, or a missing field is refused in OAuth words', async () => {
     const c = await connect(await person('Form')), r = (body: string, type = 'application/x-www-form-urlencoded') => load('oauth/token').then(m => m.POST!(new Request('http://localhost:3000/oauth/token', { method: 'POST', body, headers: { 'content-type': type, 'x-forwarded-for': '10.70.0.1' } }), { params: Promise.resolve({}) })).then(async x => [x.status, (await x.json()).error])

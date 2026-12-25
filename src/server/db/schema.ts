@@ -53,7 +53,7 @@ export const oauthRequests = pgTable('oauth_requests', {
   idHash: text('id_hash').primaryKey(), clientId: text('client_id').notNull(), clientName: text('client_name').notNull(), clientHost: text('client_host').notNull(),
   redirectUri: text('redirect_uri').notNull(), state: text('state'), codeChallenge: text('code_challenge').notNull(), expiresAt: at('expires_at').notNull(), decidedAt: at('decided_at'),
 }, t => [index('oauth_requests_expires').on(t.expiresAt)])
-/** A one-time code, good for a minute. Used ones are kept for a day, so a second use is noticed. */
+/** A one-time code, good for five minutes. Used ones are kept for a day, so a second use is noticed. */
 export const oauthCodes = pgTable('oauth_codes', {
   hash: text('hash').primaryKey(), grantId: uuid('grant_id').notNull().references(() => oauthGrants.id, { onDelete: 'cascade' }), clientId: text('client_id').notNull(), redirectUri: text('redirect_uri').notNull(), codeChallenge: text('code_challenge').notNull(),
   expiresAt: at('expires_at').notNull(), usedAt: at('used_at'),

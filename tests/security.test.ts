@@ -3,12 +3,12 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { eq } from 'drizzle-orm'
-import { authenticate, evalProfile, createEvalUser } from '@/server/auth'
+import { authenticate, evalProfile, createEvalUser, hashToken } from '@/server/auth'
 import type { Db } from '@/server/db/client'
 import { emailKey, spend } from '@/server/limits'
-import { oauthGrants, orders, tokens, users } from '@/server/db/schema'
+import { oauthGrants, oauthRequests, orders, tokens, users } from '@/server/db/schema'
 import { call, first, HOME, keyOf, load, mcp, newKey, order, person, prove, rest, second, useTool, type Person } from './browser'
-import { comeBack, finish, googlePerson, land, start, who } from './google-login'
+import { appWaiting, comeBack, finish, googlePerson, land, start, who } from './google-login'
 import { openTestDb } from './db'
 
 /** Attacks only. A is the victim and B the attacker, who has a normal account. Every one of these must fail. */
@@ -65,15 +65,20 @@ describe('a stolen link', () => {
     const mine = await call({ path: 'api/auth/google', method: 'POST', key: a, cookies: { twiggy_google_new: ok.pending! }, body: { diet: 'nonveg', allergens: [], city: 'Pune' } }), back = await comeBack(a, await start(a), g); expect(mine.session).toBeDefined(); expect(back.to).toBe('/genie?google=back'); expect((await me({ cookie: back.session, key: thief })).status).toBe(401); expect((await me({ cookie: back.session, key: a })).status).toBe(200)
   })
   test('Google login needs no cookie on the way: tabs do not disturb each other, and a late return still knows the app', async () => {
-    const b = newKey(), g = who('Tabs'), request = 'a'.repeat(43), one = await start(b, { request }), two = await start(b, { request: 'b'.repeat(43) }), back = await land(one, g); expect([one.cookies, two.cookies, back.cookies]).toEqual([0, 0, 0])
+    const b = newKey(), g = who('Tabs'), request = await appWaiting(), other = await appWaiting(), one = await start(b, { request }), two = await start(b, { request: other }), back = await land(one, g); expect([one.cookies, two.cookies, back.cookies]).toEqual([0, 0, 0])
     // The code never stands in the part of the address that servers see.
-    expect(back.to.split('#')[0]).toBe(`/connect?request=${request}&google=finish`); expect((await finish(b, back.to)).to).toBe(`/connect?request=${request}&google=new`); expect((await comeBack(b, two, g)).to).toBe(`/connect?request=${'b'.repeat(43)}&google=new`)
+    expect(back.to.split('#')[0]).toBe(`/connect?request=${request}&google=finish`); expect((await finish(b, back.to)).to).toBe(`/connect?request=${request}&google=new`); expect((await comeBack(b, two, g)).to).toBe(`/connect?request=${other}&google=new`)
     const late = await start(b, { request }), now = Date.now(), clock = spyOn(Date, 'now').mockImplementation(() => now + 21 * 60_000); try { expect((await comeBack(b, late, g)).to).toBe(`/connect?request=${request}&google=expired`) } finally { clock.mockRestore() }
     const no = await call({ path: 'api/auth/google/callback', url: `/api/auth/google/callback?${new URLSearchParams({ state: one.state, error: 'access_denied' })}`, key: null }); expect(no.headers.get('location')).toBe(`/connect?request=${request}&google=cancelled`)
   })
   test('after Google the person can only land on our own page', async () => {
     for (const request of ['https://evil.example', '//evil.example', '/\\evil.example', '../../x', 'a'.repeat(42), `${'a'.repeat(43)}&x=1`]) expect([request, (await call({ path: 'api/auth/google/start', method: 'POST', body: { request } })).status]).toEqual([request, 400])
-    const k = newKey(), r = await comeBack(k, await start(k, { request: 'a'.repeat(43) }), who('Land')); expect(r.to).toBe(`/connect?request=${'a'.repeat(43)}&google=new`)
+    const k = newKey(), request = await appWaiting(), r = await comeBack(k, await start(k, { request }), who('Land')); expect(r.to).toBe(`/connect?request=${request}&google=new`)
+  })
+  test('nobody is sent to Google for an app that has stopped waiting', async () => {
+    const go = (request: string) => call({ path: 'api/auth/google/start', method: 'POST', body: { request } }), request = await appWaiting(); expect((await go(request)).status).toBe(200)
+    await db.update(oauthRequests).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(oauthRequests.idHash, hashToken(request)))
+    for (const gone of [request, 'a'.repeat(43)]) { const r = await go(gone); expect(r.status).toBe(404); expect(r.text).toContain('connect again') }
   })
   test('the page addresses of A show B only what is B’s', async () => {
     const a = await person('Pages'), b = await person('Reader'), o = await order(a); for (const url of [`/api/orders/live?ids=${o.id}`]) expect((await call({ path: 'api/orders/live', url, cookie: b.cookie })).json.orders).toEqual([])
