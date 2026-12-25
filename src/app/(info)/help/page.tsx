@@ -17,8 +17,8 @@ export default function Page() {
       <p>Yes. Press the address at the top, choose “For someone else”, and give their name, address and area. Your own address stays saved.</p>
       <h2>How do I get ₹200 for inviting a friend?</h2>
       <p>Share your code from <Link href="/genie?invite">Invite friends</Link>. The coupon is yours when a new friend continues with Google and their first order of ₹299 or more arrives. It takes ₹200 off a bill of ₹499 or more, once, within 60 days. You can earn up to 10 in 30 days.</p>
-      <h2>Can I order from Claude or Cursor?</h2>
-      <p>Yes. Choose “Use Twiggy in Claude or Cursor” in your profile and add the address shown. The app opens a page here, you log in, and you say yes. Say yes only if you started it yourself.</p>
+      <h2>Can I order from Claude, Codex or ChatGPT?</h2>
+      <p>Yes. Choose “Use Twiggy in your AI app” in your profile, pick the app and follow its two steps. The app opens a page here, you log in, and you say yes. Say yes only if you started it yourself.</p>
       <h2>How do I order with friends?</h2>
       <p>Put one dish in the tiffin and press “Order with friends”. The link opens only that tiffin. It works for six hours, or until you make a new one. Your friends can change only what they added themselves.</p>
       <h2>Is a real delivery coming?</h2>

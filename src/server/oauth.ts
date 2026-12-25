@@ -20,7 +20,8 @@ export const resourceMeta = { resource: RESOURCE, authorization_servers: [SITE],
 export const serverMeta = {
   issuer: SITE, authorization_endpoint: `${SITE}/oauth/authorize`, token_endpoint: `${SITE}/oauth/token`, registration_endpoint: `${SITE}/oauth/register`, revocation_endpoint: `${SITE}/oauth/revoke`,
   response_types_supported: ['code'], response_modes_supported: ['query'], grant_types_supported: ['authorization_code', 'refresh_token'], token_endpoint_auth_methods_supported: ['none'], revocation_endpoint_auth_methods_supported: ['none'],
-  code_challenge_methods_supported: ['S256'], scopes_supported: [SCOPE], authorization_response_iss_parameter_supported: true,
+  // Every connection gets a refresh token. ChatGPT expects one only where offline_access is listed.
+  code_challenge_methods_supported: ['S256'], scopes_supported: [SCOPE, 'offline_access'], authorization_response_iss_parameter_supported: true,
 }
 /** An answer in OAuth's own words, which every client understands. */
 export class OAuthError extends Error { constructor(readonly code: 'invalid_request' | 'invalid_grant' | 'invalid_client' | 'unsupported_grant_type' | 'invalid_target' | 'invalid_redirect_uri' | 'invalid_client_metadata' | 'unsupported_response_type' | 'access_denied', message: string) { super(message) } }

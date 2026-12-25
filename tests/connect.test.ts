@@ -59,6 +59,17 @@ describe('an app connects through the browser', () => {
     const order = await use('place_order', { confirmation_id: bill.confirmation_id }); expect(order.status).toBe('placed'); expect((await use('track_order')).order_id).toBe(order.order.order_id)
     await agent.close()
   }, 30_000)
+  test('Claude Code, Codex, ChatGPT and Claude sign in the way each of them asks', async () => {
+    const meta = (await call({ path: '.well-known/oauth-authorization-server', key: null })).json; expect(meta.scopes_supported).toEqual(['mcp', 'offline_access']); expect(meta.authorization_response_iss_parameter_supported).toBe(true)
+    const apps: [string, string, string][] = [['Claude Code', 'http://localhost:60616/callback', 'this computer'], ['Codex', 'http://127.0.0.1:53111/callback', 'this computer'], ['ChatGPT', 'https://chatgpt.com/connector_platform_oauth_redirect', 'chatgpt.com'], ['ChatGPT', 'https://chatgpt.com/connector/oauth/a1B2c3', 'chatgpt.com'], ['Claude', 'https://claude.ai/api/mcp/auth_callback', 'claude.ai']]
+    const p = await person('Everywhere')
+    for (const [name, back, host] of apps) {
+      const id = await newApp([back], name), k = pkce(), request = requestIn(await ask(id, k.challenge, { redirect_uri: back, scope: 'mcp offline_access', resource: 'http://localhost:3000/mcp' })); expect((await call({ path: 'api/connect', url: `/api/connect?request=${request}`, cookie: p.cookie })).json.app).toMatchObject({ name, host })
+      const to = new URL((await answer(p, request)).json.url); expect([to.origin + to.pathname, to.searchParams.get('state'), to.searchParams.get('iss')]).toEqual([back, 's-1', meta.issuer])
+      const got = await swap({ grant_type: 'authorization_code', client_id: id, code: to.searchParams.get('code')!, code_verifier: k.verifier, redirect_uri: back, resource: 'http://localhost:3000/mcp' }); expect(got.json.refresh_token).toBeString(); expect(await works(got.json.access_token)).toBe(true)
+      const next = await swap({ grant_type: 'refresh_token', client_id: id, refresh_token: got.json.refresh_token, scope: 'mcp offline_access' }); expect(await works(next.json.access_token)).toBe(true)
+    }
+  })
   test('the login lists the app, and ending it there stops the app at once', async () => {
     const p = await person('Ways'), c = await connect(p), t = (await c.redeem()).json, ways = () => call({ path: 'api/me/ways', cookie: p.cookie })
     expect(await works(t.access_token)).toBe(true); const [app] = (await ways()).json.apps; expect(app).toMatchObject({ name: 'Test app', host: 'app.example' })

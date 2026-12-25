@@ -28,11 +28,23 @@ Test users come with a delivery spot in their city, and their orders run fast: o
 
 ## Connect an MCP client
 
-As a person, give the app one address, `https://twiggy-genie-mu-mocha.vercel.app/mcp`. It opens Twiggy in the browser, you continue with Google (or a password), and you say yes. In Claude that is Settings, Connectors, add a custom connector. In Claude Code:
+As a person, give the app one address, `https://twiggy-genie-mu-mocha.vercel.app/mcp`. It opens Twiggy in the browser, you continue with Google (or a password), and you say yes.
 
 ```bash
-claude mcp add --transport http twiggy https://twiggy-genie-mu-mocha.vercel.app/mcp   # then /mcp to log in
+# Claude Code
+claude mcp add --transport http --scope user twiggy https://twiggy-genie-mu-mocha.vercel.app/mcp
+claude mcp login twiggy
+
+# Codex (its app and editor extension share this)
+codex mcp add twiggy --url https://twiggy-genie-mu-mocha.vercel.app/mcp
+codex mcp login twiggy
 ```
+
+- **Claude**: Settings, Connectors, add a custom connector.
+- **ChatGPT**: on the website, Plugins, plus button, "Add custom MCP server", OAuth. OpenAI lists this for Business, Enterprise and Edu plans.
+- **Cursor**: `{ "mcpServers": { "twiggy": { "url": "https://twiggy-genie-mu-mocha.vercel.app/mcp" } } }` in `.cursor/mcp.json`.
+
+The whole sign-in was run with the real Claude Code 2.1.355. Codex and ChatGPT were checked against OpenAI's documentation and by tests that use their return addresses, not with the real programs.
 
 This is OAuth 2.1 with PKCE, dynamic client registration and rotating refresh tokens. `tests/connect.test.ts` runs it with the official MCP client library.
 
