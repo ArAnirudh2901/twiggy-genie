@@ -44,16 +44,16 @@ gemini mcp add --transport http --scope user twiggy https://twiggy-genie-mu-moch
 ```
 
 - **Claude**: Settings, Connectors, add a custom connector.
-- **ChatGPT**: on the website, Plugins, plus button, "Add custom MCP server", OAuth. OpenAI lists this for Business, Enterprise and Edu plans.
-- **Cursor**: `{ "mcpServers": { "twiggy": { "url": "https://twiggy-genie-mu-mocha.vercel.app/mcp" } } }` in `.cursor/mcp.json`.
-- **VS Code**: Command Palette, "MCP: Add Server", HTTP, and the address.
+- **ChatGPT**: on the website, Plugins, Add, "Add custom MCP server", OAuth. A Free account had this choice on 25 December 2026. Your plan or an admin may have it switched off.
+- **Cursor**, now called Grok Build: `{ "mcpServers": { "twiggy": { "url": "https://twiggy-genie-mu-mocha.vercel.app/mcp" } } }` in `.cursor/mcp.json`.
+- **VS Code**: Command Palette, "MCP: Add Server", HTTP, and the address. With its default Copilot agent, version 1.151 starts servers only after the first chat message.
 - **Antigravity**: MCP Servers, Add MCP Server, Custom, and the address.
 - **An app that only starts local programs**: `npx -y mcp-remote https://twiggy-genie-mu-mocha.vercel.app/mcp` as the command. It opens the same login page.
 - **An agent with no MCP at all**: import [https://twiggy-genie-mu-mocha.vercel.app/openapi.json](https://twiggy-genie-mu-mocha.vercel.app/openapi.json) as an action or tool, with a token from your profile as the bearer key.
 
 An agent that can neither use MCP nor call a web address cannot connect.
 
-The whole sign-in was run with the real Claude Code 2.1.355. The Google step was run against a stand-in for Google in Chrome 159, in Firefox 161 (normal, private and strict) and in WebKit, the engine of Safari (normal and private), also with two tabs at once and with a link copied to another browser. The real Codex 0.180.0-alpha.5.1, Qwen Code 0.27.0 and mcp-remote 0.19.1 signed in to a local copy. Codex and mcp-remote also ran a search there. Claude, ChatGPT, Cursor, VS Code, Gemini CLI and Antigravity were checked against their documentation or by tests that use their return addresses, not with the real programs.
+The whole sign-in was run with the real Claude Code 2.1.355. The Google step was run against a stand-in for Google in Chrome 159, in Firefox 161 (normal, private and strict) and in WebKit, the engine of Safari (normal and private), also with two tabs at once and with a link copied to another browser. These real programs signed in to a local copy: Codex 0.180.0-alpha.5.1, Gemini CLI 0.74.1, VS Code 1.151.1, the Cursor (Grok Build) agent 2026.12.23, Qwen Code 0.27.0 and mcp-remote 0.19.1. Codex and mcp-remote also ran a search there, and Gemini CLI, VS Code and Cursor loaded all 10 tools. ChatGPT accepted the address, but its login was not finished. Claude and Antigravity were checked against their documentation or by tests that use their return addresses, not with the real programs.
 
 This is OAuth 2.1 with PKCE and rotating refresh tokens. An app says who it is with a published identity document or by dynamic registration. A desktop app may use a link type of its own to come back, except the ones that run code or belong to the system. Clients that only read JSON get JSON instead of a stream, and the tool schemas avoid words that some AI providers refuse. `tests/connect.test.ts` runs it with the official MCP client library.
 
