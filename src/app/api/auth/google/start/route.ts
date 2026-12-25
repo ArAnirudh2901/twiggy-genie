@@ -1,14 +1,12 @@
 import { z } from 'zod'
 import { deviceOf } from '@/server/device'
-import { askGoogle, seal } from '@/server/google'
-import { hold, TICKET } from '@/server/google-steps'
+import { askGoogle } from '@/server/google'
 import { open, originOf } from '@/server/http'
 import { readJson } from '@/server/pipeline'
 
 const input = z.object({ keep: z.boolean().default(false), request: z.string().regex(/^[\w-]{43}$/).nullish() })
-/** Step one: tells the page where to go. The browser's key goes into the sealed ticket, so the login that comes back belongs to this browser. */
+/** Step one: tells the page where to go. The browser's key goes along inside the sealed state, so only this browser can finish. */
 export const POST = open('visitor', async ({ request }) => {
-  const device = deviceOf(request), { keep, request: waiting } = await readJson(request, input), { url, ticket } = askGoogle(originOf(request), { keep, device, request: waiting ?? null })
-  await hold(TICKET, seal('ticket', ticket))
-  return Response.json({ url }, { headers: { 'Cache-Control': 'no-store' } })
+  const { key } = deviceOf(request), { keep, request: waiting } = await readJson(request, input)
+  return Response.json({ url: askGoogle(originOf(request), { keep, key, request: waiting ?? null }) }, { headers: { 'Cache-Control': 'no-store' } })
 })

@@ -41,7 +41,7 @@ export default function Page() {
       <h2>Your choices</h2>
       <p>In <Link href="/genie?profile">your profile</Link> you can change your details, download everything we keep, end any browser or app, or delete the account at once. Our database provider can hold older copies for a short time after that.</p>
       <h2>Cookies</h2>
-      <p>One cookie keeps you logged in. Two short-lived ones carry you through Google login. There are no others. Your browser also keeps a secret key that cannot be copied out of it, so a stolen cookie alone opens nothing.</p>
+      <p>One cookie keeps you logged in. If you are new and use Google login, a second one lasts up to twenty minutes, until you have given your food rules. There are no others. Your browser also keeps a secret key that cannot be copied out of it, so a stolen cookie alone opens nothing.</p>
       <h2>Questions</h2>
       <p>Open an issue on <a href={`${SOURCE}/issues`} rel="noreferrer">GitHub</a>. Issues are public, so leave personal details out.</p>
     </>

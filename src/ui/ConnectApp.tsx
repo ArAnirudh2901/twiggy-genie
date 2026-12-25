@@ -1,14 +1,14 @@
 'use client'
 import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
-import { api, ApiError, toGoogle, type Me } from './api'
+import { api, ApiError, finishing, fromGoogle, toGoogle, type Me } from './api'
 import { Mark, Thinking } from './art'
 import { forgetHere, HERE, keep, known, SECRET } from './session'
 import { Setup, type Mode } from './Setup'
 
 interface Ask { app: { name: string; host: string }; user: { name: string; email: string | null } }
 const PROBLEM: Record<string, string> = { app: 'This app did not say who it is. Go back to it and connect again.', address: 'This app asked to send you to an address it never registered, so we stopped here. Connect again from the app itself.' }
-const GOOGLE: Record<string, string> = { cancelled: 'Google login was cancelled.', busy: 'Too many tries. Wait a few minutes.', failed: 'Google login did not work. Try again, or use your email.', taken: 'That Google account already has a Twiggy account.' }
+const GOOGLE: Record<string, string> = { cancelled: 'Google login was cancelled.', expired: 'That took too long, or started in another browser. Try again.', busy: 'Too many tries. Wait a few minutes.', failed: 'Google login did not work. Try again, or use your email.', taken: 'That Google account already has a Twiggy account.' }
 const Frame = ({ title, children }: { title: string; children: React.ReactNode }) => <main className="gate"><div className="setup"><div className="setup-head"><Mark size={52} /><h1>{title}</h1></div>{children}</div></main>
 
 /** The page an app such as Claude opens. It logs the person in with Google, then asks whether that app may order for them. */
@@ -22,14 +22,14 @@ export function ConnectApp({ google }: { google: boolean }) {
       setStage('login')
     }
   }, [google])
-  useEffect(() => {
+  useEffect(() => { const arrive = () => {
     const q = new URLSearchParams(location.search), request = q.get('request') ?? '', how = q.get('google') ?? '', bad = q.get('problem')
     if (bad || !request) { setNote(PROBLEM[bad ?? 'app'] ?? PROBLEM.app!); return setStage('dead') }
     setId(request); setSaid(how); setNote(GOOGLE[how] ?? '')
     if (how === 'back' || how === 'linked') { keep(HERE, null); keep(SECRET, null) }
     if (how === 'new') return setStage('rules')
     void read(request, how)
-  }, [read])
+  }; if (finishing()) void fromGoogle().then(arrive); else arrive() }, [read])
   const answer = async (allow: boolean) => { setBusy(true); setNote(''); try { const { url } = await api<{ url: string }>('/api/connect', { request: id, allow }, 'POST', null); setStage('done'); location.assign(url) } catch (e) { setNote((e as Error).message) } setBusy(false) }
   const go = async (keepGuest: boolean, leave = false) => { setBusy(true); setNote(''); try { if (leave) { await api('/api/auth/logout', {}, 'POST', null); forgetHere() } await toGoogle({ request: id, keep: keepGuest }) } catch (e) { setNote((e as Error).message); setBusy(false) } }
   const inside = () => { known('member'); keep(HERE, null); keep(SECRET, null); history.replaceState(null, '', `/connect?request=${id}`); setNote(''); setStage('wait'); void read(id, 'done') }

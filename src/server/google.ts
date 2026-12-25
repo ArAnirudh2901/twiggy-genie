@@ -1,4 +1,4 @@
-import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto'
 import { z } from 'zod'
 import { AppError } from './errors'
 import { log } from './log'
@@ -14,30 +14,34 @@ const keys = () => { if (!hasGoogle()) throw new AppError('NOT_FOUND', 'Google l
 const failed = () => new AppError('BAD_LOGIN', 'Google login did not work. Try again.')
 const random = () => randomBytes(32).toString('base64url')
 
-// What the browser holds between two steps. It is signed, so it cannot be changed, and it stops working after ten minutes.
-export const HOLD_SECONDS = 600
-const ticket = z.object({ state: z.string(), nonce: z.string(), verifier: z.string(), keep: z.boolean(), device: z.object({ key: z.string(), label: z.string() }), request: z.string().nullable() })
+// What waits between two steps. It is encrypted, so nobody can read or change it, and it lasts as long as an app waits for its answer.
+export const HOLD_SECONDS = 1200
+/** `key` is the browser that left for Google. The ticket goes along as Google's `state`, so every tab has its own and no cookie can get lost. */
+const ticket = z.object({ nonce: z.string(), verifier: z.string(), keep: z.boolean(), key: z.string(), request: z.string().nullable() })
 const pending = z.object({ sub: z.string(), email: z.string(), name: z.string(), owned: z.boolean(), key: z.string() })
 const KINDS = { ticket, pending }
 type Held<K extends keyof typeof KINDS> = z.infer<(typeof KINDS)[K]>
 export type Ticket = Held<'ticket'>
-const sign = (text: string) => createHmac('sha256', createHash('sha256').update(`twiggy-hold:${keys().secret}`).digest()).update(text).digest()
+const lock = () => createHash('sha256').update(`twiggy-hold:${keys().secret}`).digest()
 export function seal<K extends keyof typeof KINDS>(kind: K, value: Held<K>, now = Date.now()): string {
-  const body = Buffer.from(JSON.stringify({ value, until: now + HOLD_SECONDS * 1000 })).toString('base64url')
-  return `${body}.${sign(`${kind}.${body}`).toString('base64url')}`
+  const iv = randomBytes(12), c = createCipheriv('aes-256-gcm', lock(), iv).setAAD(Buffer.from(kind))
+  const body = Buffer.concat([c.update(JSON.stringify({ value, until: now + HOLD_SECONDS * 1000 })), c.final()])
+  return Buffer.concat([iv, c.getAuthTag(), body]).toString('base64url')
 }
-export function unseal<K extends keyof typeof KINDS>(kind: K, text: string | undefined, now = Date.now()): Held<K> | null {
-  const [body = '', mark = ''] = (text ?? '').split('.'), given = Buffer.from(mark, 'base64url'), right = sign(`${kind}.${body}`)
-  if (given.length !== right.length || !timingSafeEqual(given, right)) return null
-  const { value, until } = JSON.parse(Buffer.from(body, 'base64url').toString()) as { value: unknown; until: number }
+export function unseal<K extends keyof typeof KINDS>(kind: K, text: string | null | undefined, now = Date.now()): Held<K> | null {
+  const all = Buffer.from(text ?? '', 'base64url')
+  if (all.length < 29 || all.length > 4000) return null
+  let open: string
+  try { const d = createDecipheriv('aes-256-gcm', lock(), all.subarray(0, 12), { authTagLength: 16 }).setAAD(Buffer.from(kind)).setAuthTag(all.subarray(12, 28)); open = d.update(all.subarray(28), undefined, 'utf8') + d.final('utf8') } catch { return null }
+  const { value, until } = JSON.parse(open) as { value: unknown; until: number }
   return until > now ? (KINDS[kind].parse(value) as Held<K>) : null
 }
 
 /** Where to send the browser. With `keep`, the person asked to keep what they did as a guest. `request` names an app that is waiting to be connected. */
-export function askGoogle(origin: string, { keep, device, request }: Pick<Ticket, 'keep' | 'device' | 'request'>): { url: string; ticket: Ticket } {
-  const t = { state: random(), nonce: random(), verifier: random(), keep, device, request }
-  const q = new URLSearchParams({ client_id: keys().id, redirect_uri: origin + CALLBACK, response_type: 'code', scope: 'openid email profile', state: t.state, nonce: t.nonce, code_challenge: createHash('sha256').update(t.verifier).digest('base64url'), code_challenge_method: 'S256', prompt: 'select_account' })
-  return { url: `${AUTH}?${q}`, ticket: t }
+export function askGoogle(origin: string, { keep, key, request }: Pick<Ticket, 'keep' | 'key' | 'request'>): string {
+  const t = { nonce: random(), verifier: random(), keep, key, request }
+  const q = new URLSearchParams({ client_id: keys().id, redirect_uri: origin + CALLBACK, response_type: 'code', scope: 'openid email profile', state: seal('ticket', t), nonce: t.nonce, code_challenge: createHash('sha256').update(t.verifier).digest('base64url'), code_challenge_method: 'S256', prompt: 'select_account' })
+  return `${AUTH}?${q}`
 }
 
 const claims = z.object({ iss: z.enum(['https://accounts.google.com', 'accounts.google.com']), aud: z.string(), exp: z.number(), nonce: z.string(), sub: z.string().min(1).max(255), email: z.email().max(200).transform(e => e.toLowerCase()), email_verified: z.literal(true), name: z.string().nullish(), hd: z.string().nullish() })

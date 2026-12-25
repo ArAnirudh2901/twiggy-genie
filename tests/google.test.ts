@@ -19,7 +19,7 @@ const quiet = [spyOn(console, 'warn').mockImplementation(() => {}), spyOn(consol
 const code = async (p: Promise<unknown>) => { try { await p; return 'OK' } catch (e) { if (e instanceof AppError) return e.code; throw e } }
 const answer = (body: unknown, status = 200) => { globalThis.fetch = (async (_: string, init: RequestInit) => { sent = init.body as URLSearchParams; return Response.json(body, { status }) }) as unknown as typeof fetch }
 const jwt = (c: object) => ({ id_token: `x.${Buffer.from(JSON.stringify(c)).toString('base64url')}.y` })
-const from = { keep: false, device: { key: 'k', label: 'Chrome on Mac' }, request: null }
+const from = { keep: false, key: 'k', request: null }
 let n = 0
 const person = (p: Partial<GoogleUser> = {}): GoogleUser => { const id = `${process.pid}-${++n}`; return { sub: `sub-${id}`, email: `g${id}@gmail.com`, name: 'Asha', owned: true, ...p } }
 const rules = evalProfile.parse({ diet: 'jain', allergens: ['peanut'], city: 'Pune' }), form = (email: string) => signUpInput.parse({ ...rules, name: 'P', address: '1 Long Road', email, password: 'a long password' })
@@ -27,15 +27,15 @@ const token = (o: GoogleOutcome) => { if (o.how === 'new') throw new Error('was 
 
 describe('going to Google', () => {
   test('asks for one code that only this browser can use', () => {
-    const { url, ticket } = askGoogle(ORIGIN, { ...from, keep: true }), u = new URL(url), q = u.searchParams
+    const url = askGoogle(ORIGIN, { ...from, keep: true }), u = new URL(url), q = u.searchParams, state = q.get('state')!, ticket = unseal('ticket', state)!
     expect([u.origin + u.pathname, q.get('client_id'), q.get('redirect_uri'), q.get('response_type'), q.get('scope'), q.get('code_challenge_method')]).toEqual(['https://accounts.google.com/o/oauth2/v2/auth', 'client-1', ORIGIN + CALLBACK, 'code', 'openid email profile', 'S256'])
-    expect(q.get('code_challenge')).toBe(createHash('sha256').update(ticket.verifier).digest('base64url')); expect([q.get('state'), q.get('nonce')]).toEqual([ticket.state, ticket.nonce]); expect(url).not.toContain(ticket.verifier); expect(url).not.toContain('secret'); expect(askGoogle(ORIGIN, { ...from, keep: true }).ticket.state).not.toBe(ticket.state)
+    expect(q.get('code_challenge')).toBe(createHash('sha256').update(ticket.verifier).digest('base64url')); expect(ticket).toMatchObject({ ...from, keep: true, nonce: q.get('nonce') }); expect(Buffer.from(state, 'base64url').toString('latin1')).not.toContain(ticket.verifier); expect(url.length).toBeLessThan(2000); expect(url).not.toContain('secret'); expect(askGoogle(ORIGIN, { ...from, keep: true })).not.toContain(state)
   })
-  test('what the browser holds cannot be changed, swapped or kept for long', () => {
-    const { ticket } = askGoogle(ORIGIN, from), text = seal('ticket', ticket), g = { ...person(), key: 'k' }, held = seal('pending', g), [body, mark] = held.split('.') as [string, string], at = Date.now()
-    expect(unseal('ticket', text)).toEqual(ticket); expect(unseal('pending', held)).toEqual(g); expect(unseal('pending', held, at + HOLD_SECONDS * 1000 + 50)).toBeNull(); expect(unseal('pending', text)).toBeNull(); expect(unseal('ticket', held)).toBeNull()
-    const forged = Buffer.from(JSON.stringify({ value: { ...g, email: 'victim@gmail.com' }, until: at + 1e9 })).toString('base64url')
-    for (const t of [undefined, '', '.', 'x', body, `${body}.`, `${forged}.${mark}`, `${body}.${mark.slice(0, -2)}`, `${'a'.repeat(9999)}.${mark}`]) expect(unseal('pending', t)).toBeNull()
+  test('what travels cannot be read, changed, swapped or kept for long', () => {
+    const t = { ...from, nonce: 'n', verifier: 'v' }, text = seal('ticket', t), g = { ...person(), key: 'k' }, held = seal('pending', g), raw = Buffer.from(held, 'base64url'), at = Date.now()
+    expect(unseal('ticket', text)).toEqual(t); expect(unseal('pending', held)).toEqual(g); expect(raw.toString('latin1')).not.toContain(g.email); expect(unseal('pending', held, at + HOLD_SECONDS * 1000 + 50)).toBeNull(); expect(unseal('pending', text)).toBeNull(); expect(unseal('ticket', held)).toBeNull()
+    for (let i = 0; i < raw.length; i++) { const b = Buffer.from(raw); b[i]! ^= 1; expect(unseal('pending', b.toString('base64url'))).toBeNull() }
+    for (const bad of [undefined, null, '', '.', 'x', 'a'.repeat(40), 'a'.repeat(9999), held.slice(0, -2), raw.subarray(0, 28).toString('base64url')]) expect(unseal('pending', bad)).toBeNull()
     process.env.GOOGLE_CLIENT_SECRET = 'other'; expect(unseal('pending', held)).toBeNull()
   })
   test('is off without both keys', async () => {
@@ -45,7 +45,7 @@ describe('going to Google', () => {
 })
 
 describe('coming back from Google', () => {
-  const { ticket } = { ticket: { state: 's', nonce: 'n-1', verifier: 'v-1', ...from } }, soon = () => Math.floor(Date.now() / 1000) + 600
+  const { ticket } = { ticket: { nonce: 'n-1', verifier: 'v-1', ...from } }, soon = () => Math.floor(Date.now() / 1000) + 600
   const good = () => ({ iss: 'https://accounts.google.com', aud: 'client-1', exp: soon(), nonce: 'n-1', sub: '42', email: 'Asha@Gmail.com', email_verified: true, name: ' Asha R ' })
   test('reads the person and sends the secret only to Google', async () => {
     answer(jwt(good())); expect(await googleUser(ORIGIN, 'the-code', ticket)).toEqual({ sub: '42', email: 'asha@gmail.com', name: 'Asha R', owned: true })

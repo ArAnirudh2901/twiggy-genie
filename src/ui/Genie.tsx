@@ -4,8 +4,8 @@ import Link from 'next/link'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import type { GenieEvent, OptionCard, PreviewCard } from '@/domain/events'
 import type { OrderView } from '@/server/commerce'
-import { ALLERGEN_LABEL, api, ApiError, DIET_LABEL, dishName, dishSize, isLive, rupees, scope, sendTurn, type Me, type Verdict } from './api'
-import { ChatsIcon, ClockIcon, FoodMark, GiftIcon, Katori, Mark, MaskIcon, MicIcon, PersonIcon, PinIcon, PlugIcon, PlusIcon, SendIcon, Spice, StopIcon, Thinking } from './art'
+import { ALLERGEN_LABEL, api, ApiError, finishing, fromGoogle, DIET_LABEL, dishName, dishSize, isLive, rupees, scope, sendTurn, type Me, type Verdict } from './api'
+import { ChatsIcon, ClockIcon, DownIcon, FoodMark, GiftIcon, Katori, Mark, MaskIcon, MicIcon, PersonIcon, PinIcon, PlugIcon, PlusIcon, SendIcon, Spice, StopIcon, Thinking } from './art'
 import { Chats, stageOf } from './Chats'
 import { fetchMenu } from './menu'
 import { tell } from './notify'
@@ -174,7 +174,7 @@ export function Genie({ google }: { google: boolean }) {
     if (final && !hold) { spoken.current = true; send(t) } else { setDraft(t, final); if (final) field.current?.focus() }
   })
 
-  useEffect(() => {
+  useEffect(() => { const arrive = () => {
     // The front page links to the login and the sign-up.
     const link = new URLSearchParams(location.search), again = link.get('again'), said = link.get('google') ?? '', fine = said === 'back' || said === 'kept' || said === 'linked', trouble = fine || said === 'new' ? '' : (GOOGLE[said] ?? ''), way = link.has('login') || trouble ? 'login' : link.has('signup') ? 'signup' : null
     if (said === 'new') setDoor('google'); else if (way) setDoor(way)
@@ -185,6 +185,7 @@ export function Genie({ google }: { google: boolean }) {
     // The chat this tab had open belongs to the guest, not to the account that came back.
     if (said === 'back' || said === 'linked') { keep(HERE, null); keep(SECRET, null) }
     setSecret(kept(SECRET)); void load(kept(HERE), true).then(m => { if (!m) return; if (way && !m.user.email) setSheet(way === 'login' ? 'login' : 'keep'); else if (link.has('profile')) setSheet('profile'); else if (link.has('place')) setSheet('place'); else if (link.has('invite')) setSheet('invite'); else if (link.has('change') && !m.change) post(m.chat.id, 'That request has ended. Ask your app to send it again.'); if (again) tryTo(refill(again, m.chat.id, !!m.cart.items.length).then(({ id, note }) => { post(id, note); if (matchMedia('(max-width: 900px)').matches) setSheet('tiffin') })); if (fine && GOOGLE[said]) post(m.chat.id, GOOGLE[said]!); if (said === 'new') history.replaceState(null, '', location.pathname); void first(m) })
+  }; if (finishing()) void fromGoogle().then(arrive); else arrive()
   }, [load]) // eslint-disable-line react-hooks/exhaustive-deps
   const first = async (m: Me) => {
     let code: string | null = null; try { code = localStorage.getItem('twiggy-ref') } catch { /* private mode */ }
@@ -258,7 +259,7 @@ export function Genie({ google }: { google: boolean }) {
   const reach = (v: View) => (v === 'browse' ? () => { void getBrowse(); void fetchMenu(menuKey) } : v === 'orders' ? () => void getOrders() : undefined), again = async (id: string) => (await refill(id, at, cart.items.length > 0)).note
   return (
     <div className={`app${incognito ? ' hushed' : ''}`}>
-      <header className="bar"><button className="icon open-chats" onClick={() => setSheet('chats')} aria-label="Chats"><ChatsIcon /></button><Link href="/" className="brand"><Mark size={34} /><span>Twiggy Genie</span></Link><nav className="tabs" aria-label="Ways to order">{([['chat', 'Ask Genie'], ['browse', 'Browse'], ['orders', 'Orders']] as const).map(([v, l]) => <button key={v} aria-current={view === v ? 'page' : undefined} onPointerEnter={reach(v)} onFocus={reach(v)} onClick={() => setView(v)}>{l}</button>)}</nav><button className="to" onClick={() => setSheet('place')} aria-label={me.user.pinned ? `Delivering to ${me.user.address}. Change` : 'Set the delivery address'}><PinIcon size={20} /><span>{me.user.pinned ? <><b>{me.user.recipient ?? me.user.address}</b><i>, {me.user.city}</i></> : <><b>Set the address</b><i>, {me.user.city}</i></>}</span></button><p className="who">{me.user.diet === 'nonveg' ? 'Everything' : DIET_LABEL[me.user.diet]}{me.user.allergens.length ? `, no ${me.user.allergens.map(a => (ALLERGEN_LABEL[a] ?? a).toLowerCase()).join(', ')}` : ''}</p>{!me.user.email && <div className="enter"><button className="btn" onClick={() => setSheet('login')}>Log in</button><button className="btn" onClick={() => setSheet('keep')}>Sign up</button></div>}<button className="icon" onClick={() => setSheet('profile')} aria-label="Profile and settings"><PersonIcon /></button></header>
+      <header className="bar"><button className="icon open-chats" onClick={() => setSheet('chats')} aria-label="Chats"><ChatsIcon /></button><Link href="/" className="brand"><Mark size={34} /><span>Twiggy Genie</span></Link><nav className="tabs" aria-label="Ways to order">{([['chat', 'Ask Genie'], ['browse', 'Browse'], ['orders', 'Orders']] as const).map(([v, l]) => <button key={v} aria-current={view === v ? 'page' : undefined} onPointerEnter={reach(v)} onFocus={reach(v)} onClick={() => setView(v)}>{l}</button>)}</nav><button className="to" onClick={() => setSheet('place')} aria-label={me.user.pinned ? `Delivering to ${me.user.address}. Change` : 'Set the delivery address'}><PinIcon size={20} /><span><b>{me.user.pinned ? (me.user.recipient ?? me.user.address) : me.user.city}</b><small>{!me.user.pinned ? 'Add your address' : me.user.recipient ? me.user.address : me.user.city}</small></span><DownIcon size={16} /></button><p className="who">{me.user.diet === 'nonveg' ? 'Everything' : DIET_LABEL[me.user.diet]}{me.user.allergens.length ? `, no ${me.user.allergens.map(a => (ALLERGEN_LABEL[a] ?? a).toLowerCase()).join(', ')}` : ''}</p>{!me.user.email && <div className="enter"><button className="btn" onClick={() => setSheet('login')}>Log in</button><button className="btn" onClick={() => setSheet('keep')}>Sign up</button></div>}<button className="icon" onClick={() => setSheet('profile')} aria-label="Profile and settings"><PersonIcon /></button></header>
       <aside className="chatlist" aria-label="Chats">{list(view === 'chat' ? '' : trouble)}</aside>
       {view === 'browse' && <Browse me={{ ...me, cart }} menuKey={menuKey} onPlan={plan => setMe(m => m && { ...m, plan })} onOrder={choose} onAdd={addHere} onAgain={again} onTaste={taste}>{peek}</Browse>}
       {view === 'orders' && <Orders me={me} onAgain={again} onTaste={taste} onAsk={() => setView('chat')}>{peek}</Orders>}

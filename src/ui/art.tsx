@@ -29,6 +29,7 @@ type P = { size?: number; className?: string }
 export const SendIcon = (p: P) => <Ico {...p}><path d="M12 20V5M5.500 11.500 12 5l6.500 6.500" /></Ico>
 export const MicIcon = (p: P) => <Ico {...p}><path d="M8.500 7a3.500 3.500 0 0 1 7 0v4.500a3.500 3.500 0 0 1-7 0z" /><path d="M5 11.500a7 7 0 0 0 14 0M12 18.500V22" /></Ico>
 export const PinIcon = (p: P) => <Ico {...p}><path d="M12 21.500c-4-4.700-6.500-8-6.500-11.500a6.500 6.500 0 0 1 13 0c0 3.500-2.500 6.800-6.500 11.500z" /><circle cx="12" cy="10" r="2.300" /></Ico>
+export const DownIcon = (p: P) => <Ico {...p}><path d="m6 9.500 6 6 6-6" /></Ico>
 export const GiftIcon = (p: P) => <Ico {...p}><path d="M4 9h16v4H4zM5.500 13v7.500h13V13M12 9v11.500M12 9C9 9 7.500 7.800 7.500 6.300S10.500 4 12 9c1.500-5 4.500-4.200 4.500-2.700S15 9 12 9z" /></Ico>
 export const PlusIcon = (p: P) => <Ico {...p}><path d="M12 5.500v13M5.500 12h13" /></Ico>
 export const MinusIcon = (p: P) => <Ico {...p}><path d="M5.500 12h13" /></Ico>

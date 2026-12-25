@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { provenKey } from '@/server/device'
-import { BOOT_SCRIPT } from '@/ui/proof'
+import { BOOT_SCRIPT, PROOF_SCRIPT } from '@/ui/proof'
 
 /** Runs the script of every page the way a browser does, without its key storage, as in some private windows. */
 function boot(path: string, store: Record<string, string> = {}) {
@@ -20,4 +20,12 @@ test('a wrong clock is put right by what the server says', async () => {
 })
 test('the app asks for its first screen at once, signed, and an invitation code is kept', async () => {
   const { window, sent, kept, html } = boot('/genie?ref=ABCD1234', { 'twiggy-known': 'member', 'twiggy-chat': 'c1' }); await window.twiggyEarly.res; expect(sent[0]).toMatchObject({ url: '/api/me', headers: { 'x-twiggy-chat': 'c1' } }); expect(provenKey(signed(sent[0]!.headers['x-twiggy-proof']!, 'GET', '/api/me'))).not.toBeNull(); expect([kept['twiggy-ref'], html.dataset.known]).toEqual(['ABCD1234', 'member'])
+})
+test('nothing is asked for while a Google login still has to finish', () => { expect(boot('/genie?google=finish#code=c&state=s').sent).toHaveLength(0) })
+test('a storage hiccup does not cost the browser its key', async () => {
+  const kept = new Map<string, unknown>(); let opens = 0
+  const later = (r: any, result?: unknown) => { queueMicrotask(() => { r.result = result; r.onsuccess?.() }); return r }
+  const db = { close() {}, transaction() { const t: any = { objectStore: () => ({ get: (k: string) => later({}, kept.get(k)), put: (v: unknown, k: string) => void kept.set(k, v) }) }; setTimeout(() => t.oncomplete(), 5); return t } }
+  const page = () => { const window: any = {}; new Function('window', 'location', 'indexedDB', PROOF_SCRIPT)(window, new URL('https://food.test/'), { open: () => { if (opens++ % 2 === 0) throw new Error('hiccup'); return later({}, db) } }); return window }
+  const key = async () => (await page().twiggyProof('GET', '/x')).slice(0, 87), first = await key(); expect(await key()).toBe(first); expect(opens).toBe(4)
 })

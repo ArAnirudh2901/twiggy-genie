@@ -44,7 +44,7 @@ codex mcp login twiggy
 - **ChatGPT**: on the website, Plugins, plus button, "Add custom MCP server", OAuth. OpenAI lists this for Business, Enterprise and Edu plans.
 - **Cursor**: `{ "mcpServers": { "twiggy": { "url": "https://twiggy-genie-mu-mocha.vercel.app/mcp" } } }` in `.cursor/mcp.json`.
 
-The whole sign-in was run with the real Claude Code 2.1.355. Codex and ChatGPT were checked against OpenAI's documentation and by tests that use their return addresses, not with the real programs.
+The whole sign-in was run with the real Claude Code 2.1.355. The Google step was run against a stand-in for Google in Chrome 159, in Firefox 161 (normal, private and strict) and in WebKit, the engine of Safari (normal and private), also with two tabs at once and with a link copied to another browser. Codex and ChatGPT were checked against OpenAI's documentation and by tests that use their return addresses, not with the real programs.
 
 This is OAuth 2.1 with PKCE, dynamic client registration and rotating refresh tokens. `tests/connect.test.ts` runs it with the official MCP client library.
 

@@ -33,6 +33,16 @@ export async function signed(path: string, init: RequestInit = {}, first?: Promi
 }
 /** Leaves for Google's login page. `request` is the app that waits to be connected. */
 export async function toGoogle(o: { keep?: boolean; request?: string }) { location.assign((await api<{ url: string }>('/api/auth/google/start', { keep: o.keep ?? false, request: o.request }, 'POST', null)).url) }
+let trip: Promise<void> | undefined
+/** Back from Google with a one-time code after the #. This browser signs it to finish, and the address then says how it went. */
+export function fromGoogle(): Promise<void> {
+  return (trip ??= (async () => {
+    const { code, state } = Object.fromEntries(new URLSearchParams(location.hash.slice(1))), put = (how: string) => { const u = new URL(location.href); u.hash = ''; u.searchParams.set('google', how); history.replaceState(null, '', u) }
+    put('finish')
+    put(await api<{ how: string }>('/api/auth/google/finish', { code, state }, 'POST', null).then(r => r.how, e => (e instanceof ApiError && e.status === 429 ? 'busy' : 'failed')))
+  })())
+}
+export const finishing = () => new URLSearchParams(location.search).get('google') === 'finish'
 const OFFLINE = 'No connection. Check your internet and try again.'
 export async function api<T = { ok: true }>(path: string, body?: unknown, method = body === undefined ? 'GET' : 'POST', chat = scope.chat): Promise<T> {
   let res: Response

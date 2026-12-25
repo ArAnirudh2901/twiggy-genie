@@ -8,7 +8,7 @@ import type { Db } from '@/server/db/client'
 import { emailKey, spend } from '@/server/limits'
 import { oauthGrants, orders, tokens, users } from '@/server/db/schema'
 import { call, first, HOME, keyOf, load, mcp, newKey, order, person, prove, rest, second, useTool, type Person } from './browser'
-import { comeBack, googlePerson, start, who } from './google-login'
+import { comeBack, finish, googlePerson, land, start, who } from './google-login'
 import { openTestDb } from './db'
 
 /** Attacks only. A is the victim and B the attacker, who has a normal account. Every one of these must fail. */
@@ -55,12 +55,21 @@ describe('a stolen session id', () => {
 
 describe('a stolen link', () => {
   test('a Google login link works only in the browser that started it, and once', async () => {
-    const a = newKey(), g = who('Asha'), s = await start(a), thief = newKey(), theirs = await start(thief)
-    for (const [how, o] of Object.entries({ 'no ticket': { ticket: null }, 'own ticket': { ticket: theirs.ticket }, 'changed ticket': { ticket: `A${s.ticket.slice(1)}` }, 'changed state': { state: 'x' }, 'changed nonce': { nonce: 'x' } })) { const r = await comeBack(thief, s, g, o); expect([how, r.session, r.pending]).toEqual([how, undefined, undefined]); expect(r.to).toMatch(/^\/genie\?google=(expired|failed)$/) }
-    const ok = await comeBack(a, s, g); expect(ok.to).toBe('/genie?google=new')
+    const a = newKey(), g = who('Asha'), s = await start(a), thief = newKey(), theirs = await start(thief), nothing = [undefined, undefined]
+    const { to } = await land(s, g), stolen = await finish(thief, to), unsigned = await finish(null, to); expect([stolen.session, stolen.pending]).toEqual(nothing); expect(stolen.to).toBe('/genie?google=expired'); expect([unsigned.session, unsigned.pending, unsigned.status]).toEqual([...nothing, 401])
+    // A code of one person with the ticket of another, a changed ticket, and a ticket from nowhere.
+    for (const [how, o] of Object.entries({ 'own ticket': { state: theirs.state }, 'changed ticket': { state: `A${s.state.slice(1)}` }, 'made-up ticket': { state: 'x' }, 'changed nonce': { nonce: 'x' } })) for (const key of [thief, a]) { const r = await comeBack(key, s, g, o); expect([how, r.session, r.pending]).toEqual([how, ...nothing]); expect(r.to).toMatch(/^\/genie\?google=(expired|failed)$/) }
+    const ok = await finish(a, to); expect(ok.to).toBe('/genie?google=new'); expect((await finish(a, to)).to).toBe('/genie?google=failed')
     // Even with everything the browser held, the login belongs to the browser that began it.
     expect((await call({ path: 'api/auth/google', method: 'POST', key: thief, cookies: { twiggy_google_new: ok.pending! }, body: { diet: 'nonveg', allergens: [], city: 'Pune' } })).session).toBeUndefined()
     const mine = await call({ path: 'api/auth/google', method: 'POST', key: a, cookies: { twiggy_google_new: ok.pending! }, body: { diet: 'nonveg', allergens: [], city: 'Pune' } }), back = await comeBack(a, await start(a), g); expect(mine.session).toBeDefined(); expect(back.to).toBe('/genie?google=back'); expect((await me({ cookie: back.session, key: thief })).status).toBe(401); expect((await me({ cookie: back.session, key: a })).status).toBe(200)
+  })
+  test('Google login needs no cookie on the way: tabs do not disturb each other, and a late return still knows the app', async () => {
+    const b = newKey(), g = who('Tabs'), request = 'a'.repeat(43), one = await start(b, { request }), two = await start(b, { request: 'b'.repeat(43) }), back = await land(one, g); expect([one.cookies, two.cookies, back.cookies]).toEqual([0, 0, 0])
+    // The code never stands in the part of the address that servers see.
+    expect(back.to.split('#')[0]).toBe(`/connect?request=${request}&google=finish`); expect((await finish(b, back.to)).to).toBe(`/connect?request=${request}&google=new`); expect((await comeBack(b, two, g)).to).toBe(`/connect?request=${'b'.repeat(43)}&google=new`)
+    const late = await start(b, { request }), now = Date.now(), clock = spyOn(Date, 'now').mockImplementation(() => now + 21 * 60_000); try { expect((await comeBack(b, late, g)).to).toBe(`/connect?request=${request}&google=expired`) } finally { clock.mockRestore() }
+    const no = await call({ path: 'api/auth/google/callback', url: `/api/auth/google/callback?${new URLSearchParams({ state: one.state, error: 'access_denied' })}`, key: null }); expect(no.headers.get('location')).toBe(`/connect?request=${request}&google=cancelled`)
   })
   test('after Google the person can only land on our own page', async () => {
     for (const request of ['https://evil.example', '//evil.example', '/\\evil.example', '../../x', 'a'.repeat(42), `${'a'.repeat(43)}&x=1`]) expect([request, (await call({ path: 'api/auth/google/start', method: 'POST', body: { request } })).status]).toEqual([request, 400])
