@@ -1,58 +1,27 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test'
 import { randomUUID } from 'node:crypto'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { eq } from 'drizzle-orm'
-import { menuOf, restaurantsIn, twinsOf } from '@/domain/catalog'
+import { twinsOf } from '@/domain/catalog'
 import { search } from '@/domain/search'
 import type { Db } from '@/server/db/client'
 import { orders, tokens, users } from '@/server/db/schema'
 import { LIMITS, mayUseAi } from '@/server/limits'
+import { call, first, kitchen, load, order, person, rest, second, type Call } from './browser'
 import { openTestDb } from './db'
 
-/** One pretend browser at a time. The real routes run, and only Next's own cookie and header helpers are replaced. */
-let jar = new Map<string, string>(), sent = new Headers()
-mock.module('next/headers', () => ({
-  headers: async () => sent,
-  cookies: async () => ({ get: (k: string) => (jar.has(k) ? { name: k, value: jar.get(k)! } : undefined), set: (k: string, v: string) => void jar.set(k, v), delete: (k: string | { name: string }) => void jar.delete(typeof k === 'string' ? k : k.name) }),
-}))
-type Route = Record<string, (r: Request, c: { params: Promise<any> }) => Promise<Response>>
-const load = (path: string) => import(`../src/app/${path}/route.ts`) as Promise<Route>
-let db: Db, net = 0
+let db: Db
 const quiet = [spyOn(console, 'warn').mockImplementation(() => {}), spyOn(console, 'error').mockImplementation(() => {})]
 beforeAll(async () => { const p = openTestDb(); (globalThis as any).twiggyDb = p; db = await p })
 afterAll(() => quiet.forEach(q => q.mockRestore()))
-beforeEach(() => { jar = new Map(); sent = new Headers() })
-
-interface Call { path: string; method?: string; url?: string; params?: object; body?: unknown; cookie?: string; headers?: Record<string, string> }
-async function call({ path, method = 'GET', url = `/${path}`, params = {}, body, cookie, headers = {} }: Call) {
-  jar = new Map(cookie ? [['twiggy_session', cookie]] : [])
-  sent = new Headers({ host: 'localhost:3000', 'x-forwarded-for': `10.9.${net >> 8}.${net++ & 255}`, ...headers })
-  const request = new Request(`http://localhost:3000${url}`, { method, headers: sent, body: body === undefined ? undefined : JSON.stringify(body) })
-  const res = await (await load(path))[method]!(request, { params: Promise.resolve(params) }), text = await res.text()
-  return { status: res.status, text, json: (() => { try { return JSON.parse(text) } catch { return null } })() }
-}
-const kitchen = restaurantsIn('Bengaluru').find(r => r.isOpen && menuOf(r.id).filter(d => d.price < 300).length > 4)!, [first, second] = menuOf(kitchen.id).filter(d => d.price < 300) as [ReturnType<typeof menuOf>[number], ReturnType<typeof menuOf>[number]]
-let made = 0
-async function person(name: string) {
-  const email = `${name}-${process.pid}-${++made}@test.dev`.toLowerCase(), password = `${name} long password`
-  const r = await call({ path: 'api/auth/signup', method: 'POST', body: { email, password, name, address: `${name} Secret Lane 7`, diet: 'nonveg', allergens: [], city: 'Bengaluru' } })
-  expect(r.status).toBe(201)
-  return { name, email, password, cookie: jar.get('twiggy_session')!, chat: r.json.chat.id as string, address: `${name} Secret Lane 7` }
-}
-type Person = Awaited<ReturnType<typeof person>>
-const rest = (p: Person, method: string, path: string[], body?: unknown, headers = {}) => call({ path: 'api/v1/[...path]', url: `/api/v1/${path.join('/')}`, method, params: { path }, body, cookie: p.cookie, headers: { 'x-twiggy-chat': p.chat, ...headers } })
-async function order(p: Person) {
-  expect((await rest(p, 'POST', ['cart'], { dish_id: first.id, quantity: 1, mode: 'set' })).status).toBe(200)
-  const bill = (await rest(p, 'POST', ['orders', 'preview'], {})).json.confirmation_id as string
-  return { bill, id: (await rest(p, 'POST', ['orders'], { confirmation_id: bill })).json.order.order_id as string }
-}
-
 const APP = join(import.meta.dir, '../src/app')
 const routes = (dir = APP): string[] => readdirSync(dir).flatMap(f => { const p = join(dir, f); return statSync(p).isDirectory() ? routes(p) : f === 'route.ts' ? [p.slice(APP.length + 1, -9)] : [] })
 /** Everything that answers without a login, and why that is safe. A new route is private unless someone adds it here. */
 const PUBLIC: Record<string, string> = {
-  'api/auth/google': 'starts a login', 'api/auth/google/callback': 'ends a login, only in the browser that started it', 'api/auth/guest': 'makes a new account', 'api/auth/login': 'checks a password', 'api/auth/logout': 'ends the login it is sent', 'api/auth/signup': 'makes a new account',
+  'api/auth/google/start': 'starts a login', 'api/auth/google': 'ends a login, only in the browser that started it', 'api/auth/google/callback': 'ends a login, only in the browser that started it', 'api/auth/guest': 'makes a new account', 'api/auth/login': 'checks a password', 'api/auth/logout': 'ends the login it is sent', 'api/auth/signup': 'makes a new account',
+  '.well-known/oauth-protected-resource': 'says how apps sign in', '.well-known/oauth-protected-resource/mcp': 'says how apps sign in', '.well-known/oauth-authorization-server': 'says how apps sign in',
+  'oauth/authorize': 'only asks, a person decides on the next page', 'oauth/register': 'stores nothing', 'oauth/token': 'needs a one-time code and its verifier', 'oauth/revoke': 'needs the token it ends', 'api/area': 'names public places',
   'api/cron/sweep': 'needs CRON_SECRET', 'api/eval/token': 'makes a new test user', 'api/group/[token]': 'needs the link', 'api/health': 'says only whether the app is up', 'api/try': 'searches the public menus',
   'api/v1/[...path]': 'checks its token itself', 'api/chat': 'checks the login itself', mcp: 'checks its token itself',
 }
@@ -96,13 +65,14 @@ describe('one person never reaches another', () => {
       cart: { path: 'api/v1/[...path]', params: { path: ['cart'] }, headers: inAnn, want: [410] }, 'add to cart': { path: 'api/v1/[...path]', method: 'POST', params: { path: ['cart'] }, body: { dish_id: first.id, quantity: 1 }, headers: inAnn, want: [410] },
       screen: { path: 'api/me', headers: inAnn, want: [410] }, browse: { path: 'api/browse', headers: inAnn, want: [410] }, share: { path: 'api/group', method: 'POST', headers: inAnn, want: [410] }, 'stop share': { path: 'api/group', method: 'DELETE', headers: inAnn, want: [410] },
       'delete chat': { path: 'api/chats/[id]', method: 'DELETE', params: { id: ann.chat }, want: [410] }, 'talk in chat': { path: 'api/chat', method: 'POST', body: { conversation_id: ann.chat, input: { text: 'show my cart' } }, want: [410] },
-      reorder: { path: 'api/reorder', method: 'POST', body: { order_id: id }, want: [404] }, 'live order': { path: 'api/orders/events', url: `/api/orders/events?ids=${id}`, want: [404] }, 'older orders': { path: 'api/orders', url: `/api/orders?before=${id}`, want: [200] },
+      reorder: { path: 'api/reorder', method: 'POST', body: { order_id: id }, want: [404] }, 'live order': { path: 'api/orders/live', url: `/api/orders/live?ids=${id}`, want: [200] }, 'older orders': { path: 'api/orders', url: `/api/orders?before=${id}`, want: [200] },
     }
     for (const [what, { want, ...c }] of Object.entries(tries)) {
       const r = await call({ ...c, cookie: bob.cookie })
       expect([what, want.includes(r.status)]).toEqual([what, true])
       for (const secret of [ann.address, ann.email, kitchen.name]) expect([what, r.text.includes(secret)]).toEqual([what, false])
     }
+    expect((await call({ path: 'api/orders/live', url: `/api/orders/live?ids=${id}`, cookie: bob.cookie })).json.orders).toEqual([]); expect((await call({ path: 'api/orders/live', url: `/api/orders/live?ids=${id}`, cookie: ann.cookie })).json.orders).toHaveLength(1)
     expect((await call({ path: 'api/orders', url: `/api/orders?before=${id}`, cookie: bob.cookie })).json.orders).toEqual([])
     // Nothing of Ann's moved, and her own bill still works.
     expect((await rest(ann, 'GET', ['cart'])).json.items).toHaveLength(1); expect((await rest(ann, 'GET', ['orders', id])).json.status).not.toBe('CANCELLED')
@@ -122,8 +92,8 @@ describe('one person never reaches another', () => {
     expect((await call({ path: 'api/me', cookie: bob.cookie })).status).toBe(200)
   }, 30_000)
   test('logging out everywhere else leaves only this browser', async () => {
-    const p = await person('Lena'); await call({ path: 'api/auth/login', method: 'POST', body: { email: p.email, password: p.password } })
-    const other = jar.get('twiggy_session')!; expect(other).not.toBe(p.cookie); await call({ path: 'api/mcp-token', method: 'POST', cookie: other })
+    const p = await person('Lena'), other = (await call({ path: 'api/auth/login', method: 'POST', body: { email: p.email, password: p.password } })).session!
+    expect(other).not.toBe(p.cookie); await call({ path: 'api/mcp-token', method: 'POST', cookie: other })
     expect((await call({ path: 'api/auth/others', method: 'DELETE', cookie: p.cookie })).status).toBe(200)
     expect([(await call({ path: 'api/me', cookie: other })).status, (await call({ path: 'api/me', cookie: p.cookie })).status]).toEqual([401, 200])
     const [me] = await db.select().from(users).where(eq(users.email, p.email)); expect(await db.select().from(tokens).where(eq(tokens.userId, me!.id))).toHaveLength(1)
@@ -168,11 +138,4 @@ describe('a flood', () => {
     const at = Date.UTC(2032, 0, 1), got = await Promise.all(Array.from({ length: 150 }, (_, i) => mayUseAi(db, { id: randomUUID(), email: null }, `far-${i}`, at)))
     expect(got.filter(Boolean)).toHaveLength(LIMITS.aiGuests[0][0]); expect(await mayUseAi(db, { id: randomUUID(), email: 'a@test.dev' }, 'near', at)).toBe(true)
   })
-  test('one person cannot pile up open connections, and closing them frees the places', async () => {
-    const p = await person('Pile'), { id } = await order(p), { GET } = await load('api/orders/events'), stops: AbortController[] = []
-    const watch = () => { const stop = new AbortController(); stops.push(stop); jar = new Map([['twiggy_session', p.cookie]]); sent = new Headers({ host: 'localhost:3000' }); return GET!(new Request(`http://localhost:3000/api/orders/events?ids=${id}`, { headers: sent, signal: stop.signal }), { params: Promise.resolve({}) }) }
-    const codes: number[] = []; for (let i = 0; i < 8; i++) codes.push((await watch()).status)
-    expect(codes.filter(c => c === 200)).toHaveLength(6); expect(codes.slice(6).every(c => c >= 400)).toBe(true)
-    stops.forEach(s => s.abort()); await Bun.sleep(100); expect((await watch()).status).toBe(200); stops.forEach(s => s.abort())
-  }, 30_000)
 })

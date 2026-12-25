@@ -1,9 +1,28 @@
 'use client'
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
+import type { WaysIn } from '@/server/auth'
 import { api, type Me } from './api'
 import { Password } from './Setup'
 
 const WORD = 'delete'
+const ago = (iso: string) => { const h = Math.round((Date.now() - Date.parse(iso)) / 3_600_000); return h < 1 ? 'in the last hour' : h < 24 ? `${h} ${h === 1 ? 'hour' : 'hours'} ago` : new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'long' }) }
+/** Every browser and app that can use this account, each with its own way out. */
+function Ways() {
+  const [w, setW] = useState<WaysIn | null>(null), [error, setError] = useState(''), [busy, setBusy] = useState('')
+  const load = () => api<WaysIn>('/api/me/ways', undefined, 'GET', null).then(setW, e => setError(e.message))
+  useEffect(() => { void load() }, [])
+  const end = async (id: string) => { setBusy(id); setError(''); try { await api('/api/me/ways', { id }, 'DELETE', null); await load() } catch (e) { setError((e as Error).message) } setBusy('') }
+  const row = (id: string, name: string, detail: string, here = false) => <li key={id}><span><b>{name}</b><small>{detail}</small></span>{!here && <button className="btn quiet" disabled={!!busy} onClick={() => void end(id)} aria-label={`${detail.startsWith('Goes') ? 'Disconnect' : 'Log out'} ${name}`}>End</button>}</li>
+  if (error && !w) return <p className="error" role="alert">{error}</p>
+  if (!w) return null
+  return (
+    <div className="ways">
+      <h4>Logged in on</h4><ul>{w.browsers.map(b => row(b.id, b.name, b.here ? 'This browser' : `Last used ${ago(b.last_used)}`, b.here))}</ul>
+      {w.apps.length > 0 && <><h4>Connected apps</h4><ul>{w.apps.map(a => row(a.id, a.name, `${a.host ? `Goes back to ${a.host}, last` : 'Last'} used ${ago(a.last_used)}`))}</ul></>}
+      {error && <p className="error" role="alert">{error}</p>}
+    </div>
+  )
+}
 export function YourData({ me, onNote, onDelete }: { me: Me; onNote: (text: string) => void; onDelete: () => void }) {
   const [busy, setBusy] = useState(false), [error, setError] = useState('')
   const others = async () => { setBusy(true); setError(''); try { await api('/api/auth/others', undefined, 'DELETE'); onNote('Every other browser, connected app and group link is logged out.') } catch (e) { setError((e as Error).message) } setBusy(false) }
@@ -20,6 +39,7 @@ export function YourData({ me, onNote, onDelete }: { me: Me; onNote: (text: stri
     <section className="data" aria-labelledby="data-h">
       <h3 id="data-h">Your data</h3>
       {error && <p className="error" role="alert">{error}</p>}
+      <Ways />
       {me.user.email && <><button className="btn quiet" disabled={busy} onClick={() => void others()}>Log out everywhere else</button><p className="fine">This also disconnects Claude, Cursor and your group links.</p></>}
       <button className="btn quiet" disabled={busy} onClick={() => void download()}>Download my data</button>
       <button className="btn quiet risky" onClick={onDelete}>Delete my account</button>

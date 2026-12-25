@@ -3,13 +3,15 @@ import { and, desc, eq, getTableColumns, gt, inArray, isNull, or, sql, type SQL 
 import { getDish, getRestaurant, kitchenFits, twinsOf } from '@/domain/catalog'
 import { etaMinutes, travelMinutes } from '@/domain/geo'
 import { canCancel, schedule, STAGES, statusAt, type OrderEvent } from '@/domain/lifecycle'
-import { bill, smartAdds, withCode, type AppliedOffer, type Bill, type Line, type SmartAdd } from '@/domain/offers'
+import { bill, REFERRAL, smartAdds, withCode, type OfferContext, type AppliedOffer, type Bill, type Line, type SmartAdd } from '@/domain/offers'
 import { MAX_QTY, SECOND_CONFIRM_ABOVE, stepUpReasons, stricter, stricterKitchen, unverifiable, violations, type StepUpReason } from '@/domain/policy'
-import type { Diet, Dish, Eater, FoodRules, Kitchen, Restaurant } from '@/domain/types'
-import { orderCount, type Cart, type Session, type User } from './auth'
+import { riderKmph } from '@/domain/traffic'
+import type { Diet, Dish, Eater, FoodRules, Kitchen, Point, Restaurant } from '@/domain/types'
+import { rewards, type Cart, type Session, type User } from './auth'
 import { atomic, steady, together, type Db } from './db/client'
-import { carts, confirmations, orderEvents, orderItems, orders, users, type CartItem, type OrderSnapshot } from './db/schema'
+import { carts, confirmations, coupons, orderEvents, orderItems, orders, users, type CartItem, type OrderSnapshot } from './db/schema'
 import { AppError } from './errors'
+import { SITE } from '@/site'
 
 export const CONFIRMATION_TTL_MS = 10 * 60_000
 const MAX_LINES = 30
@@ -17,13 +19,17 @@ export interface CartLimits { maxTotal?: number | null; maxEta?: number | null; 
 export interface AddInput { dishId: string; quantity: number; mode?: 'add' | 'set'; replaceCart?: boolean; by?: CartItem['by']; limits?: CartLimits }
 
 type Rules = Pick<Cart, 'avoidAllergens' | 'diet' | 'kitchen'>
-export type Shopper = Pick<Session, 'user' | 'cart' | 'orders'>
+export type Shopper = Pick<Session, 'user' | 'cart' | 'orders' | 'coupon'>
+/** Traffic at this hour. A test user gets one steady pace, so a test has the same answer at any time of day. */
+export const paceOf = (user: Pick<User, 'isEval' | 'city'>, now = new Date()) => (user.isEval ? null : riderKmph(user.city, now))
+export const rideTo = (user: User, from: Point, kmph = paceOf(user)) => travelMinutes(from, user, kmph)
 export const rulesFor = (user: User, cart: Rules, by?: CartItem['by']): FoodRules => ({ diet: by?.diet ?? stricter(user.diet, cart.diet), allergens: [...new Set([...user.allergens, ...cart.avoidAllergens, ...(by?.allergens ?? [])])], kitchen: stricterKitchen(user.kitchen, cart.kitchen) })
 /** Everything a search needs to know about a person: their rules, where they are and what they like. */
-export const eaterFor = (user: User, cart: Rules): Eater => ({ ...rulesFor(user, cart), city: user.city, location: { lat: user.lat, lng: user.lng }, loved: new Set(user.loved.flatMap(twinsOf)), disliked: new Set(user.disliked.flatMap(twinsOf)) })
+export const eaterFor = (user: User, cart: Rules): Eater => ({ ...rulesFor(user, cart), city: user.city, location: { lat: user.lat, lng: user.lng }, kmph: paceOf(user), loved: new Set(user.loved.flatMap(twinsOf)), disliked: new Set(user.disliked.flatMap(twinsOf)) })
 const linesOf = (items: readonly CartItem[]): Line[] => items.map(i => ({ dish: getDish(i.dishId)!, qty: i.qty }))
-const offerContext = (orders: number) => ({ fifth: orders % 5 === 4 })
-const billOf = (restaurantId: string | null, items: readonly CartItem[], orders: number): Bill => (restaurantId && items.length ? bill(restaurantId, linesOf(items), offerContext(orders)) : { subtotal: 0, best: null, to_pay: 0 })
+type Earned = Pick<Session, 'orders' | 'coupon'>
+const offerContext = ({ orders, coupon }: Earned): OfferContext => ({ fifth: orders % 5 === 4, coupon })
+const billOf = (restaurantId: string | null, items: readonly CartItem[], earned: Earned): Bill => (restaurantId && items.length ? bill(restaurantId, linesOf(items), offerContext(earned)) : { subtotal: 0, best: null, to_pay: 0 })
 
 /** The single gate for "may this dish be in this person's order?". Runs on add, on preview and again on place. */
 function assertServable(user: User, cart: Rules, dish: Dish, restaurant: Restaurant, by?: CartItem['by']) {
@@ -52,16 +58,16 @@ function warningsFor(user: User, cart: Cart, pay: number, subtotal: number): str
   ]
 }
 /** The short version for a list of chats. */
-export function cartLine(cart: Pick<Cart, 'restaurantId' | 'items'>, orders: number) {
-  return { restaurant: (cart.restaurantId && getRestaurant(cart.restaurantId)?.name) || null, items: cart.items.reduce((n, i) => n + i.qty, 0), to_pay: billOf(cart.restaurantId, cart.items, orders).to_pay }
+export function cartLine(cart: Pick<Cart, 'restaurantId' | 'items'>, earned: Earned) {
+  return { restaurant: (cart.restaurantId && getRestaurant(cart.restaurantId)?.name) || null, items: cart.items.reduce((n, i) => n + i.qty, 0), to_pay: billOf(cart.restaurantId, cart.items, earned).to_pay }
 }
-export function viewCart({ user, cart, orders }: Shopper): CartView {
-  const r = cart.restaurantId ? getRestaurant(cart.restaurantId) : undefined, found = cart.items.map(i => ({ i, d: getDish(i.dishId)! })), b = billOf(cart.restaurantId, cart.items, orders), rules = rulesFor(user, cart)
+export function viewCart({ user, cart, ...earned }: Shopper): CartView {
+  const r = cart.restaurantId ? getRestaurant(cart.restaurantId) : undefined, found = cart.items.map(i => ({ i, d: getDish(i.dishId)! })), b = billOf(cart.restaurantId, cart.items, earned), rules = rulesFor(user, cart), ride = r ? rideTo(user, r) : 0
   return {
     restaurant: r ? { id: r.id, name: r.name } : null,
     items: found.map(({ i, d }) => ({ dish_id: d.id, name: d.name, quantity: i.qty, unit_price: d.price, line_total: d.price * i.qty, veg_type: d.vegType, spice_level: d.spiceLevel, allergens: d.allergens, added_by: i.by?.name ?? null })),
-    total: b.subtotal, offer: b.best, to_pay: b.to_pay, smart_adds: r && found.length ? smartAdds(r.id, linesOf(cart.items), offerContext(orders), d => !violations(d, rules).length && (cart.maxEta === null || etaMinutes([d.prepMinutes], travelMinutes(r, user)) <= cart.maxEta), cart.maxTotal ?? user.budget) : [],
-    eta_minutes: r && found.length ? etaMinutes(found.map(f => f.d.prepMinutes), travelMinutes(r, user)) : null, max_total: cart.maxTotal, warnings: warningsFor(user, cart, b.to_pay, b.subtotal),
+    total: b.subtotal, offer: b.best, to_pay: b.to_pay, smart_adds: r && found.length ? smartAdds(r.id, linesOf(cart.items), offerContext(earned), d => !violations(d, rules).length && (cart.maxEta === null || etaMinutes([d.prepMinutes], ride) <= cart.maxEta), cart.maxTotal ?? user.budget) : [],
+    eta_minutes: r && found.length ? etaMinutes(found.map(f => f.d.prepMinutes), ride) : null, max_total: cart.maxTotal, warnings: warningsFor(user, cart, b.to_pay, b.subtotal),
   }
 }
 async function saveCart(db: Db, cart: Cart, next: Partial<Cart>): Promise<Cart | undefined> {
@@ -98,33 +104,35 @@ export function addToCart(db: Db, s: Shopper, input: AddInput): Promise<Cart> {
     const existing = items.find(same), qty = input.mode === 'set' ? input.quantity : (existing?.qty ?? 0) + input.quantity
     if (qty > MAX_QTY || (!existing && items.length >= MAX_LINES)) throw new AppError('QUANTITY_LIMIT', `At most ${MAX_QTY} of one dish and ${MAX_LINES} different dishes fit in one order.`)
     items = existing ? items.map(i => (same(i) ? { ...i, qty } : i)) : [...items, { dishId: dish.id, qty, ...(by ? { by } : {}) }]
-    assertLimits(items, limits, restaurant, s.user, billOf(restaurant.id, items, s.orders).to_pay)
+    assertLimits(items, limits, restaurant, s.user, billOf(restaurant.id, items, s).to_pay)
     return { ...limits, items, restaurantId: restaurant.id }
   })
 }
-function assertLimits(items: readonly CartItem[], limits: { maxTotal: number | null; maxEta: number | null }, restaurant: Restaurant, user: User, total: number) {
-  const eta = etaMinutes(items.map(i => getDish(i.dishId)!.prepMinutes), travelMinutes(restaurant, user))
+function assertLimits(items: readonly CartItem[], limits: { maxTotal: number | null; maxEta: number | null }, restaurant: Restaurant, user: User, total: number, kmph = paceOf(user)) {
+  const eta = etaMinutes(items.map(i => getDish(i.dishId)!.prepMinutes), rideTo(user, restaurant, kmph))
   if (limits.maxTotal !== null && total > limits.maxTotal) throw new AppError('OVER_LIMIT', `That makes the total ₹${total}, over the ₹${limits.maxTotal} limit set for this order.`, { total, max_total: limits.maxTotal })
   if (limits.maxEta !== null && eta > limits.maxEta) throw new AppError('OVER_LIMIT', `That would arrive in about ${eta} minutes, later than the ${limits.maxEta} minutes asked for.`, { eta_minutes: eta, max_eta_minutes: limits.maxEta })
 }
 export const setLimits = (db: Db, s: Shopper, l: CartLimits) => editCart(db, s, c => ({ maxTotal: l.maxTotal === undefined ? c.maxTotal : l.maxTotal, maxEta: l.maxEta === undefined ? c.maxEta : l.maxEta, avoidAllergens: [...new Set([...c.avoidAllergens, ...(l.avoidAllergens ?? [])])].sort(), diet: l.diet ? stricter(c.diet ?? s.user.diet, l.diet) : c.diet, kitchen: l.kitchen ?? c.kitchen }))
 export const clearCart = (db: Db, s: Shopper) => editCart(db, s, () => ({ items: [], restaurantId: null, maxTotal: null, maxEta: null, avoidAllergens: [], diet: null, kitchen: null }))
 
-function snapshot({ user, cart, orders }: Shopper, code?: string | null): OrderSnapshot {
+/** `kmph` is the traffic the bill was timed with. An order is checked against the same figure, so a new hour alone never voids a bill. */
+function snapshot({ user, cart, ...earned }: Shopper, code: string | null | undefined, kmph: number | null): OrderSnapshot {
   if (!cart.items.length || !cart.restaurantId) throw new AppError('CART_EMPTY', 'The cart is empty. Add a dish first.')
   const restaurant = getRestaurant(cart.restaurantId)!
   for (const i of cart.items) assertServable(user, cart, find(i.dishId).dish, restaurant, i.by)
-  const priced = linesOf(cart.items), subtotal = billOf(restaurant.id, cart.items, orders).subtotal, offer = code ? withCode(restaurant.id, priced, code, offerContext(orders)) : null, total = subtotal - (offer?.saves ?? 0)
+  if (!user.isEval && !user.pinned) throw new AppError('ADDRESS_NEEDED', `Before ordering, the user must type a delivery address and share a location. They do that at ${SITE}/genie?place.`)
+  const priced = linesOf(cart.items), subtotal = billOf(restaurant.id, cart.items, earned).subtotal, offer = code ? withCode(restaurant.id, priced, code, offerContext(earned)) : null, total = subtotal - (offer?.saves ?? 0)
   if (code && !offer) throw new AppError('OFFER_INVALID', 'That offer does not apply to this cart. Preview again without it, or use the offer that view_cart names.')
-  assertLimits(cart.items, cart, restaurant, user, total)
+  assertLimits(cart.items, cart, restaurant, user, total, kmph)
   const lines = cart.items.map(i => { const d = getDish(i.dishId)!; return { dishId: d.id, name: d.name, qty: i.qty, unitPrice: d.price, ...(i.by ? { by: i.by.name } : {}) } })
-  return { restaurantId: restaurant.id, restaurantName: restaurant.name, lines, subtotal, offer, total, address: user.address, lat: user.lat, lng: user.lng, prepMinutes: Math.max(...cart.items.map(i => getDish(i.dishId)!.prepMinutes)), travelMinutes: travelMinutes(restaurant, user) }
+  return { restaurantId: restaurant.id, restaurantName: restaurant.name, lines, subtotal, offer, total, address: user.recipient ? `${user.recipient}, ${user.address}` : user.address, lat: user.lat, lng: user.lng, prepMinutes: Math.max(...cart.items.map(i => getDish(i.dishId)!.prepMinutes)), travelMinutes: rideTo(user, restaurant, kmph), kmph }
 }
 export interface Preview { confirmationId: string; expiresAt: Date; snapshot: OrderSnapshot; reasons: StepUpReason[]; warnings: string[] }
 const newConfirmation = () => `cnf_${randomBytes(24).toString('base64url')}`
 
 export async function previewOrder(db: Db, s: Shopper, now = new Date(), offerCode?: string): Promise<Preview> {
-  const { user, cart } = s, snap = snapshot(s, offerCode), reasons = stepUpReasons(snap.total, user.budget, snap.subtotal), confirmationId = newConfirmation(), expiresAt = new Date(now.getTime() + CONFIRMATION_TTL_MS)
+  const { user, cart } = s, snap = snapshot(s, offerCode, paceOf(user, now)), reasons = stepUpReasons(snap.total, user.budget, snap.subtotal), confirmationId = newConfirmation(), expiresAt = new Date(now.getTime() + CONFIRMATION_TTL_MS)
   await db.insert(confirmations).values({ id: confirmationId, userId: user.id, cartId: cart.id, cartVersion: cart.version, snapshot: snap, reasons, expiresAt })
   return { confirmationId, expiresAt, snapshot: snap, reasons, warnings: warningsFor(user, cart, snap.total, snap.subtotal) }
 }
@@ -141,7 +149,7 @@ export async function placeOrder(db: Db, user: User, confirmationId: string, now
       tx.select({ id: users.id }).from(users).where(eq(users.id, user.id)).for('no key update'),
       tx.select().from(carts).where(inArray(carts.id, tx.select({ id: confirmations.cartId }).from(confirmations).where(mine))).for('update'),
       tx.update(confirmations).set({ usedAt: now }).where(and(mine, isNull(confirmations.usedAt), gt(confirmations.expiresAt, now))).returning(),
-      tx.select({ orders: orderCount(sql`users.id`) }).from(users).where(eq(users.id, user.id)),
+      tx.select(rewards(sql`users.id`, now)).from(users).where(eq(users.id, user.id)),
     ])
     if (!c) {
       const [old] = await tx.select().from(confirmations).where(mine)
@@ -149,19 +157,22 @@ export async function placeOrder(db: Db, user: User, confirmationId: string, now
       if (old.usedAt) throw new AppError('CONFIRMATION_USED', old.orderId ? `That confirmation was already used for order ${old.orderId}. No second order was placed.` : 'That confirmation was already used. Use the newest id or preview again.', old.orderId ? { order_id: old.orderId } : {})
       throw new AppError('CONFIRMATION_EXPIRED', 'That confirmation has expired. Preview the order again.')
     }
-    const fresh = snapshot({ user, cart: cart!, orders: cart!.incognito ? 0 : n!.orders }, c.snapshot.offer?.code)
+    const fresh = snapshot({ user, cart: cart!, ...(cart!.incognito ? { orders: 0, coupon: false } : n!) }, c.snapshot.offer?.code, c.snapshot.kmph ?? null)
     if (c.cartVersion !== cart!.version || JSON.stringify(fresh) !== JSON.stringify(canonical(c.snapshot))) throw new AppError('CART_CHANGED', 'The cart or profile changed after this bill was made. Preview the order again for a new bill.')
     if (c.reasons.length && c.step === 1) {
       const id = newConfirmation(), expiresAt = new Date(now.getTime() + CONFIRMATION_TTL_MS)
       await last(tx.insert(confirmations).values({ id, userId: user.id, cartId: c.cartId, cartVersion: c.cartVersion, snapshot: c.snapshot, reasons: c.reasons, step: 2, expiresAt }))
       return { status: 'second_confirmation_required', confirmationId: id, expiresAt, total: fresh.total, reasons: c.reasons }
     }
-    const id = `TW${[...randomBytes(8)].map(b => 'ABCDEFGHJKMNPQRSTVWXYZ23456789'[b % 30]).join('')}`, events = schedule(now, fresh.prepMinutes, fresh.travelMinutes)
+    const id = `TW${[...randomBytes(8)].map(b => 'ABCDEFGHJKMNPQRSTVWXYZ23456789'[b % 30]).join('')}`, events = schedule(now, fresh.prepMinutes, fresh.travelMinutes, user.isEval || process.env.FAST_DELIVERY === '1')
+    // One coupon per order. The lock on this person keeps two orders from taking the same one.
+    const [coupon] = fresh.offer?.code === REFERRAL.code ? await tx.update(coupons).set({ usedAt: now }).where(inArray(coupons.id, tx.select({ id: coupons.id }).from(coupons).where(and(eq(coupons.userId, user.id), isNull(coupons.usedAt), gt(coupons.expiresAt, now))).orderBy(coupons.expiresAt).limit(1))).returning({ id: coupons.id }) : []
     await last(
       tx.insert(orders).values({ id, userId: user.id, restaurantId: fresh.restaurantId, restaurantName: fresh.restaurantName, total: fresh.total, discount: fresh.offer?.saves ?? 0, offerCode: fresh.offer?.code ?? null, address: fresh.address, etaMinutes: fresh.prepMinutes + fresh.travelMinutes, placedAt: now, private: cart!.incognito, cartId: cart!.id }),
       tx.insert(orderItems).values(fresh.lines.map((l, line) => ({ orderId: id, line, dishId: l.dishId, name: l.name, qty: l.qty, unitPrice: l.unitPrice, addedBy: l.by ?? null }))),
       tx.insert(orderEvents).values(events.map(e => ({ orderId: id, ...e }))),
       tx.update(confirmations).set({ orderId: id }).where(eq(confirmations.id, c.id)),
+      ...(coupon ? [tx.update(coupons).set({ orderId: id }).where(eq(coupons.id, coupon.id))] : []),
       tx.update(carts).set({ items: [], restaurantId: null, maxTotal: null, maxEta: null, avoidAllergens: [], diet: null, kitchen: null, version: sql`${carts.version} + 1`, updatedAt: now }).where(eq(carts.id, cart!.id)),
     )
     return { status: 'placed', order: orderView({ id, restaurantId: fresh.restaurantId, restaurantName: fresh.restaurantName, total: fresh.total, discount: fresh.offer?.saves ?? 0, offerCode: fresh.offer?.code ?? null, address: fresh.address, etaMinutes: fresh.prepMinutes + fresh.travelMinutes, placedAt: now }, fresh.lines.map(l => ({ name: l.name, qty: l.qty })), events, now) }
@@ -170,7 +181,7 @@ export async function placeOrder(db: Db, user: User, confirmationId: string, now
 /** jsonb does not keep key order, so rebuild the stored snapshot in the order the code writes it. */
 const canonical = (s: OrderSnapshot): OrderSnapshot => ({
   restaurantId: s.restaurantId, restaurantName: s.restaurantName, lines: s.lines.map(l => ({ dishId: l.dishId, name: l.name, qty: l.qty, unitPrice: l.unitPrice, ...(l.by ? { by: l.by } : {}) })),
-  subtotal: s.subtotal, offer: s.offer ? { code: s.offer.code, title: s.offer.title, saves: s.offer.saves } : null, total: s.total, address: s.address, lat: s.lat, lng: s.lng, prepMinutes: s.prepMinutes, travelMinutes: s.travelMinutes,
+  subtotal: s.subtotal, offer: s.offer ? { code: s.offer.code, title: s.offer.title, saves: s.offer.saves } : null, total: s.total, address: s.address, lat: s.lat, lng: s.lng, prepMinutes: s.prepMinutes, travelMinutes: s.travelMinutes, kmph: s.kmph ?? null,
 })
 export interface OrderView { order_id: string; status: string; restaurant: { id: string; name: string }; items: { name: string; quantity: number }[]; total: number; discount: number; address: string; eta_minutes: number; placed_at: string; can_cancel: boolean; timeline: { status: string; at: string; done: boolean }[] }
 function orderView(o: Omit<typeof orders.$inferSelect, 'userId' | 'private' | 'cartId'>, items: { name: string; qty: number }[], events: OrderEvent[], now: Date): OrderView {
@@ -215,7 +226,9 @@ export async function cancelOrder(db: Db, userId: string, orderId: string, now =
     const { items, events, ...row } = o, stages = datesOf(events), status = statusAt(stages, now)
     if (status === 'CANCELLED') return orderView(row, items, stages, now)
     if (!canCancel(status)) throw new AppError('TOO_LATE', status === 'DELIVERED' ? 'That order was already delivered.' : 'The kitchen has started cooking, so the order can no longer be cancelled.', { status })
-    await last(tx.delete(orderEvents).where(and(eq(orderEvents.orderId, orderId), gt(orderEvents.at, now))), tx.insert(orderEvents).values({ orderId, status: 'CANCELLED', at: now }))
+    await last(tx.delete(orderEvents).where(and(eq(orderEvents.orderId, orderId), gt(orderEvents.at, now))), tx.insert(orderEvents).values({ orderId, status: 'CANCELLED', at: now }),
+      // A coupon spent on a cancelled order can be used again.
+      tx.update(coupons).set({ usedAt: null, orderId: null }).where(eq(coupons.orderId, orderId)))
     return orderView(row, items, [...stages.filter(e => e.at <= now), { status: 'CANCELLED', at: now }], now)
   }))
 }

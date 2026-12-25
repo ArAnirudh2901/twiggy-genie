@@ -1,12 +1,11 @@
 import { and, asc, eq, gte } from 'drizzle-orm'
 import { getDish, getRestaurant, kitchenFits } from '@/domain/catalog'
-import { travelMinutes } from '@/domain/geo'
 import { bill } from '@/domain/offers'
 import { pickDinner } from '@/domain/plan'
 import { violations } from '@/domain/policy'
 import type { Dish, Eater } from '@/domain/types'
 import type { Session, User } from './auth'
-import { eaterFor } from './commerce'
+import { eaterFor, rideTo } from './commerce'
 import { atomic, type Db } from './db/client'
 import { plans } from './db/schema'
 import { AppError } from './errors'
@@ -20,7 +19,7 @@ export const indiaDay = (now: Date, plus = 0) => new Intl.DateTimeFormat('en-CA'
 /** Food rules can change after a plan is made, so every read checks each dish again. */
 function view(user: User, row: typeof plans.$inferSelect): PlanDay {
   const d = getDish(row.dishId)!, r = getRestaurant(d.restaurantId)!, eater = eaterOf(user)
-  return { day: row.day, dish_id: d.id, name: d.name, veg_type: d.vegType, restaurant: r.name, eta_minutes: d.prepMinutes + travelMinutes(r, user), price: d.price, to_pay: bill(r.id, [{ dish: d, qty: 1 }], { fifth: false }).to_pay, fits: r.isOpen && r.city === user.city && kitchenFits(r.id, eater.kitchen) && !violations(d, eater).length }
+  return { day: row.day, dish_id: d.id, name: d.name, veg_type: d.vegType, restaurant: r.name, eta_minutes: d.prepMinutes + rideTo(user, r), price: d.price, to_pay: bill(r.id, [{ dish: d, qty: 1 }], { fifth: false }).to_pay, fits: r.isOpen && r.city === user.city && kitchenFits(r.id, eater.kitchen) && !violations(d, eater).length }
 }
 export async function getPlan(db: Db, { user }: Owner, now = new Date()): Promise<PlanDay[]> {
   return (await db.select().from(plans).where(and(eq(plans.userId, user.id), gte(plans.day, indiaDay(now)))).orderBy(asc(plans.day))).map(r => view(user, r))

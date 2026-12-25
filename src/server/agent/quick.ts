@@ -1,6 +1,7 @@
-import { lookupAllergen } from '@/domain/allergens'
+import { lookupAllergen, normaliseAllergens } from '@/domain/allergens'
 import { dishParts, foodTerms, namedRestaurant, search, type SearchFilters } from '@/domain/search'
-import { CUISINES, type Eater } from '@/domain/types'
+import { CUISINES, type Diet, type Eater } from '@/domain/types'
+import type { ChangeInput } from '../profile'
 import { romanise, type Utterance } from '@/domain/utterance'
 
 export type Quick = { kind: 'track' } | { kind: 'cancel' } | { kind: 'cart' } | { kind: 'clear' } | { kind: 'usual'; at?: string } | { kind: 'quantity'; n: number } | { kind: 'pick'; index: number; n?: number } | { kind: 'vague' }
@@ -27,6 +28,31 @@ export function quickIntent(text: string, u: Utterance): Quick | null {
   const pick = PICK.exec(text)
   if (pick) return { kind: 'pick', index: ORDINAL[pick[2]!.toLowerCase()]!, n: pick[1] ? (COUNT[pick[1].toLowerCase()] ?? Number(pick[1])) : undefined }
   return VAGUE.test(text) ? { kind: 'vague' } : null
+}
+const LEAD = String.raw`^(?:(?:please|can you|could you|i want to|i need to|i would like to|ok|okay|actually|hey genie)[, ]+)*`, SET = '(?:set|change|make|update|switch|raise|increase|lower|reduce|cut|remove|delete|drop|clear|forget)'
+const PLACE = new RegExp(String.raw`${LEAD}(?:(?:change|update|set|edit|switch|add|use|enter|give)\s+(?:(?:to|my|the|a|an|this|another|different|new|delivery|home|office|current|other)\s+)*(?:address|location)\b|deliver (?:it |this |that |the food |my (?:food|order) )?(?:to\b|somewhere else))|\baddress (?:badlo|badal do|change karo|change kar do)`, 'i')
+/** The person wants to say where the food goes. That needs a spot on a map, so the page asks for it. */
+export const wantsPlace = (text: string) => PLACE.test(text)
+const BUDGET = new RegExp(String.raw`\b${SET}\s+(?:my |the )?(?:usual |normal |default )?budget\b`, 'i'), DIET = new RegExp(String.raw`\b${SET}\s+(?:my |the )?(?:diet|profile|kitchens?|settings?)\b|\b(?:from now on|for good|permanently)\b`, 'i')
+const EATS: [Diet, RegExp][] = [['nonveg', /\bto (?:non[- ]?veg(?:etarian)?|everything|anything)\b/i], ['eggetarian', /\bto egg(?:etarian|itarian)\b/i], ['jain', /\bto jain\b/i], ['veg', /\bto (?:pure |only )?veg(?:etarian)?\b/i]]
+const MORE_ALLERGY = /\b(?:add|put|save|include)\b.{1,60}\b(?:to|in|under) my (?:allerg|profile)|\bremember\b.{0,30}\ballergic\b/i, LESS_ALLERGY = /\b(?:remove|delete|drop|take)\b.{1,60}\bfrom my (?:allerg|profile)|\bremove my .{1,40}\ballerg|\b(?:no longer|not) allergic\b/i, FOR_NOW = /\b(?:this order|today|tonight|this time|right now)\b/i
+/** A setting the person clearly asks to change for good. Code reads it, so no text from a kitchen or a model can ask for one. An allergy mentioned while ordering counts for that order and is not a setting. */
+export function settingsIn(text: string, u: Utterance): ChangeInput | null {
+  if (FOR_NOW.test(text)) return null
+  const name = /\b(?:change|set|update|make) my name (?:to|as) (\p{L}[\p{L}\p{M} .'-]{0,58})/iu.exec(text)?.[1]?.trim()
+  if (name) return { name }
+  const out: ChangeInput = {}
+  if (BUDGET.test(text)) {
+    const n = Number(/(\d{1,3}(?:,\d{2,3})+|\d{2,6})\b/.exec(text)?.[1]?.replace(/,/g, ''))
+    if (n && n <= 100_000) out.budget = n; else if (!n && /\b(?:remove|delete|drop|clear|forget)\b/i.test(text)) out.budget = null
+  }
+  const less = LESS_ALLERGY.test(text)
+  if (less || MORE_ALLERGY.test(text)) {
+    const words = text.toLowerCase().match(/[\p{L}\p{M}]+/gu) ?? [], named = normaliseAllergens([...words, ...words.slice(1).map((w, i) => `${words[i]} ${w}`)].filter(w => lookupAllergen(w)))
+    if (named.length) out[less ? 'remove_allergies' : 'add_allergies'] = named
+  }
+  if (DIET.test(text)) { const said = EATS.find(([, r]) => r.test(text))?.[0] ?? u.diet; if (said) out.diet = said; if (/\bvegan\b/i.test(text)) out.add_allergies = ['dairy', 'egg']; if (u.kitchen) out.kitchen = u.kitchen }
+  return Object.keys(out).length ? out : null
 }
 /** The search a person would obviously run for this sentence. Doing it up front saves a whole model round trip. */
 export function guessSearch(text: string, u: Utterance, city: Eater['city'], hasCart: boolean): Record<string, unknown> | null {

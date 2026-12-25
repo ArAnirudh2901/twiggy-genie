@@ -110,7 +110,7 @@ describe('many queries in one trip', () => {
 describe('structure', () => {
   test('every API route goes through the shared pipeline', () => {
     const routes = files('src/app').filter(f => f.endsWith('route.ts')); expect(routes.length).toBeGreaterThan(15)
-    for (const f of routes) { const s = readFileSync(f, 'utf8'); for (const [, name, how] of s.matchAll(/export const (GET|POST|PUT|PATCH|DELETE) = (\w+)/g)) if (how !== 'handle') expect(`${f} ${name} ${how}`).toMatch(/ (?:open|signedIn|serve)$/); expect(`${f} ${/export (?:async )?function (?:GET|POST|PUT|PATCH|DELETE)/.test(s)}`).toEndWith('false') }
+    for (const f of routes) { const s = readFileSync(f, 'utf8'); for (const [, name, how] of s.matchAll(/export const (GET|POST|PUT|PATCH|DELETE) = (\w+)/g)) if (how !== 'handle') expect(`${f} ${name} ${how}`).toMatch(/ (?:open|signedIn|serve|forApps|document)$/); expect(`${f} ${/export (?:async )?function (?:GET|POST|PUT|PATCH|DELETE)/.test(s)}`).toEndWith('false') }
   })
   test('layers only look down: food rules know nothing of the server, and the browser gets no server code', () => {
     const real = (f: string) => [...readFileSync(f, 'utf8').matchAll(/^import (?!type )(.*?) from '([^']+)'/gm)].filter(m => !/^\{\s*(?:type \w+,?\s*)+\}$/.test(m[1]!)).map(m => m[2]!)
@@ -173,7 +173,7 @@ describe('Genie under limits', () => {
 
 test('the nightly clean-up removes what is over and keeps what people still need', async () => {
   const day = 86_400_000, old = (d: number) => new Date(Date.now() - d * day), age = (id: string, d: number) => db.update(users).set({ createdAt: old(d) }).where(eq(users.id, id)), alive = async (id: string) => (await db.select().from(users).where(eq(users.id, id))).length === 1
-  const evalOld = await createEvalUser(db, profile()), evalNew = await createEvalUser(db, profile()), guestGone = await createGuest(db, profile()), guestHere = await createGuest(db, profile()), guestFed = await createGuest(db, profile()), member = await signUp(db, signUpInput.parse({ email: `keep-${process.pid}@test.dev`, password: 'correct horse', name: 'K', diet: 'veg', allergens: [], city: 'Bengaluru', address: '12 Test Road' }))
+  const evalOld = await createEvalUser(db, profile()), evalNew = await createEvalUser(db, profile()), guestGone = await createGuest(db, profile()), guestHere = await createGuest(db, profile()), guestFed = await createGuest(db, profile({ address: '4 Fed Street', lat: 12.97, lng: 77.59 })), member = await signUp(db, signUpInput.parse({ email: `keep-${process.pid}@test.dev`, password: 'correct horse', name: 'K', diet: 'veg', allergens: [], city: 'Bengaluru', address: '12 Test Road' }))
   const id = async (token: string) => (await authenticate(db, token))!.user.id, ids = { gone: await id(guestGone.token), here: await id(guestHere.token), fed: await id(guestFed.token), member: await id(member.token) }
   const s = (await authenticate(db, guestFed.token))!; await addToCart(db, s, { dishId: menuOf('R001').find(d => d.price < 300)!.id, quantity: 1 }); const p = await previewOrder(db, (await authenticate(db, guestFed.token))!, new Date()); const placed = await placeOrder(db, s.user, p.confirmationId); expect(placed.status).toBe('placed')
   await Promise.all([age(evalOld.userId, 4), ...Object.values(ids).map(i => age(i, 40))]); for (const i of [ids.gone, ids.fed, ids.member]) await db.update(tokens).set({ expiresAt: old(1) }).where(eq(tokens.userId, i))

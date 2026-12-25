@@ -10,7 +10,7 @@ const SLOW_MS = 1500, MAX_BODY = 20_000
 export const refuse = (error: object, status: number, headers: Record<string, string> = {}) => Response.json({ error }, { status, headers: { 'Cache-Control': 'no-store', ...headers } })
 /** Turns any failure into an answer that is safe to show. The details stay in the log, under the same request id. */
 export function explain(e: unknown): { status: number; body: { code: string; message: string } & Record<string, unknown>; headers: Record<string, string> } {
-  if (e instanceof AppError) return { status: e.status, body: { code: e.code, message: e.message, ...e.details }, headers: e.details.retry_after_seconds ? { 'Retry-After': String(e.details.retry_after_seconds) } : {} }
+  if (e instanceof AppError) return { status: e.status, body: { code: e.code, message: e.message, ...e.details }, headers: { ...(e.details.retry_after_seconds ? { 'Retry-After': String(e.details.retry_after_seconds) } : {}), ...(e.code === 'CLOCK' ? { 'X-Twiggy-Clock': String(e.details.now) } : {}) } }
   if (e instanceof z.ZodError) return { status: 400, body: { code: 'INVALID_INPUT', message: e.issues.map(i => `${i.path.join('.') || 'body'}: ${i.message}`).join(' ') }, headers: {} }
   const busy = isTransient(e)
   log('error', busy ? 'database unavailable' : 'unexpected error', {}, e)
@@ -69,5 +69,6 @@ export function assertOwnPage(h: Headers) { const from = h.get('sec-fetch-site')
 /** State-changing browser calls must come from our own pages. SameSite cookies are the first guard, this is the second. */
 export function assertSameOrigin(r: Request) {
   const origin = r.headers.get('origin')
+  if (r.method !== 'GET') assertOwnPage(r.headers)
   if (r.method !== 'GET' && origin && (!URL.canParse(origin) || new URL(origin).host !== (r.headers.get('x-forwarded-host') ?? r.headers.get('host')))) throw new AppError('UNAUTHORISED', 'This request came from another site.')
 }

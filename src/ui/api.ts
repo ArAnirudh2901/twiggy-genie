@@ -2,11 +2,13 @@ import type { GenieEvent, OptionCard } from '@/domain/events'
 import type { Diet, Kitchen } from '@/domain/types'
 import type { ChatRow } from '@/server/chats'
 import type { CartView, OrderView } from '@/server/commerce'
+import type { Place } from '@/server/db/schema'
 import type { PlanDay } from '@/server/plan'
+import type { Waiting } from '@/server/profile'
 
 export interface Me {
-  user: { name: string; email: string | null; by_google: boolean; diet: Diet; allergens: string[]; city: string; address: string; lat: number; lng: number; budget: number | null; kitchen: Kitchen; loved: string[]; disliked: string[] }
-  cart: CartView; orders: OrderView[]; stats: { orders: number; saved: number }; plan: PlanDay[]; today: string; ideas: { part: string; chips: string[] }; chats: ChatRow[]
+  user: { name: string; email: string | null; by_google: boolean; diet: Diet; allergens: string[]; city: string; address: string; lat: number; lng: number; pinned: boolean; recipient: string | null; places: Place[]; budget: number | null; kitchen: Kitchen; loved: string[]; disliked: string[] }
+  cart: CartView; orders: OrderView[]; stats: { orders: number; saved: number }; plan: PlanDay[]; change: Waiting | null; today: string; ideas: { part: string; chips: string[] }; chats: ChatRow[]
   chat: { id: string; incognito: boolean; order_id: string | null; history: { role: 'user' | 'assistant'; text: string }[]; waiting: 'order' | 'cancel' | null; ask: 1 | 2; options: OptionCard[] }
 }
 export type Verdict = 'loved' | 'disliked'
@@ -20,10 +22,21 @@ function early(path: string, method: string, chat: string | null): Promise<Respo
   delete w.twiggyEarly
   return e.chat === chat ? e.res : null
 }
+type Proof = ((method: string, path: string) => Promise<string>) & { clock(now: number): void }
+/** Signs a call with this browser's own key, without which the login cookie is worth nothing (see proof.ts). If this device's clock is wrong, the server says so and the call is signed once more. */
+export async function signed(path: string, init: RequestInit = {}, first?: Promise<Response> | null): Promise<Response> {
+  const proof = (window as unknown as { twiggyProof: Proof }).twiggyProof
+  const go = async () => { const mark = await proof(init.method ?? 'GET', path).catch(() => ''); return fetch(path, { ...init, headers: { ...(init.headers as Record<string, string>), ...(mark ? { 'x-twiggy-proof': mark } : {}) } }) }
+  const res = await (first ?? go()), now = Number(res.headers.get('x-twiggy-clock'))
+  if (!now) return res
+  proof.clock(now); return go()
+}
+/** Leaves for Google's login page. `request` is the app that waits to be connected. */
+export async function toGoogle(o: { keep?: boolean; request?: string }) { location.assign((await api<{ url: string }>('/api/auth/google/start', { keep: o.keep ?? false, request: o.request }, 'POST', null)).url) }
 const OFFLINE = 'No connection. Check your internet and try again.'
 export async function api<T = { ok: true }>(path: string, body?: unknown, method = body === undefined ? 'GET' : 'POST', chat = scope.chat): Promise<T> {
   let res: Response
-  try { res = await (early(path, method, chat) ?? fetch(path, { method, headers: { ...(chat ? { 'x-twiggy-chat': chat } : {}), ...(scope.friend ? { 'x-twiggy-guest': scope.friend } : {}), ...(body === undefined ? {} : { 'content-type': 'application/json' }) }, body: body === undefined ? undefined : JSON.stringify(body) })) } catch { throw new ApiError(OFFLINE, 0) }
+  try { res = await signed(path, { method, headers: { ...(chat ? { 'x-twiggy-chat': chat } : {}), ...(scope.friend ? { 'x-twiggy-guest': scope.friend } : {}), ...(body === undefined ? {} : { 'content-type': 'application/json' }) }, body: body === undefined ? undefined : JSON.stringify(body) }, early(path, method, chat)) } catch { throw new ApiError(OFFLINE, 0) }
   const data = await res.json().catch(() => null)
   if (!res.ok) throw new ApiError(data?.error?.message ?? 'Something failed on our side. Try again.', res.status, data?.error?.code)
   return data as T
@@ -31,7 +44,7 @@ export async function api<T = { ok: true }>(path: string, body?: unknown, method
 export type StreamEvent = GenieEvent | { type: 'error'; message: string }
 export async function sendTurn(chat: string, input: object, on: (e: StreamEvent) => void): Promise<void> {
   let res: Response
-  try { res = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ conversation_id: chat, input }) }) } catch { throw new ApiError(OFFLINE, 0) }
+  try { res = await signed('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ conversation_id: chat, input }) }) } catch { throw new ApiError(OFFLINE, 0) }
   if (!res.ok || !res.body) { const error = (await res.json().catch(() => null))?.error; throw new ApiError(error?.message ?? 'Something failed on our side. Try again.', res.status, error?.code) }
   const reader = res.body.getReader(), decoder = new TextDecoder()
   let buffer = '', finished = false

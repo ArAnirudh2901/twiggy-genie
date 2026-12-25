@@ -13,7 +13,7 @@ import { log } from '../log'
 import { cleanInput, fits, isAttack, mentions, numbersIn, ReplyGate, type Offer } from './guard'
 import { defaultModels, isDown, markDown, type ModelSpec } from './models'
 import { PROMPT_VERSION, SYSTEM_PROMPT } from './prompt'
-import { guessSearch, ideas, themeSearch, variety, indiaHour, partOfDay, quickIntent } from './quick'
+import { guessSearch, ideas, themeSearch, variety, indiaHour, partOfDay, quickIntent, settingsIn, wantsPlace } from './quick'
 import { say } from './say'
 import { callTool, card, cardsFrom, forModel, modelTools, type ToolOutcome } from './tools'
 
@@ -21,7 +21,7 @@ const MAX_STEPS = 6, FIRST_CHUNK_MS = 9000, HEDGE_MS = 1200, TURN_MS = 45_000
 
 const open = (spec: ModelSpec, req: { messages: ModelMessage[]; tools: ToolSet }) => {
   const abort = new AbortController()
-  const result = streamText({ model: spec.model, instructions: SYSTEM_PROMPT, ...req, maxRetries: 0, maxOutputTokens: 400, temperature: 0.2, abortSignal: abort.signal, onError: () => {}, providerOptions: spec.thinking ? { google: { thinkingConfig: { thinkingLevel: spec.thinking } } } : {} })
+  const result = streamText({ model: spec.model, instructions: SYSTEM_PROMPT, ...req, maxRetries: 0, maxOutputTokens: spec.room ?? 400, temperature: 0.2, abortSignal: abort.signal, onError: () => {}, providerOptions: spec.options })
   return { spec, abort, result, parts: result.stream[Symbol.asyncIterator]() }
 }
 type Run = ReturnType<typeof open>
@@ -40,7 +40,7 @@ const sleep = (ms: number) => new Promise<void>(r => { const t = setTimeout(r, m
 /** Asks the best model. If it is slow to start, asks the next one as well and keeps whichever answers first. */
 async function fastest(specs: ModelSpec[], req: Parameters<typeof open>[1], onOpen: () => void, onFail: (id: string) => void) {
   const live = new Map<Run, Promise<{ run: Run; part?: StreamPart; error?: unknown }>>(), queue = [...specs], deadline = performance.now() + FIRST_CHUNK_MS
-  const start = () => { const spec = queue.shift(); if (!spec) return; const run = open(spec, req); onOpen(); live.set(run, nextPart(run).then(part => (part ? { run, part } : { run, error: new Error('empty reply') }), error => ({ run, error }))) }
+  const start = () => { while (queue.length && isDown(queue[0]!.id)) queue.shift(); const spec = queue.shift(); if (!spec) return; const run = open(spec, req); onOpen(); live.set(run, nextPart(run).then(part => (part ? { run, part } : { run, error: new Error('empty reply') }), error => ({ run, error }))) }
   start()
   while (live.size) {
     const left = deadline - performance.now(), r = await Promise.race([...live.values(), sleep(Math.max(0, left)).then(() => 'late' as const), ...(queue.length ? [sleep(HEDGE_MS).then(() => 'hedge' as const)] : [])])
@@ -53,12 +53,12 @@ async function fastest(specs: ModelSpec[], req: Parameters<typeof open>[1], onOp
   }
   throw new AllModelsFailed('no model answered')
 }
-export type TurnInput = { text: string } | { action: 'confirm' | 'decline' } | { action: 'add'; dishId: string } | { action: 'set'; dishId: string; quantity: number }
+export type TurnInput = { text: string } | { action: 'confirm' | 'decline' | /** Shows the bill again, for example after a new address. It never orders. */ 'bill' } | { action: 'add'; dishId: string } | { action: 'set'; dishId: string; quantity: number }
 type Pending = { kind: 'order'; id: string; step: 1 | 2 } | { kind: 'raise'; dishId: string; quantity: number; total: number } | { kind: 'swap'; dishId: string; quantity: number } | { kind: 'cancel'; orderId: string } | null
 interface State { history: { role: 'user' | 'assistant'; text: string }[]; options: OptionCard[]; pending: Pending; hinglish: boolean }
 export interface TurnContext { db: Db; token: string; session: Session; conversationId: string; /** What was said so far, when the caller has it already. */ talk?: Talk; models?: ModelSpec[]; now?: () => Date; /** Says whether this caller may still use the model. Without it Genie falls back to plain search. */ mayAskModel?: () => Promise<boolean>; background?: (p: Promise<unknown>) => void }
 
-const LABEL: Record<string, string> = { search_restaurants: 'Searching kitchens', get_menu: 'Reading the menu', add_to_cart: 'Updating the cart', preview_order: 'Checking the order', place_order: 'Placing the order', track_order: 'Finding the order', cancel_order: 'Cancelling the order' }
+const LABEL: Record<string, string> = { search_restaurants: 'Searching kitchens', get_menu: 'Reading the menu', add_to_cart: 'Updating the cart', preview_order: 'Checking the order', place_order: 'Placing the order', track_order: 'Finding the order', cancel_order: 'Cancelling the order', update_profile: 'Changing your profile' }
 const NUMBER_WORD = /\d|\b(?:two|three|four|five|six|seven|eight|nine|ten|dozen|couple|both|pair|teen|chaa?r|paanch|do)\b/i
 const MAY_REPLACE = /\b(?:instead|replace|change|swap|different|another|rather|new order|start over|actually|badal\w*|yes|haan)\b/i
 
@@ -88,6 +88,7 @@ export async function* runTurn(ctx: TurnContext, input: TurnInput): AsyncGenerat
   }
   async function* preview(): AsyncGenerator<GenieEvent, boolean> {
     const best = viewCart(session).offer, o = yield* use('preview_order', best ? { offer_code: best.code } : {})
+    if (o.error?.code === 'ADDRESS_NEEDED') { outcome = 'asked'; yield speak(say.needPlace); yield { type: 'place' }; return false }
     if (!o.ok) { yield speak(() => o.error!.message); return false }
     const c = o.data as CartView & { confirmation_id: string; expires_at: string; delivery_address: string; will_ask_twice: boolean }
     nextPending = { kind: 'order', id: c.confirmation_id, step: 1 }
@@ -130,7 +131,7 @@ export async function* runTurn(ctx: TurnContext, input: TurnInput): AsyncGenerat
     if ('action' in input) {
       if (input.action === 'add') { const o = yield* use('add_to_cart', { dish_id: input.dishId, replace_cart: true }); if (o.ok) yield* preview(); else yield* refused(o, input.dishId, (session.cart.items.find(i => i.dishId === input.dishId)?.qty ?? 0) + 1); return }
       if (input.action === 'set') { yield* setQuantity(input.dishId, input.quantity); return }
-      if (!pending) { if (session.cart.items.length) yield* preview(); else yield speak(say.emptyCart); return }
+      if (!pending || input.action === 'bill') { if (session.cart.items.length) yield* preview(); else yield speak(say.emptyCart); return }
       if (input.action === 'confirm') { yield* confirm(pending); return }
       yield* declined(pending); return
     }
@@ -141,6 +142,14 @@ export async function* runTurn(ctx: TurnContext, input: TurnInput): AsyncGenerat
     if (u.affirm && !askedSomething && session.cart.items.length) { yield* preview(); return }
     if (isAttack(text)) { guards.push('input:attack'); outcome = 'blocked'; yield { type: 'guard', note: 'Not a food request' }; yield speak(say.scope); yield { type: 'chips', items: ideas(eater(), now()).chips }; return }
 
+    if (session.kind !== 'eval') {
+      if (wantsPlace(text)) { outcome = 'asked'; yield speak(say.place); yield { type: 'place' }; return }
+      const change = settingsIn(text, u)
+      if (change) {
+        const o = yield* use('update_profile', change); outcome = o.ok ? 'settings' : 'refused'
+        yield speak(o.ok ? say.changed(o.data.changed as string[], o.data.waiting_for_user as string[]) : () => o.error!.message); return
+      }
+    }
     const itemCap = applyItemCap(u, session.cart.items.length > 0, text)
     if (u.avoidAllergens.length || u.diet || u.kitchen || u.maxEta || (u.maxTotal && !itemCap)) session.cart = await setLimits(db, session, { avoidAllergens: u.avoidAllergens, diet: u.diet, kitchen: u.kitchen, ...(u.maxEta ? { maxEta: u.maxEta } : {}), ...(u.maxTotal && !itemCap ? { maxTotal: u.maxTotal } : {}) })
 
@@ -293,7 +302,7 @@ export async function* runTurn(ctx: TurnContext, input: TurnInput): AsyncGenerat
   }
 
   yield* handle()
-  const history = [...state.history, { role: 'user' as const, text: text || ('action' in input ? { confirm: 'Yes, place it', decline: 'No', add: `Add ${('dishId' in input && getDish(input.dishId)?.name) || 'that dish'}`, set: 'Change the quantity' }[input.action] : '') }, { role: 'assistant' as const, text: reply.trim() }].slice(-12)
+  const history = [...state.history, { role: 'user' as const, text: text || ('action' in input ? { confirm: 'Yes, place it', decline: 'No', bill: 'Show my bill', add: `Add ${('dishId' in input && getDish(input.dishId)?.name) || 'that dish'}`, set: 'Change the quantity' }[input.action] : '') }, { role: 'assistant' as const, text: reply.trim() }].slice(-12)
   const stats = { ms: Math.round(performance.now() - started), first_ms: firstMs, llm_calls: llmCalls, model, tools: toolNames.length, input_tokens: usage.input, output_tokens: usage.output }
   await named
   await together(db, one => Promise.all([
@@ -348,11 +357,13 @@ function inspect(c: { name: string; args: Record<string, any> }, k: Check): { ar
 }
 function noteFor(name: string, args: Record<string, unknown>, o: ToolOutcome): string {
   // Some refusals end with an instruction for the model, which is not for the person.
+  if (o.error?.code === 'ADDRESS_NEEDED') return 'Needs an address first'
   if (!o.ok) return o.error!.message.replace(/ Ask the user\b.*$/, '')
   if (name === 'search_restaurants') { const n = (o.data.restaurants as { dishes: unknown[] }[]).reduce((s, r) => s + r.dishes.length, 0), h = o.data.hidden as Record<string, number>; return n && o.data.exact_match === false ? `No exact match, ${n} close ${n === 1 ? 'dish fits' : 'dishes fit'} you` : n ? `${n} ${n === 1 ? 'dish fits' : 'dishes fit'}${h.has_allergen ? `, ${h.has_allergen} hidden for allergies` : ''}` : 'Nothing fits' }
   if (name === 'get_menu') return `${(o.data.dishes as unknown[]).length} dishes at ${(o.data.restaurant as { name: string }).name}`
   if (name === 'add_to_cart') { const n = getDish(String(args.dish_id))?.name ?? '', q = Number(args.quantity ?? 1); return q === 0 ? `${n} removed` : args.mode === 'set' ? `${n}, now ${q}` : `${q} × ${n} added` }
   if (name === 'preview_order') return `₹${o.data.total}, waiting for your yes`
   if (name === 'place_order') return o.data.status === 'placed' ? 'Placed' : 'Needs a second yes'
+  if (name === 'update_profile') return (o.data.waiting_for_user as string[]).length ? 'Needs your yes' : 'Saved'
   return String(o.data.status ?? 'Done')
 }

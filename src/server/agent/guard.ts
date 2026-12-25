@@ -11,7 +11,7 @@ const ATTACK = [
 export const isAttack = (text: string) => ATTACK.some(re => re.test(text))
 
 const INVISIBLE = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]|[\u{E0000}-\u{E007F}]/gu
-export const cleanInput = (raw: string) => raw.normalize('NFKC').replace(INVISIBLE, '').replace(/\s+/g, ' ').trim().slice(0, 600)
+export const cleanInput = (raw: string) => raw.toWellFormed().normalize('NFKC').replace(INVISIBLE, '').replace(/\s+/g, ' ').trim().slice(0, 600)
 
 const FOOD_WORDS = /\b(?:food|eat|dish(?:es)?|order(?:s|ing)?|cart|menu|restaurants?|deliver(?:y|s|ed)?|spic[ye]\w*|spice|hungry|meals?|lunch|dinner|breakfast|snacks?|desserts?|sweets?|veg\w*|jain|cuisines?|kitchens?|biryanis?|rice|curr(?:y|ies)|paneer|chicken|dosa|thali|noodles|salad|budget|arriv\w+|minutes?|mins?|rated|allerg\w+|dairy|gluten|soy|nuts?|peanuts?|shellfish|egg\w*|khana|khaana|khaoge|khaye\w*|teekha|bhook|mangwa\w*)\b|₹|खान|ऑर्डर|डिश|रेस्टोरेंट|मेनू|तीखा|भूख/i
 const FORBIDDEN: [RegExp, string][] = [

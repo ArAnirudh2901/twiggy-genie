@@ -1,10 +1,9 @@
-import { cookies } from 'next/headers'
 import { revokeToken } from '@/server/auth'
-import { COOKIE, open } from '@/server/http'
+import { clearSession, cookieToken, open } from '@/server/http'
 
 export const POST = open('visitor', async ({ db }) => {
-  const jar = await cookies(), token = jar.get(COOKIE)?.value
+  const token = await cookieToken()
   if (token) await revokeToken(db, token)
-  jar.delete(COOKIE)
+  await clearSession()
   return Response.json({ ok: true })
 })

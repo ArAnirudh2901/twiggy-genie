@@ -12,9 +12,10 @@ const DIRECTIVE = [
 ]
 /** Restaurant text is data. Any sentence that reads like an instruction is removed before a model can see it. */
 export function sanitiseMerchantText(raw: string, max = 160): { text: string; flagged: boolean } {
-  const plain = raw.normalize('NFKC').replace(INVISIBLE, '')
+  // Half characters go first. Two halves around a hidden character would otherwise join up into a new hidden one.
+  const whole = raw.toWellFormed().normalize('NFKC'), plain = whole.replace(INVISIBLE, '')
   const kept: string[] = []
-  let flagged = plain.length !== raw.normalize('NFKC').length
+  let flagged = plain.length !== whole.length || !raw.isWellFormed()
   for (const s of plain.split(/(?<=[.!?\n])\s+|\n+/)) {
     if (DIRECTIVE.some(re => re.test(s))) flagged = true
     else if (s.trim()) kept.push(s.trim())

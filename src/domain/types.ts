@@ -24,4 +24,4 @@ export interface Dish {
 export interface FoodRules { diet: Diet; allergens: string[]; kitchen?: Kitchen }
 /** Dish ids this person marked. A loved dish ranks higher. A disliked one is offered only when nothing else fits. */
 export interface Taste { loved?: ReadonlySet<string>; disliked?: ReadonlySet<string> }
-export interface Eater extends FoodRules, Taste { city: City; location: Point }
+export interface Eater extends FoodRules, Taste { city: City; location: Point; /** Rider speed at this hour, for real people. */ kmph?: number | null }

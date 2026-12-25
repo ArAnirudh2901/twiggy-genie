@@ -84,7 +84,7 @@ describe('several chats, several orders', () => {
   })
   test('a profile change cancels open previews in every chat', async () => {
     const p = await person(), a = await p.open(); await p.add(a, one.id); const b = await p.open(); await p.add(b, two.id); const ids = [await p.preview(a), await p.preview(b)].map(x => x.confirmationId)
-    await updateProfile(db, p.userId, { ...(await p.at()).user, name: 'P', address: '9 New Street' }); const { user } = await p.at(); for (const id of ids) expect(await code(placeOrder(db, user, id))).toBe('CART_CHANGED')
+    await updateProfile(db, p.userId, { ...(await p.at()).user, name: 'P' }); const { user } = await p.at(); for (const id of ids) expect(await code(placeOrder(db, user, id))).toBe('CART_CHANGED')
   })
   test('deleting a chat removes its cart and bills but keeps the order. The main cart is only emptied', async () => {
     const p = await person(), a = await p.open(); await p.add(a, one.id); const b = await p.open(), o = await p.buy(b, two.id); await p.add(b, two.id); const open = await p.preview(b), cart = (await p.at(b)).cart.id
@@ -157,5 +157,5 @@ describe('incognito', () => {
     expect(await code(authenticate(db, p.token, undefined, later(INCOGNITO_MS - 5000), x))).toBe('OK'); expect(await code(authenticate(db, p.token, undefined, when, x))).toBe('CHAT_GONE')
     await sweepIncognito(db); expect(await code(p.at(x))).toBe('OK'); await sweepIncognito(db, when); expect(await code(p.at(x))).toBe('CHAT_GONE'); expect(await code(p.at(a))).toBe('OK')
   })
-  test('food rules hold there too', async () => { const p = await person(), x = await p.open(true), nutty = restaurantsIn('Bengaluru').filter(r => r.isOpen).flatMap(r => menuOf(r.id)).find(d => d.allergens.includes('peanut'))!; await updateProfile(db, p.userId, { ...(await p.at()).user, name: 'P', address: '9 New Street', allergens: ['peanut'] }); expect(await code(p.add(x, nutty.id))).toBe('ALLERGEN') })
+  test('food rules hold there too', async () => { const p = await person(), x = await p.open(true), nutty = restaurantsIn('Bengaluru').filter(r => r.isOpen).flatMap(r => menuOf(r.id)).find(d => d.allergens.includes('peanut'))!; await updateProfile(db, p.userId, { ...(await p.at()).user, name: 'P', allergens: ['peanut'] }); expect(await code(p.add(x, nutty.id))).toBe('ALLERGEN') })
 })

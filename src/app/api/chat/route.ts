@@ -13,11 +13,11 @@ export const maxDuration = 60
 const MOST_AT_ONCE = 40
 let thinking = 0
 const dishId = z.string().regex(/^D\d{4}$/)
-const body = z.object({ conversation_id: z.uuid().nullish(), input: z.union([z.object({ text: z.string().min(1).max(2000) }), z.object({ action: z.enum(['confirm', 'decline']) }), z.object({ action: z.literal('add'), dishId }), z.object({ action: z.literal('set'), dishId, quantity: z.number().int().min(0).max(20) })]) })
+const body = z.object({ conversation_id: z.uuid().nullish(), input: z.union([z.object({ text: z.string().min(1).max(2000) }), z.object({ action: z.enum(['confirm', 'decline', 'bill']) }), z.object({ action: z.literal('add'), dishId }), z.object({ action: z.literal('set'), dishId, quantity: z.number().int().min(0).max(20) })]) })
 
 export const POST = serve(async request => {
   assertSameOrigin(request)
-  const { conversation_id: named, input } = await readJson(request, body), first = await requireSession('chat', named ?? undefined), { db, token, quota } = first, { id } = first.session.user
+  const { conversation_id: named, input } = await readJson(request, body), first = await requireSession(request, 'chat', named ?? undefined), { db, token, quota } = first, { id } = first.session.user
   const conversationId = named ?? (await openChat(db, id)), turn = await claimTurn(db, id, conversationId)
   let { session } = first
   try { if (!named || turn.cartVersion !== session.cart.version) session = await refresh(first, conversationId) } catch (e) { await turn.release(); throw e }

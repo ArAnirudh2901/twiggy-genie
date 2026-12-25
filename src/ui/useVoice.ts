@@ -1,7 +1,7 @@
 'use client'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { hindiSpeech, pickVoice, plainSpeech } from '@/domain/speech'
-import { ApiError } from './api'
+import { ApiError, signed } from './api'
 import { canRecord, record } from './recorder'
 
 interface Recogniser { lang: string; interimResults: boolean; continuous: boolean; start(): void; stop(): void; abort(): void; onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null; onerror: ((e: { error: string }) => void) | null; onend: (() => void) | null }
@@ -10,7 +10,7 @@ const BLOCKED = 'The microphone is blocked. Allow it for this site in your brows
 const MIC_PROBLEM: Record<string, string> = { NotAllowedError: BLOCKED, SecurityError: BLOCKED, NotFoundError: NO_MIC, NotReadableError: 'Another app is using the microphone.' }
 async function writeDown(wav: Uint8Array<ArrayBuffer>): Promise<string> {
   let res: Response
-  try { res = await fetch('/api/voice', { method: 'POST', headers: { 'content-type': 'audio/wav' }, body: wav }) } catch { throw new ApiError('No connection. Check your internet and try again.', 0) }
+  try { res = await signed('/api/voice', { method: 'POST', headers: { 'content-type': 'audio/wav' }, body: wav }) } catch { throw new ApiError('No connection. Check your internet and try again.', 0) }
   const data = await res.json().catch(() => null)
   if (!res.ok) throw new ApiError(data?.error?.message ?? FAILED, res.status)
   return data.text

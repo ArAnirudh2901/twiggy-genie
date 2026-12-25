@@ -2,8 +2,8 @@ import { menuOf } from './catalog'
 import type { Course, Dish } from './types'
 
 export interface Line { dish: Dish; qty: number }
-/** `fifth` is true when the user's next order is their fifth, tenth and so on. */
-export interface OfferContext { fifth: boolean }
+/** `fifth` is true when the user's next order is their fifth, tenth and so on. `coupon` is true while they hold a coupon for inviting a friend. */
+export interface OfferContext { fifth: boolean; coupon?: boolean }
 export interface AppliedOffer { code: string; title: string; saves: number }
 export interface Bill { subtotal: number; best: AppliedOffer | null; to_pay: number }
 export interface BundlePrice { count: number; pay: number; each: number; instead: number }
@@ -21,10 +21,13 @@ const COUPONS: readonly Offer[] = [
   { code: 'FAMILY150', title: '₹150 off orders from ₹999', saving: (_, sub) => (sub >= 999 ? 150 : 0) },
 ]
 const FIFTH: Offer = { code: 'FIFTH75', title: '₹75 off every fifth order from ₹199', saving: (_, sub) => (sub >= 199 ? 75 : 0) }
+/** What one invited friend is worth. */
+export const REFERRAL = { code: 'FRIEND200', amount: 200, minOrder: 499, friendMin: 299, days: 60, most: 10, perDays: 30 } as const
+const FRIEND: Offer = { code: REFERRAL.code, title: `₹${REFERRAL.amount} off for inviting a friend`, saving: (_, sub) => (sub >= REFERRAL.minOrder ? REFERRAL.amount : 0) }
 
 export function offersFor(restaurantId: string, ctx: OfferContext): Offer[] {
   const b = bundleFor(restaurantId)
-  return [{ code: b.code, title: b.title, saving: lines => bundleSaving(b, lines) }, ...COUPONS, ...(ctx.fifth ? [FIFTH] : [])]
+  return [{ code: b.code, title: b.title, saving: lines => bundleSaving(b, lines) }, ...COUPONS, ...(ctx.fifth ? [FIFTH] : []), ...(ctx.coupon ? [FRIEND] : [])]
 }
 export const subtotalOf = (lines: readonly Line[]) => lines.reduce((s, l) => s + l.dish.price * l.qty, 0)
 

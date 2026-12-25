@@ -12,16 +12,22 @@ export default function Page() {
       <h2>Can I cancel?</h2>
       <p>Yes, until the kitchen starts cooking. Press “Cancel order” under the order, or tell Genie.</p>
       <h2>Why can I not find a dish?</h2>
-      <p>Genie hides dishes that break your diet or contain something you avoid, and kitchens that are closed or in another city. Change your food rules in <Link href="/genie?profile">your profile</Link>.</p>
+      <p>Genie hides dishes that break your diet or contain something you avoid, and kitchens that are closed or in another city. Change your food rules in <Link href="/genie?profile">your profile</Link>, or tell Genie, such as “add peanut to my allergies”.</p>
+      <h2>Can I order for someone else?</h2>
+      <p>Yes. Press the address at the top, choose “For someone else”, and give their name, address and area. Your own address stays saved.</p>
+      <h2>How do I get ₹200 for inviting a friend?</h2>
+      <p>Share your code from <Link href="/genie?invite">Invite friends</Link>. The coupon is yours when a new friend continues with Google and their first order of ₹299 or more arrives. It takes ₹200 off a bill of ₹499 or more, once, within 60 days. You can earn up to 10 in 30 days.</p>
+      <h2>Can I order from Claude or Cursor?</h2>
+      <p>Yes. Choose “Use Twiggy in Claude or Cursor” in your profile and add the address shown. The app opens a page here, you log in, and you say yes. Say yes only if you started it yourself.</p>
       <h2>How do I order with friends?</h2>
       <p>Put one dish in the tiffin and press “Order with friends”. The link opens only that tiffin. It works for six hours, or until you make a new one. Your friends can change only what they added themselves.</p>
       <h2>Is a real delivery coming?</h2>
-      <p>No. This is a demo, so deliveries are simulated and run fast.</p>
+      <p>No. This is a demo, so nobody cooks or rides. The times are real estimates: the kitchen’s own cooking time, plus the ride to your address in that city’s usual traffic at that hour.</p>
       <h2>How do I keep my account safe?</h2>
       <ul>
         <li>Check the address before you type a password. The real site is <strong>{HOST}</strong>.</li>
         <li>We never send login links and never ask for your password or a code in a message. Treat any that do as fake.</li>
-        <li>Your login is not part of any address, so sending someone a page from your browser does not log them in as you.</li>
+        <li>Your login is not part of any address, so sending someone a page from your browser does not log them in as you. A copied cookie does not work in another browser either.</li>
         <li>If you think someone got in, open your profile, choose “Log out everywhere else”, then change your password.</li>
       </ul>
       <h2>I forgot my password</h2>

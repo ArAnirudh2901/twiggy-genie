@@ -42,4 +42,9 @@ export const orderOut = z.object({
   order_id: z.string(), status: z.enum(['PLACED', 'ACCEPTED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED']), restaurant: z.object({ id: z.string(), name: z.string() }), items: z.array(z.object({ name: z.string(), quantity: z.number() })),
   total: z.number(), discount: z.number(), address: z.string(), eta_minutes: z.number(), placed_at: z.string(), can_cancel: z.boolean(), timeline: z.array(z.object({ status: z.string(), at: z.string(), done: z.boolean() })),
 })
+export const profileOut = z.object({
+  name: z.string(), diet: z.string(), allergies: z.array(z.string()), kitchen: z.string(), budget: z.number().nullable(), city: z.string(), address: z.string(), recipient: z.string().nullable(), address_confirmed: z.boolean().describe('false until the user has typed an address and shared a location on the Twiggy website. No order can be placed before that.'),
+  saved_places: z.array(z.object({ number: z.number(), address: z.string(), city: z.string(), recipient: z.string().nullable(), in_use: z.boolean() })), liked: z.array(z.object({ dish_id: z.string(), name: z.string() })), disliked: z.array(z.object({ dish_id: z.string(), name: z.string() })),
+})
+export const changeOut = z.object({ changed: z.array(z.string()).describe('What is already in force'), waiting_for_user: z.array(z.string()).describe('What the user still has to allow on the website'), approve_at: z.string().nullable(), message: z.string(), profile: profileOut })
 export const placeOut = z.object({ status: z.enum(['placed', 'second_confirmation_required']), order: orderOut.nullable(), confirmation_id: z.string().nullable(), expires_at: z.string().nullable(), message: z.string() })

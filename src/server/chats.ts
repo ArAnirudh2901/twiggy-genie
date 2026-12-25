@@ -38,12 +38,12 @@ export async function recentChat(db: Db, userId: string, now = new Date()): Prom
   return c
 }
 /** Incognito chats are never listed. */
-export async function listChats(db: Db, { user, orders: placed }: Pick<Session, 'user' | 'orders'>): Promise<ChatRow[]> {
+export async function listChats(db: Db, { user, ...earned }: Pick<Session, 'user' | 'orders' | 'coupon'>): Promise<ChatRow[]> {
   const rows = await db.select({
     id: conversations.id, title: conversations.title, items: carts.items, restaurantId: carts.restaurantId, updatedAt: carts.updatedAt,
     orderId: sql<string | null>`(select ${orders.id} from ${orders} where ${orders.cartId} = ${carts.id} order by ${orders.placedAt} desc limit 1)`,
   }).from(conversations).innerJoin(carts, eq(carts.id, conversations.cartId)).where(mine(user.id)).orderBy(desc(carts.updatedAt)).limit(CHATS_SHOWN)
-  return rows.map(r => ({ id: r.id, title: r.title ?? (r.items[0] && getDish(r.items[0].dishId)?.baseName) ?? null, ...cartLine(r, placed), order_id: r.orderId, updated_at: r.updatedAt.toISOString() }))
+  return rows.map(r => ({ id: r.id, title: r.title ?? (r.items[0] && getDish(r.items[0].dishId)?.baseName) ?? null, ...cartLine(r, earned), order_id: r.orderId, updated_at: r.updatedAt.toISOString() }))
 }
 export type Talk = Pick<typeof conversations.$inferSelect, 'title' | 'state'>
 const TURN_LEASE_MS = 60_000

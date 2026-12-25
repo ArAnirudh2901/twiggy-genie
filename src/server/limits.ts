@@ -11,11 +11,11 @@ const MINUTE = 60, HOUR = 3600, DAY = 86_400
  * Many homes in India share one mobile address, so the network limits are wide and only guard what needs no login.
  */
 export const LIMITS = {
-  read: [[240, MINUTE]], write: [[60, MINUTE]], mcp: [[600, MINUTE]], stream: [[40, MINUTE]], chat: [[30, MINUTE], [400, DAY]], voice: [[12, MINUTE], [150, DAY]],
-  newChat: [[30, MINUTE], [300, DAY]], shareLink: [[20, HOUR]], mcpToken: [[10, HOUR]], login: [[10, 5 * MINUTE]], loginEmail: [[100, HOUR]], download: [[10, HOUR]], aiGuest: [[15, MINUTE], [150, DAY]],
-  visitor: [[240, MINUTE]], account: [[200, HOUR]], evalToken: [[300, MINUTE], [5000, DAY]], loginNetwork: [[60, 5 * MINUTE]], aiNetwork: [[60, MINUTE], [1500, DAY]],
+  read: [[240, MINUTE]], write: [[60, MINUTE]], mcp: [[600, MINUTE]], chat: [[30, MINUTE], [400, DAY]], voice: [[12, MINUTE], [150, DAY]],
+  newChat: [[30, MINUTE], [300, DAY]], shareLink: [[20, HOUR]], mcpToken: [[10, HOUR]], login: [[10, 5 * MINUTE]], loginEmail: [[100, HOUR]], download: [[10, HOUR]], change: [[30, HOUR]], referral: [[20, HOUR]], aiGuest: [[15, MINUTE], [150, DAY]],
+  visitor: [[240, MINUTE]], account: [[200, HOUR]], evalToken: [[300, MINUTE], [5000, DAY]], loginNetwork: [[60, 5 * MINUTE]], /* Claude and others call from a few servers for all of their users. */ oauth: [[3000, MINUTE]], area: [[120, MINUTE]], aiNetwork: [[60, MINUTE], [1500, DAY]],
   // One count for the whole app, so a flood from many addresses cannot use up the AI. Guests share a smaller part, so it always leaves some for people with an account.
-  aiGuests: [[60, MINUTE], [1500, DAY]], aiAll: [[120, MINUTE], [3000, DAY]],
+  areaAll: [[240, MINUTE]], aiGuests: [[60, MINUTE], [1500, DAY]], aiAll: [[120, MINUTE], [3000, DAY]],
 } as const satisfies Record<string, readonly (readonly [number, number])[]>
 export type LimitName = keyof typeof LIMITS
 export interface Quota { limit: number; remaining: number; reset: number }

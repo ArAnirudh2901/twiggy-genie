@@ -1,8 +1,10 @@
 'use client'
-import { useId, useState, type FormEvent, type ReactNode } from 'react'
-import { ALLERGENS, CITIES, DIETS, type Kitchen } from '@/domain/types'
-import { ALLERGEN_LABEL, api, DIET_LABEL, type Me } from './api'
+import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react'
+import { cityAt } from '@/domain/geo'
+import { ALLERGENS, CITIES, DIETS, type City, type Kitchen } from '@/domain/types'
+import { ALLERGEN_LABEL, api, DIET_LABEL, toGoogle, type Me } from './api'
 import { FoodMark, GoogleMark, Mark } from './art'
+import { whereAmI } from './Spot'
 
 /** `guest`, `signup` and `login` are for a new visitor. `google` asks someone new, who just came back from Google, for their food rules. `keep` turns the guest who is here into an account, and `edit` changes a profile. */
 export type Mode = 'guest' | 'google' | 'signup' | 'login' | 'keep' | 'edit'
@@ -38,39 +40,47 @@ const KITCHEN_CHOICES: [Kitchen, string][] = [['any', 'Any kitchen'], ['no_meat'
 export const readRules = (f: FormData) => ({ diet: String(f.get('diet')), allergens: [...f.getAll('allergen').map(String), ...String(f.get('other') ?? '').split(',').map(s => s.trim()).filter(Boolean)] })
 
 /** The city a visitor already chose on the landing page. */
-const startCity = () => { try { const c = sessionStorage.getItem('twiggy-city'); return CITIES.find(x => x === c) ?? CITIES[0] } catch { return CITIES[0] } }
-export function Setup({ mode, me, bare = false, google = false, problem = '', onMode, onDone }: { mode: Mode; me?: Me; bare?: boolean; google?: boolean; problem?: string; onMode?: (m: Mode) => void; onDone: (first?: Me) => void }) {
-  const [error, setError] = useState(problem), [busy, setBusy] = useState(false), [pin, setPin] = useState<{ lat: number; lng: number } | null>(null), [pinNote, setPinNote] = useState('')
-  const u = me?.user, account = mode === 'signup' || mode === 'edit' || mode === 'keep', rules = mode !== 'login' && mode !== 'keep', byEmail = mode === 'login' || mode === 'signup' || mode === 'keep'
-  const others: Mode[] = mode === 'edit' ? [] : mode === 'google' ? ['guest'] : me ? [mode === 'keep' ? 'login' : 'keep'] : (['login', 'signup', 'guest'] as const).filter(m => m !== mode)
+const pickedCity = () => { try { const c = sessionStorage.getItem('twiggy-city'); return CITIES.find(x => x === c) ?? null } catch { return null } }
+export function Setup({ mode, me, bare = false, google = false, problem = '', request, choices, onMode, onDone }: { mode: Mode; me?: Me; bare?: boolean; google?: boolean; problem?: string; /** The app that waits to be connected. */ request?: string; choices?: readonly Mode[]; onMode?: (m: Mode) => void; onDone: (first?: Me) => void }) {
+  const [error, setError] = useState(problem), [busy, setBusy] = useState(false), [pin, setPin] = useState<{ lat: number; lng: number } | null>(null), [city, setCity] = useState<City | null>(null), [cityNote, setCityNote] = useState('')
+  const u = me?.user, named = mode === 'signup' || mode === 'edit' || mode === 'keep', places = mode === 'guest' || mode === 'google' || mode === 'signup', rules = mode !== 'login' && mode !== 'keep', byEmail = mode === 'login' || mode === 'signup' || mode === 'keep'
+  const others: Mode[] = mode === 'edit' ? [] : mode === 'google' ? ['guest'] : me ? [mode === 'keep' ? 'login' : 'keep'] : (choices ?? (['login', 'signup', 'guest'] as const)).filter(m => m !== mode)
+  const [invited, setInvited] = useState(false)
+  useEffect(() => { try { setInvited((mode === 'signup' || mode === 'keep') && !!localStorage.getItem('twiggy-ref')) } catch { /* private mode */ } }, [mode])
+  // The device says which city this is. A city the person already chose stays chosen, and a refusal changes nothing.
+  useEffect(() => {
+    if (!places) return
+    let here = true; const picked = pickedCity(); setCity(picked ?? CITIES[0])
+    whereAmI().then(at => { const found = cityAt(at); if (!here) return; if (!found) return setCityNote('Twiggy does not deliver where you are yet, so choose a city.'); setPin(at); if (!picked) { setCity(found); setCityNote('Set from your location.') } }, () => {})
+    return () => { here = false }
+  }, [places])
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault(); setError(''); setBusy(true)
     const f = new FormData(e.currentTarget), s = (k: string) => String(f.get(k) ?? '').trim()
-    const chosen = rules || !u ? { ...readRules(f), city: s('city'), kitchen: s('kitchen') || 'any', budget: s('budget') ? Number(s('budget')) : null } : { diet: u.diet, allergens: u.allergens, city: u.city, kitchen: u.kitchen, budget: u.budget }
-    const profile = { ...chosen, ...(pin ?? (u && u.city === chosen.city ? { lat: u.lat, lng: u.lng } : {})) }
+    const chosen = rules || !u ? { ...readRules(f), city: s('city') || u?.city, kitchen: s('kitchen') || 'any', budget: s('budget') ? Number(s('budget')) : null } : { diet: u.diet, allergens: u.allergens, city: u.city, kitchen: u.kitchen, budget: u.budget }
+    const profile = { ...chosen, ...(pin && cityAt(pin) === chosen.city ? pin : {}) }
     try {
       const enter = async (path: string, body: object) => { const m = await api<Me>(path, body); return m.chat ? m : undefined }
       let first: Me | undefined
       if (mode === 'login') first = await enter('/api/auth/login', { email: s('email'), password: String(f.get('password')) })
       else if (mode === 'guest' || mode === 'google') first = await enter(`/api/auth/${mode}`, profile)
-      else if (mode === 'signup' || mode === 'keep') first = await enter('/api/auth/signup', { ...profile, name: s('name'), address: s('address'), email: s('email'), password: String(f.get('password')) })
-      else await api('/api/me', { ...profile, name: s('name'), address: s('address') }, 'PUT')
+      else if (mode === 'signup' || mode === 'keep') first = await enter('/api/auth/signup', { ...profile, name: s('name'), email: s('email'), password: String(f.get('password')) })
+      else await api('/api/me', { ...chosen, name: s('name') || u?.name }, 'PUT')
       onDone(first)
     } catch (x) { setError((x as Error).message); setBusy(false) }
   }
-  const locate = () => { setPinNote('Finding you…'); navigator.geolocation.getCurrentPosition(p => { setPin({ lat: p.coords.latitude, lng: p.coords.longitude }); setPinNote('Location set. It is used only for delivery times.') }, () => setPinNote('Location is blocked in your browser. The city centre will be used.'), { timeout: 8000 }) }
   return (
     <form className="setup" onSubmit={submit}>
       {mode !== 'edit' && mode !== 'keep' && !me && !bare && <div className="setup-head"><Mark size={52} /><h1>{TITLE[mode]}</h1>{mode === 'google' && <p>Google knows your name and email, but not what you eat. This is the last step.</p>}{(mode === 'guest' || mode === 'google') && <p>Genie follows these on every order. You can change them later.</p>}</div>}
       {mode === 'keep' && <p>Your chats, orders and tiffin stay as they are, and you can log in on any device.</p>}
       {me && mode === 'login' && <p className="warn">The chats and orders you made as a guest stay behind when you log in. To keep them, sign up instead.</p>}
       {others.length > 0 && <p className="switch">{others.map(m => <button key={m} type="button" onClick={() => onMode?.(m)}>{m === 'login' ? 'Log in' : m === 'guest' ? 'Order as a guest' : 'Sign up'}</button>)}</p>}
-      {google && byEmail && <><a className="google" href={`/api/auth/google${mode === 'keep' ? '?way=keep' : ''}`}><GoogleMark />Continue with Google</a>{error && problem === error && <p className="error" role="alert">{error}</p>}<p className="or">or use your email</p></>}
+      {google && invited && <p className="warn">A friend invited you. Continue with Google, because an invitation counts only for a Google account.</p>}
+      {google && byEmail && <><button type="button" className="google" disabled={busy} onClick={() => { setBusy(true); setError(''); void toGoogle({ keep: mode === 'keep', request }).catch(x => { setError((x as Error).message); setBusy(false) }) }}><GoogleMark />Continue with Google</button>{error && problem === error && <p className="error" role="alert">{error}</p>}<p className="or">or use your email</p></>}
       {rules && <FoodRulesFields diet={u?.diet} allergens={u?.allergens} />}
       {rules && <fieldset className="field"><legend>Which kitchens are fine?</legend><div className="picks">{KITCHEN_CHOICES.map(([k, label]) => <label key={k} className="pick"><input type="radio" name="kitchen" value={k} defaultChecked={k === (u?.kitchen ?? 'any')} /><span>{label}</span></label>)}</div><small>Judged from each kitchen’s whole menu. Very few cook no meat, and some cities have none.</small></fieldset>}
-      {rules && <div className="pair"><Field label="City"><select name="city" defaultValue={u?.city ?? startCity()}>{CITIES.map(c => <option key={c}>{c}</option>)}</select></Field><Field label="Usual budget (₹)" hint="Optional. Genie asks twice above it."><input name="budget" type="number" inputMode="numeric" min={1} max={100000} defaultValue={u?.budget ?? ''} /></Field></div>}
-      {account && <><Field label="Name"><input name="name" required maxLength={60} autoComplete="name" defaultValue={u?.name === 'Guest' ? '' : u?.name} /></Field><Field label="Delivery address"><textarea name="address" required minLength={5} maxLength={200} rows={2} autoComplete="street-address" defaultValue={u?.address} /></Field>
-        <div className="locate"><button type="button" className="btn quiet" onClick={locate}>Use my location</button><small role="status">{pinNote}</small></div></>}
+      {rules && <div className={places ? 'pair' : ''}>{places && <Field label="City" hint={cityNote}><select name="city" value={city ?? CITIES[0]} onChange={e => { setCity(e.target.value as City); setCityNote('') }}>{CITIES.map(c => <option key={c}>{c}</option>)}</select></Field>}<Field label="Usual budget (₹)" hint="Optional. Genie asks twice above it."><input name="budget" type="number" inputMode="numeric" min={1} max={100000} defaultValue={u?.budget ?? ''} /></Field></div>}
+      {named && <Field label="Name"><input name="name" required={mode !== 'edit' || !!u?.email} maxLength={60} autoComplete="name" defaultValue={u?.name === 'Guest' ? '' : u?.name} /></Field>}
       {byEmail && <><Field label="Email"><input name="email" type="email" required maxLength={200} autoComplete={mode === 'login' ? 'username' : 'email'} /></Field><Password label="Password" fresh={mode !== 'login'} google={google} /></>}
       {error && !(google && byEmail && problem === error) && <p className="error" role="alert">{error}</p>}
       <button className="btn primary wide" disabled={busy}>{ACTION[mode]}</button>

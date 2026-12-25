@@ -67,9 +67,13 @@ describe('sanitiser', () => {
 })
 describe('lifecycle', () => {
   test('moves through every stage in order and cancellation wins', () => {
-    const t0 = new Date('2026-12-24T00:00:00Z'), ev = schedule(t0, 15, 12)
+    const t0 = new Date('2026-12-24T00:00:00Z'), ev = schedule(t0, 15, 12, true)
     expect(ev.map(e => statusAt(ev, e.at))).toEqual([...STAGES]); expect(statusAt(ev, t0)).toBe('PLACED')
     expect(statusAt([...ev, { status: 'CANCELLED', at: t0 }], new Date('2027-01-01'))).toBe('CANCELLED')
+  })
+  test('food arrives at the minute that was promised, and a kitchen always gets time to start', () => {
+    const t0 = new Date('2026-12-24T00:00:00Z'), after = (prep: number, ride: number) => schedule(t0, prep, ride, false).map(e => (e.at.getTime() - t0.getTime()) / 60_000)
+    expect(after(20, 13).slice(-2)).toEqual([20, 33]); expect(after(10, 3).at(-1)).toBe(13); const quick = after(1, 3); expect([...quick].sort((a, b) => a - b)).toEqual(quick)
   })
   test('a pin outside the city falls back to the centre', () => { expect(pinInCity('Pune', { lat: 0, lng: 0 })).toEqual(CITY_CENTRES.Pune); expect(pinInCity('Pune', { lat: 18.53, lng: 73.85 })).toEqual({ lat: 18.53, lng: 73.85 }) })
 })

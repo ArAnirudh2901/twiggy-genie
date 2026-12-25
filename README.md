@@ -5,7 +5,7 @@ Tell Genie what you feel like eating, in English, Hinglish or Hindi. It finds a 
 Three pieces in one Next.js app:
 
 - **Twiggy Commerce API**: accounts, restaurants, carts, orders, simulated delivery.
-- **Twiggy MCP server** at `/mcp`: eight tools for Claude, Cursor or any MCP client.
+- **Twiggy MCP server** at `/mcp`: the eight ordering tools, and two for the person's own settings, for Claude, Cursor or any MCP client. People log in through the browser.
 - **Genie**: a chat app that uses the same MCP tools, with live tool calls, a live cart and live order tracking.
 
 **Live:** https://twiggy-genie-mu-mocha.vercel.app
@@ -24,9 +24,19 @@ curl -X POST $URL/api/eval/token \
 
 Each call creates a new user with that profile. `diet` is `veg`, `jain`, `eggetarian` or `nonveg`. Use the token as `Authorization: Bearer <token>` on `/mcp` or `/api/v1`.
 
-You can also open Genie, go to your profile, and choose "Use Twiggy in Claude or Cursor".
+Test users come with a delivery spot in their city, and their orders run fast: one minute of the promise lasts four seconds.
 
 ## Connect an MCP client
+
+As a person, give the app one address, `https://twiggy-genie-mu-mocha.vercel.app/mcp`. It opens Twiggy in the browser, you continue with Google (or a password), and you say yes. In Claude that is Settings, Connectors, add a custom connector. In Claude Code:
+
+```bash
+claude mcp add --transport http twiggy https://twiggy-genie-mu-mocha.vercel.app/mcp   # then /mcp to log in
+```
+
+This is OAuth 2.1 with PKCE, dynamic client registration and rotating refresh tokens. `tests/connect.test.ts` runs it with the official MCP client library.
+
+With a test token, for scripts and graders:
 
 ```bash
 # Claude Code
@@ -59,6 +69,8 @@ Claude Desktop, in `claude_desktop_config.json`:
 | `place_order` | Needs that id. Above ₹2,000 or over budget it returns a second id that needs a second yes |
 | `track_order` | Live status |
 | `cancel_order` | Works until the kitchen starts cooking |
+| `get_profile` | Food rules, budget, address and saved places. Not offered to test tokens |
+| `update_profile` | Changes them. Stricter rules are saved at once. Anything looser, and any new address, waits for the person's yes on the website. Not offered to test tokens |
 
 ## Offers and final prices
 
@@ -71,11 +83,19 @@ The dataset has no offers, so these are Twiggy's own, defined in [`src/domain/of
 | `SAVE10` | 10% off from ₹299, up to ₹60 |
 | `FAMILY150` | ₹150 off from ₹999 |
 | `FIFTH75` | ₹75 off every fifth order, from ₹199 |
+| `FRIEND200` | ₹200 off from ₹499, one coupon for each friend who joins with your code |
 
 - One offer per order. Genie always applies the one that saves the most, and the bill shows the menu price, the saving and what you pay.
 - Dish cards show the price for several ("3 for ₹248, ₹83 each"). The cart shows extras that are cheap to add, with the exact difference.
 - `total` in the cart is the plain menu price. Over MCP and REST a discount applies only when `preview_order` gets an `offer_code`. The cart names the best code.
 - The second question above ₹2,000 uses the price before the discount, so an offer can never remove it.
+
+## Address, time and invitations
+
+- **No order without an address and its location.** The website asks for the device's location when the address form opens, and the person can refuse, search for an area, or order for someone else. The same rule holds over MCP.
+- **Delivery time** is the kitchen's `prep_minutes` plus the ride from its `lat`/`lng` to the address. The ride uses each city's hourly speeds for 2025 from the [TomTom Traffic Index](https://www.tomtom.com/traffic-index/), weekday and weekend. Two parts are our estimate: roads are longer than a straight line, and a scooter is 1.2 times as fast as a car. It is an average, not live traffic.
+- **The order then runs on that clock**, minute by minute.
+- **Invitations**: every person has their own code, unique in the database. The coupon comes when a new Google account made with it receives a first order of ₹299 or more, at most 10 in 30 days. Google accounts are not proof of a new person, so the cap is what bounds abuse.
 
 ## Run it
 
@@ -111,7 +131,7 @@ Last full run, 24 December 2026 ([raw results](evals/results/all.json)):
 | Turn time handled by code alone | median 7 ms |
 | Cost per task at list price | $0.0008 |
 
-Search and favourites changed a little after that run. The tests cover those changes, a new live run does not yet.
+Search, favourites, delivery times and the address rule changed after that run. The tests cover those changes, a new live run does not yet.
 
 Results move with Gemini. Earlier full runs the same day, on older code, passed 19, 18 and 17 of 19. The 17 came during a short Gemini outage: Genie fell back to its own search, and the scripted replies no longer matched what it asked. No run placed a wrong order. Median turn times in those runs were between 1.1 s and 3.4 s.
 
@@ -210,11 +230,13 @@ What it does not hide:
 
 ## Extras
 
-- **Voice**: speak an order and hear the reply. The app records the sentence and Gemini writes it down. The browser's own speech recognition is used only where recording is missing. The reply is read by the device's own Hindi voice, with Indian words given to it in Hindi letters, so dish names sound Indian. A device with no Hindi voice uses its Indian English one. Either way the text goes through the same checks as typed text. While a bill is waiting for your yes, speech only fills the text box, so a misheard word cannot place an order. Silent recordings are dropped by code, because in testing Gemini invented an order from one. Your voice is processed by Google, or by the browser's maker where recording is missing. Twiggy does not store recordings.
+- **Voice**: speak an order and hear the reply. The app records the sentence and Gemini writes it down. The browser's own speech recognition is used only where recording is missing. The reply is read by the device's own Hindi voice, with Indian words given to it in Hindi letters, so dish names sound Indian. A device with no Hindi voice uses its Indian English one. Either way the text goes through the same checks as typed text. While a bill is waiting for your yes, speech only fills the text box, so a misheard word cannot place an order. Silent recordings are dropped by code, because in testing Gemini invented an order from one. Your voice is processed by Google, by Groq when it stands in, or by the browser's maker where recording is missing. Twiggy does not store recordings.
 - **Hinglish and Hindi**: limits and allergies are read by code in both scripts.
 - **Group orders**: share a link, and friends add their own dishes under their own diet. A friend can change only their own dishes. The host confirms and pays.
 - **Accounts**: order as a guest, or sign up with an email and a password. Log in and log out from the landing page or the app. A guest who signs up keeps the same chats, orders and tiffin. Changing the password logs out every other browser and every connected app. There is no email service yet, so an email address typed into the form is not verified and a forgotten password cannot be reset.
-- **Your data**: in your profile you can log out everywhere else, download everything Twiggy holds about you, or delete the account for good.
+- **Backup AI**: with `GROQ_API_KEY` set, a second company answers when Google is down or refuses the key. Without both, Genie still searches and orders by code.
+- **Settings by chat**: "add peanut to my allergies" or "set my usual budget to 400" changes the profile. Code reads it, not the model.
+- **Your data**: in your profile you can see every browser and app that is logged in and end any of them, download everything Twiggy holds about you, or delete the account for good.
 - **Order news**: the browser can tell you when an order moves, if you allow it, while Twiggy is open in a tab.
 - **Continue with Google**: the button appears once `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set. Someone new is asked for their food rules before the account exists. A guest keeps everything. The app asks Google only for a name and an email address, and keeps no access to the Google account.
 - **Try before signing up**: the landing page searches the real menus as you type (`POST /api/try`). It uses code only: no account, no model call, and nothing is stored. The prices, the week and the quoted replies on that page are built from the same data, billing code and test results as the app, and `tests/landing.test.ts` checks them.
@@ -249,11 +271,14 @@ A flood, against a local server with the AI switched off:
 
 - Every route needs a login unless it is on a short public list, and `tests/access.test.ts` fails if a new one forgets. The same test logs in as a second person and tries to open the first one's orders, bills, carts, chats and history.
 - A login lives in a cookie that scripts cannot read, and no link ever contains it. A test token or a connected app's token works only on `/mcp` and `/api/v1`, and a browser login does not work there as a token.
+- **A stolen login cookie opens nothing by itself.** Each browser makes a key that cannot be exported, and signs every request with it. A cookie copied to another browser is refused.
+- A connected app gets one-hour tokens. A refresh token used twice ends that connection.
+- `tests/security.test.ts` attacks the app as a stranger, as another person and as a hostile app.
 - A group link opens one shared cart and nothing else.
 - Other websites cannot show Twiggy inside a frame or send requests in your name.
 - Nobody can use up the AI for everyone. Guests share one part of it, and past any limit Genie answers by plain search.
 
-No website is impossible to attack. A large flood is stopped by Vercel's own protection, not by this code, and a copy of the site on another address can still fool someone who does not look at the address. Details: [who may open what](ARCHITECTURE.md#who-may-open-what).
+No website is impossible to attack. Someone holding your unlocked device, or malware on it, can act as you. A whole request copied in transit could be repeated for two minutes. A large flood is stopped by Vercel's own protection, not by this code, and a copy of the site on another address can still fool someone who does not look at the address. Details: [who may open what](ARCHITECTURE.md#who-may-open-what).
 
 ## Deploy
 
@@ -262,11 +287,13 @@ Vercel and Neon, both free, both in Singapore because Neon has no Mumbai region.
 1. Create a Neon project in `aws-ap-southeast-1`.
 2. In Vercel, set `GEMINI_API_KEY`, `DATABASE_URL` (pooled), `DATABASE_URL_UNPOOLED` (direct) and `CRON_SECRET` (any long random text, for the nightly clean-up).
    For Continue with Google, also set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` from a Google OAuth client of type Web application, with the redirect address `https://<your site>/api/auth/google/callback`.
+   Optional: `GROQ_API_KEY` for the backup AI.
 3. Deploy. The production build updates the database first, and stops if it cannot.
 
 ## Privacy and limits
 
-- Genie sends Gemini what you type or say, your food rules, your cart and the dishes found. It never sends your name, email or address. On the free tier Google may use that content to improve its products.
+- Genie sends Gemini, or Groq when it stands in, what you type or say, your food rules, your cart and the dishes found. It never sends your name, email or address. On the free tier Google may use that content to improve its products.
+- The area search asks [Photon](https://photon.komoot.io) (OpenStreetMap data) with an area name or a spot rounded to about 100 metres.
 - Deliveries, restaurants and payments are simulated. No money moves.
 - Allergen data comes from the dataset. Genie never says that a dish is safe.
 - Neon's free database sleeps after five idle minutes, so the first request after a quiet spell is slower.

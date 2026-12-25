@@ -57,6 +57,13 @@
       "when": 1798128525300,
       "tag": "0007_taste",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798193052671,
+      "tag": "0008_places_apps_referrals",
+      "breakpoints": true
     }
   ]
 }

@@ -1,8 +1,8 @@
 import { kitchenFits, kitchenOf, menuOf, openKitchens, restaurantsIn } from '@/domain/catalog'
-import { distanceKm, travelMinutes } from '@/domain/geo'
+import { distanceKm } from '@/domain/geo'
 import { bundleFor, bundlePrice } from '@/domain/offers'
 import { violations } from '@/domain/policy'
-import { rulesFor } from '@/server/commerce'
+import { rideTo, rulesFor } from '@/server/commerce'
 import { signedIn } from '@/server/http'
 
 /** Every open kitchen that delivers here, with only the dishes this person may order. */
@@ -10,7 +10,7 @@ export const GET = signedIn('read', async ({ session }) => {
     const { user } = session, rules = rulesFor(user, session.cart)
     let hidden = 0
     const kitchens = restaurantsIn(user.city).filter(r => r.isOpen && kitchenFits(r.id, rules.kitchen)).map(r => {
-      const travel = travelMinutes(r, user), menu = menuOf(r.id), ok = menu.filter(d => !violations(d, rules).length)
+      const travel = rideTo(user, r), menu = menuOf(r.id), ok = menu.filter(d => !violations(d, rules).length)
       // The dataset lists some dishes twice. Nobody can tell the copies apart, so one is shown.
       const once = new Map(ok.toSorted((a, b) => a.rating - b.rating).map(d => [[d.name, d.price, d.spiceLevel, d.prepMinutes].join('|'), d]))
       hidden += menu.length - ok.length

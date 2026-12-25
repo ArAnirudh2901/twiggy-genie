@@ -89,7 +89,7 @@ function scan(eater: Eater, f: SearchFilters, share: number): SearchResult {
     // "Biryani" asks for a dish, so a kitchen that only has the word in its name is no answer. All words together can still be a kitchen's name.
     const named = terms.length > 1 && terms.every(t => nameWords.get(r.id)!.has(t))
     let closedMatch = false
-    const travel = travelMinutes(r, eater.location), found: DishHit[] = []
+    const travel = travelMinutes(r, eater.location, eater.kmph), found: DishHit[] = []
     for (const d of menuOf(r.id)) {
       if (f.course && d.course !== f.course) continue
       if (f.lightOnly && !d.light) continue

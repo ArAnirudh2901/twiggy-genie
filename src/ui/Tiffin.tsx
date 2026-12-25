@@ -14,7 +14,7 @@ export function SmartAdd({ s, cart, busy, onSet }: { s: CartView['smart_adds'][n
   const have = cart.items.find(i => i.dish_id === s.dish_id)?.quantity ?? 0
   return <button className="smart" disabled={busy} onClick={() => onSet(s.dish_id, s.name, have + s.quantity)}><Katori name={s.name} size={40} /><span><b>{have ? `${s.quantity} more` : s.quantity} {dishName(s.name)}</b><small>{s.extra > 0 ? `${rupees(s.extra)} extra` : s.extra ? `Pay ${rupees(-s.extra)} less` : 'Free'} instead of {rupees(s.worth)}</small></span><PlusIcon size={18} /></button>
 }
-const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })
+export const clock = (iso: string | number) => new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })
 /** An order from another chat, in one line. */
 const Other = ({ order, onOpen }: { order: OrderView; onOpen?: () => void }) => { const text = <><b>{STAGES.find(([s]) => s === order.status)?.[1]}</b><small>{order.restaurant.name}, {rupees(order.total)}</small></>; return <li>{onOpen ? <button onClick={onOpen}>{text}</button> : <div>{text}</div>}</li> }
 /** Offers messages while this page is in the background. Without a push service a closed page cannot get any, and the text says so. */
@@ -26,13 +26,13 @@ function Tell() {
   return <button className="btn quiet" onClick={() => void startTelling().then(ok => { setOn(ok); setNote(ok ? 'You will get a message at each step while this tab stays open.' : 'Messages are blocked in your browser.') }, () => setNote('Messages do not work in this browser.'))}>Tell me when it moves</button>
 }
 export function Track({ order, tell, onCancel }: { order: OrderView; tell: boolean; onCancel?: () => void }) {
-  const at = STAGES.findIndex(([s]) => s === order.status), dead = order.status === 'CANCELLED'
+  const at = STAGES.findIndex(([s]) => s === order.status), dead = order.status === 'CANCELLED', due = order.timeline.find(t => t.status === 'DELIVERED')
   return (
     <div className={`track${dead ? ' dead' : ''}`}>
-      <p className="track-now"><strong>{dead ? 'Cancelled' : STAGES[at]?.[1]}</strong><span>{order.restaurant.name}, {rupees(order.total)}</span></p>
+      <p className="track-now"><strong>{dead ? 'Cancelled' : STAGES[at]?.[1]}</strong><span>{!dead && at < 4 && due ? `Arrives at ${clock(due.at)}, from ` : ''}{order.restaurant.name}, {rupees(order.total)}</span></p>
       {!dead && <div className="route" aria-hidden="true"><i style={{ transform: `scaleX(${at / 4})` }} /><span className="rider" style={{ transform: `translateX(${at * 25}cqi)` }}><Mark size={30} /></span></div>}
       {!dead && <ol>{STAGES.map(([s, label], i) => { const t = order.timeline.find(t => t.status === s); return <li key={s} className={i <= at ? 'done' : ''} aria-current={i === at ? 'step' : undefined}><span>{label}</span>{t && <time dateTime={t.at}>{clock(t.at)}</time>}</li> })}</ol>}
-      <p className="fine">Order {order.order_id}. Times run fast because deliveries are simulated.</p>
+      <p className="fine">Order {order.order_id}, to {order.address}. Twiggy is a demo, so nobody really cooks or rides, but the times are estimated for this trip in the usual traffic.</p>
       {tell && <Tell />}
       {order.can_cancel && onCancel && <button className="btn quiet" onClick={onCancel}>Cancel order</button>}
     </div>

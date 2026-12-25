@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, test } from 'bun:test'
 import * as fc from 'fast-check'
 import { eq } from 'drizzle-orm'
 import { dishes, getDish, menuOf, restaurants } from '@/domain/catalog'
+import { CITY_CENTRES } from '@/domain/geo'
 import { ALLERGENS, DIETS } from '@/domain/types'
 import { authenticate, changePassword, createEvalUser, createGuest, evalProfile, issueToken, keepGuest, logIn, passwordInput, revokeToken, signUp, signUpInput, updateProfile, type Session } from '@/server/auth'
 import { addToCart, cancelOrder, CONFIRMATION_TTL_MS, placeOrder, previewOrder, reorder, trackOrder, usuals, viewCart } from '@/server/commerce'
@@ -27,17 +28,17 @@ describe('accounts', () => {
     expect((await logIn(db, { email: 'a@test.dev', password: 'correct horse' })).token).toStartWith('twg_session_')
     await revokeToken(db, token); expect(await authenticate(db, token)).toBeNull()
   })
-  test('a guest who signs up keeps the tiffin, orders and apps, and an old bill cannot be placed', async () => {
-    const { userId, token } = await createGuest(db, evalProfile.parse({ diet: 'nonveg', city: 'Bengaluru' })), app = await issueToken(db, userId, 'mcp')
+  test('a guest who signs up keeps the tiffin, rules, address, orders, apps and an open bill', async () => {
+    const { userId, token } = await createGuest(db, evalProfile.parse({ diet: 'nonveg', city: 'Bengaluru', address: '9 Old Road', ...CITY_CENTRES.Bengaluru })), app = await issueToken(db, userId, 'mcp')
     let s = await again(token); await addToCart(db, s, { dishId: cheap.id, quantity: 1 }); s = await again(token)
     const first = await placeOrder(db, s.user, (await previewOrder(db, s)).confirmationId); s = await again(token)
     await addToCart(db, s, { dishId: cheap.id, quantity: 2 }); s = await again(token); const bill = await previewOrder(db, s)
     const input = signUpInput.parse({ email: 'keep@test.dev', password: 'correct horse', name: 'K', diet: 'veg', allergens: [], city: 'Bengaluru', address: '9 New Road' })
     const all = await Promise.all(Array.from({ length: 5 }, async () => { try { return await keepGuest(db, userId, input) } catch (e) { return (e as AppError).code } })), won = all.filter(x => typeof x === 'object')
     expect(won).toHaveLength(1); expect(all.filter(x => x === 'EMAIL_TAKEN')).toHaveLength(4)
-    const now = await again((won[0] as { token: string }).token); expect([now.user.id, now.user.email, now.user.diet, now.user.address, now.orders, now.cart.items[0]!.qty]).toEqual([userId, 'keep@test.dev', 'veg', '9 New Road', 1, 2])
+    const now = await again((won[0] as { token: string }).token); expect([now.user.id, now.user.email, now.user.diet, now.user.address, now.orders, now.cart.items[0]!.qty]).toEqual([userId, 'keep@test.dev', 'nonveg', '9 Old Road', 1, 2])
     expect(await authenticate(db, token)).toBeNull(); expect((await again(app)).user.id).toBe(userId)
-    expect(await code(placeOrder(db, now.user, bill.confirmationId))).toBe('CART_CHANGED'); if (first.status !== 'placed') throw new Error('not placed'); expect((await trackOrder(db, userId, first.order.order_id)).order_id).toBe(first.order.order_id)
+    expect(await code(placeOrder(db, now.user, bill.confirmationId))).toBe('OK'); if (first.status !== 'placed') throw new Error('not placed'); expect((await trackOrder(db, userId, first.order.order_id)).order_id).toBe(first.order.order_id)
     expect((await logIn(db, { email: 'keep@test.dev', password: 'correct horse' })).userId).toBe(userId)
   })
   test('a guest cannot take an email that is in use, and stays a guest', async () => {
@@ -100,7 +101,7 @@ describe('confirmation', () => {
   })
   test('changing the cart or the profile kills the id', async () => {
     const a = await ready(); await addToCart(db, a.s, { dishId: cheap.id, quantity: 1 }); expect(await code(placeOrder(db, a.s.user, a.pv.confirmationId))).toBe('CART_CHANGED')
-    const b = await ready(); await updateProfile(db, b.s.user.id, { ...b.s.user, address: '99 New Street', name: 'B' }); expect(await code(placeOrder(db, (await again(b.token)).user, b.pv.confirmationId))).toBe('CART_CHANGED')
+    const b = await ready(); await updateProfile(db, b.s.user.id, { ...b.s.user, name: 'B' }); expect(await code(placeOrder(db, (await again(b.token)).user, b.pv.confirmationId))).toBe('CART_CHANGED')
   })
   test('an allergy added after preview blocks the order', async () => {
     const { token, s } = await person({ allergens: [] }), d = menuOf('R001').find(d => d.allergens.length)!; await addToCart(db, s, { dishId: d.id, quantity: 1 }); const pv = await previewOrder(db, await again(token))

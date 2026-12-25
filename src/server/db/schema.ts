@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { boolean, check, doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
+import { boolean, check, doublePrecision, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 import type { OrderStatus } from '@/domain/lifecycle'
 import type { StepUpReason } from '@/domain/policy'
 import type { AppliedOffer } from '@/domain/offers'
@@ -10,13 +10,17 @@ const none = sql`'{}'::text[]`
 /** `by` is the friend who added the dish through a group link. `id` is a hash of a secret only their browser holds, so one friend cannot pass for another. */
 export interface CartItem { dishId: string; qty: number; by?: { id?: string; name: string; diet: Diet; allergens: string[] } }
 export interface OrderLine { dishId: string; name: string; qty: number; unitPrice: number; by?: string }
-export interface OrderSnapshot { restaurantId: string; restaurantName: string; lines: OrderLine[]; subtotal: number; offer: AppliedOffer | null; total: number; address: string; lat: number; lng: number; prepMinutes: number; travelMinutes: number }
+export interface OrderSnapshot { restaurantId: string; restaurantName: string; lines: OrderLine[]; subtotal: number; offer: AppliedOffer | null; total: number; address: string; lat: number; lng: number; prepMinutes: number; travelMinutes: number; /** The rider speed this bill was timed with. Null means the steady pace of a test user. */ kmph?: number | null }
+/** Somewhere this person has had food sent. They typed the address and set the pin themselves. */
+export interface Place { address: string; city: City; lat: number; lng: number; recipient: string | null }
 
+/** `pinned` is true once the person has shared a location or picked one on their own. `recipient` is set when the food is for someone else. `referralCode` is made when it is first shown. */
 export const users = pgTable('users', {
   id: uuid('id').primaryKey().defaultRandom(), email: text('email').unique(), name: text('name').notNull(), passwordHash: text('password_hash'), googleId: text('google_id').unique(),
   diet: text('diet').$type<Diet>().notNull(), allergens: text('allergens').array().notNull().default(none), city: text('city').$type<City>().notNull(),
   address: text('address').notNull(), lat: doublePrecision('lat').notNull(), lng: doublePrecision('lng').notNull(), budget: integer('budget'), kitchen: text('kitchen').$type<Kitchen>().notNull().default('any'),
   loved: text('loved').array().notNull().default(none), disliked: text('disliked').array().notNull().default(none),
+  pinned: boolean('pinned').notNull().default(false), recipient: text('recipient'), places: jsonb('places').$type<Place[]>().notNull().default([]), referralCode: text('referral_code').unique(),
   isEval: boolean('is_eval').notNull().default(false), createdAt: at('created_at').notNull().defaultNow(),
 }, t => [check('diet_known', sql`${t.diet} in ('veg','jain','eggetarian','nonveg')`), check('budget_positive', sql`${t.budget} is null or ${t.budget} > 0`)])
 
@@ -30,11 +34,41 @@ export const carts = pgTable('carts', {
   maxTotal: integer('max_total'), maxEta: integer('max_eta'), avoidAllergens: text('avoid_allergens').array().notNull().default(none), diet: text('diet').$type<Diet>(), kitchen: text('kitchen').$type<Kitchen>(),
   updatedAt: at('updated_at').notNull().defaultNow(),
 }, t => [index('carts_user').on(t.userId), uniqueIndex('carts_main').on(t.userId).where(sql`${t.main}`), index('carts_incognito').on(t.updatedAt).where(sql`${t.incognito}`)])
-/** Only the SHA-256 of a token is stored, so a leaked table cannot be used to log in. A group link is tied to one cart. */
+/** One app that a person connected by signing in through the browser. Deleting it ends every token made from it. */
+export const oauthGrants = pgTable('oauth_grants', {
+  id: uuid('id').primaryKey().defaultRandom(), userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }), clientId: text('client_id').notNull(), clientName: text('client_name').notNull(), clientHost: text('client_host').notNull(),
+  createdAt: at('created_at').notNull().defaultNow(), lastUsedAt: at('last_used_at'), expiresAt: at('expires_at').notNull(),
+}, t => [index('oauth_grants_user').on(t.userId), unique('oauth_grants_owner').on(t.id, t.userId)])
+/**
+ * Only the SHA-256 of a token is stored, so a leaked table cannot be used to log in. A group link is tied to one cart.
+ * A browser login is tied to `deviceKey`, the public half of a key that never leaves that browser, so a copied cookie opens nothing.
+ */
 export const tokens = pgTable('tokens', {
   hash: text('hash').primaryKey(), userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
-  kind: text('kind').$type<'session' | 'mcp' | 'eval' | 'group'>().notNull(), cartId: uuid('cart_id').references(() => carts.id, { onDelete: 'cascade' }), expiresAt: at('expires_at').notNull(), createdAt: at('created_at').notNull().defaultNow(),
-}, t => [index('tokens_user').on(t.userId), index('tokens_cart').on(t.cartId).where(sql`${t.cartId} is not null`)])
+  kind: text('kind').$type<'session' | 'mcp' | 'eval' | 'group' | 'oauth'>().notNull(), cartId: uuid('cart_id').references(() => carts.id, { onDelete: 'cascade' }), expiresAt: at('expires_at').notNull(), createdAt: at('created_at').notNull().defaultNow(),
+  deviceKey: text('device_key'), label: text('label'), lastUsedAt: at('last_used_at'), grantId: uuid('grant_id'), refreshHash: text('refresh_hash'),
+}, t => [index('tokens_user').on(t.userId), index('tokens_cart').on(t.cartId).where(sql`${t.cartId} is not null`), index('tokens_grant').on(t.grantId).where(sql`${t.grantId} is not null`), foreignKey({ name: 'tokens_grant_owner', columns: [t.grantId, t.userId], foreignColumns: [oauthGrants.id, oauthGrants.userId] }).onDelete('cascade'), check('grant_matches_kind', sql`(${t.kind} = 'oauth') = (${t.grantId} is not null)`)])
+/** One visit from an app that asks to be connected. It waits here until the person has signed in and decided. */
+export const oauthRequests = pgTable('oauth_requests', {
+  idHash: text('id_hash').primaryKey(), clientId: text('client_id').notNull(), clientName: text('client_name').notNull(), clientHost: text('client_host').notNull(),
+  redirectUri: text('redirect_uri').notNull(), state: text('state'), codeChallenge: text('code_challenge').notNull(), expiresAt: at('expires_at').notNull(), decidedAt: at('decided_at'),
+}, t => [index('oauth_requests_expires').on(t.expiresAt)])
+/** A one-time code, good for a minute. Used ones are kept for a day, so a second use is noticed. */
+export const oauthCodes = pgTable('oauth_codes', {
+  hash: text('hash').primaryKey(), grantId: uuid('grant_id').notNull().references(() => oauthGrants.id, { onDelete: 'cascade' }), clientId: text('client_id').notNull(), redirectUri: text('redirect_uri').notNull(), codeChallenge: text('code_challenge').notNull(),
+  expiresAt: at('expires_at').notNull(), usedAt: at('used_at'),
+}, t => [index('oauth_codes_grant').on(t.grantId), index('oauth_codes_expires').on(t.expiresAt)])
+/** Refresh tokens live in a table of their own, so no other lookup can take one for a login. */
+export const oauthRefresh = pgTable('oauth_refresh', {
+  hash: text('hash').primaryKey(), grantId: uuid('grant_id').notNull().references(() => oauthGrants.id, { onDelete: 'cascade' }), parentHash: text('parent_hash'), rotatedAt: at('rotated_at'), discardedAt: at('discarded_at'),
+  createdAt: at('created_at').notNull().defaultNow(), expiresAt: at('expires_at').notNull(),
+}, t => [index('oauth_refresh_grant').on(t.grantId), index('oauth_refresh_parent').on(t.parentHash), index('oauth_refresh_expires').on(t.expiresAt)])
+/** A change to someone's profile that an app asked for and only the person can allow. `before` must still be true when they do. */
+export const changes = pgTable('changes', {
+  id: uuid('id').primaryKey().defaultRandom(), userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }), before: jsonb('before').$type<Partial<ProfileChange>>().notNull(), after: jsonb('after').$type<Partial<ProfileChange>>().notNull(),
+  createdAt: at('created_at').notNull().defaultNow(), expiresAt: at('expires_at').notNull(), decidedAt: at('decided_at'), approved: boolean('approved'),
+}, t => [index('changes_user').on(t.userId, t.createdAt), uniqueIndex('changes_open').on(t.userId).where(sql`${t.decidedAt} is null`)])
+export interface ProfileChange { diet: Diet; allergens: string[]; kitchen: Kitchen; budget: number | null; city: City; address: string; recipient: string | null }
 
 /** A `private` order was placed incognito. It is kept as a record, but it appears only in the chat that placed it. */
 export const orders = pgTable('orders', {
@@ -49,6 +83,15 @@ export const orderItems = pgTable('order_items', {
 export const orderEvents = pgTable('order_events', {
   orderId: text('order_id').notNull().references(() => orders.id, { onDelete: 'cascade' }), status: text('status').$type<OrderStatus>().notNull(), at: at('at').notNull(),
 }, t => [primaryKey({ columns: [t.orderId, t.status] })])
+/** Who invited whom. The friend is the key, so a person can be invited once in their life. `settledAt` is set when the coupon was given or can never be. */
+export const referrals = pgTable('referrals', {
+  friendId: uuid('friend_id').primaryKey().references(() => users.id, { onDelete: 'cascade' }), referrerId: uuid('referrer_id').notNull().references(() => users.id, { onDelete: 'cascade' }), createdAt: at('created_at').notNull().defaultNow(), settledAt: at('settled_at'),
+}, t => [index('referrals_referrer').on(t.referrerId).where(sql`${t.settledAt} is null`), check('not_yourself', sql`${t.friendId} <> ${t.referrerId}`)])
+/** `source` names the invited mailbox as a hash and is unique, so deleting an account and joining again earns nothing. */
+export const coupons = pgTable('coupons', {
+  id: uuid('id').primaryKey().defaultRandom(), userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }), amount: integer('amount').notNull(), source: text('source').notNull().unique(),
+  createdAt: at('created_at').notNull().defaultNow(), expiresAt: at('expires_at').notNull(), usedAt: at('used_at'), orderId: text('order_id').references(() => orders.id, { onDelete: 'set null' }),
+}, t => [index('coupons_user').on(t.userId, t.expiresAt), index('coupons_order').on(t.orderId).where(sql`${t.orderId} is not null`), check('amount_positive', sql`${t.amount} > 0`)])
 export const confirmations = pgTable('confirmations', {
   id: text('id').primaryKey(), userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }), cartId: uuid('cart_id').notNull().references(() => carts.id, { onDelete: 'cascade' }), cartVersion: integer('cart_version').notNull(),
   snapshot: jsonb('snapshot').$type<OrderSnapshot>().notNull(), reasons: text('reasons').array().$type<StepUpReason[]>().notNull().default(none), step: integer('step').notNull().default(1),

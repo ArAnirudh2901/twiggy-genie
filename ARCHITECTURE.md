@@ -16,16 +16,18 @@ flowchart LR
     pipe[Shared pipeline: request id, origin check, sign-in, limits, errors, log]
     chat["/api/chat (streaming)"]
     agent[Agent loop and guards]
-    mcp["/mcp (8 tools)"]
+    oauth["/oauth and /connect (sign-in for apps)"]
+    mcp["/mcp (8 ordering tools, 2 for settings)"]
     v1["/api/v1 (REST)"]
     sweep[Clean-up]
     core[Commerce core]
     rules[Rules: diet, allergy, limits, sanitiser, search]
   end
   db[(Postgres)]
-  llm[Gemini]
+  llm[Gemini, then Groq]
   web --> pipe
   ext -- bearer token --> pipe
+  ext -- browser login --> oauth --> db
   rest --> pipe
   cron -- secret --> pipe
   pipe --> chat --> agent
@@ -44,7 +46,7 @@ flowchart LR
 | --- | --- | --- |
 | `src/domain` | Pure rules: allergens, diet, kitchens, offers, weekly plan, delivery time, search, reading limits from a sentence. No I/O. | nothing above it |
 | `src/server/commerce.ts` | Carts, previews, orders. The only code that writes an order. | domain, database |
-| `src/server/mcp` | The eight tools, with typed inputs and outputs. | commerce |
+| `src/server/mcp` | The eight ordering tools and two for settings, with typed inputs and outputs. | commerce |
 | `src/server/agent` | Genie: loop, prompt, guards, fixed sentences. Calls tools through MCP only. | mcp, domain |
 | `src/server/pipeline.ts`, `http.ts`, `limits.ts` | What every request passes through: id, origin, sign-in, limits, error answers. | database, auth |
 | `src/app` | Routes and pages. | everything below |
@@ -105,7 +107,7 @@ The model acts without asking permission because adding to a cart is reversible 
 6. Model text is released sentence by sentence through a gate that blocks code, links, invented prices, a dish quoted with another dish's price or kitchen, false "I ordered it" claims, safety assurances, prompt leaks and off-topic text.
 7. A trace is stored: prompt version, model, calls, tokens, time, guards. It holds no message text.
 
-If the model is slow to start, the next one is asked in parallel after 1.2 s and the first answer wins. A tap on one of Genie's own suggestions ("Something light") has one obvious search behind it, so code answers it without a model. A failing or rate-limited model is skipped for a while. If none answers, Genie shows direct search results and ordering still works.
+If the model is slow to start, the next one is asked in parallel after 1.2 s and the first answer wins. A tap on one of Genie's own suggestions ("Something light") has one obvious search behind it, so code answers it without a model. A failing or rate-limited model is skipped for a while. After Google's models comes Groq, if its key is set. A refused key skips that whole company. If none answers, Genie shows direct search results and ordering still works.
 
 ## Restaurant text is data
 
@@ -117,24 +119,30 @@ Restaurants and dishes are read-only, so they live in memory in every instance. 
 
 Every link between tables has an index on both sides. A test with 100,000 people and 500,000 orders showed three that did not: deleting five people took 203 ms, and 3 ms once they were added.
 
-An order's whole journey is scheduled when it is placed and read from the clock. There is no background worker to fail, and tracking gives the same answer from any instance. `/api/orders/events?ids=...` follows up to ten orders over one connection, wakes at each scheduled time and pushes the change to the page.
+An order's whole journey is scheduled when it is placed and read from the clock. There is no background worker to fail, and tracking gives the same answer from any instance. The page asks `/api/orders/live?ids=...` about up to ten orders and is told when the next change is due, so it asks again then.
+
+A person's order runs in real minutes. A test user's order runs fast, one promised minute in four seconds, so a grader can see it arrive. `FAST_DELIVERY=1` does the same for everyone on a development machine.
 
 ## Who may open what
 
-Three kinds of key exist, and none of them works in another's place.
+Four kinds of key exist, and none of them works in another's place.
 
 | Key | Where it lives | Opens |
 | --- | --- | --- |
-| Browser login | A cookie that scripts cannot read | The web app, for one person |
+| Browser login | A cookie that scripts cannot read, plus a signing key locked in that browser | The web app, for one person |
+| App connection | An access token for one hour, and a refresh token that changes at every use | `/mcp`, for one person, for 90 days at most |
 | App token | The `Authorization` header | `/mcp` and `/api/v1`, for one person |
 | Group link | The address of the link | One shared cart, for six hours |
 
 - **The person always comes from the key, never from the request.** Every query for an order, bill, cart or chat also asks for its owner, so another person's id gives the same "not found" as an id that does not exist.
-- **A copied login does not travel.** No link contains one. A browser login sent as a bearer token is refused, and so is an app token sent as a cookie.
+- **A copied login does not travel.** The browser makes a P-256 key that cannot be exported, and signs the method, path and time of every request (`src/server/device.ts`). The first use ties the login to that key. The same cookie from another browser is refused. No link contains a login. A browser login sent as a bearer token is refused, and so is an app token sent as a cookie.
 - **Cookie requests must come from Twiggy's own pages.** `assertOwnPage` checks the browser's `Sec-Fetch-Site` header, on top of the cookie's own rule and the origin check.
+- **An app signs in without seeing a password.** `/mcp` answers `401` with the address of its metadata. The app registers, opens `/oauth/authorize` with PKCE, and the person logs in and says yes on `/connect`, which names the app and says that its name is unchecked. Return addresses must match what was registered, and only `https`, this computer, Cursor and Claude are allowed. A code works once, for one minute. A refresh token used twice ends the whole connection, except for a 30-second grace for a lost answer.
+- **An app cannot loosen the rules by itself.** `update_profile` saves a stricter diet or a new allergy at once. Removing an allergy, a wider diet or a new address waits for a click on the website, for 10 minutes. An app could claim that the person agreed, and this click is the proof.
 - **Friends in a group order hold a secret in their browser.** The cart stores only its hash, next to each dish they add, so one friend cannot change another's dishes.
 - **Losing a login can be undone.** Changing the password ends every other browser and app token. "Log out everywhere else" does the same without a new password. Deleting an account with a password asks for that password, and wrong guesses count as login guesses.
-- `tests/access.test.ts` reads the route folder. A new route must refuse a missing, forged or foreign login, or be on the public list with a reason.
+- **What this does not stop:** malware on the device, someone holding it unlocked, or a hostile script inside the page. The signature does not cover the body, so a complete request copied within two minutes could be repeated. Safari may delete the key after seven unused days, and the person then logs in again.
+- `tests/security.test.ts` tries the attacks. `tests/access.test.ts` reads the route folder. A new route must refuse a missing, forged or foreign login, or be on the public list with a reason.
 
 ## Staying up
 
@@ -151,7 +159,10 @@ All of them are in `src/server/limits.ts`. Each is a sliding window counted in o
 | Messages to Genie | person | 30 a minute, 400 a day |
 | Voice | person | 12 a minute, 150 a day |
 | New chats | person | 30 a minute, 300 a day |
-| Live order updates, share links, MCP tokens | person | 40 a minute, 20 an hour, 10 an hour |
+| Share links, MCP tokens | person | 20 an hour, 10 an hour |
+| Changes an app asks for, invitation codes tried | person | 30 an hour, 20 an hour |
+| App sign-in calls | network | 3,000 a minute, because Claude calls from a few servers for everyone |
+| Area search | network, everyone | 120 a minute, 240 a minute |
 | Password guesses | email and network | 10 in 5 minutes |
 | Password guesses | email | 100 an hour |
 | Password guesses and returns from Google | network | 60 in 5 minutes |
@@ -164,7 +175,6 @@ All of them are in `src/server/limits.ts`. Each is a sliding window counted in o
 | Messages that need Gemini | all guests together | 60 a minute, 1,500 a day |
 | Messages that need Gemini | everyone together | 120 a minute, 3,000 a day |
 | Download my data | person | 10 an hour |
-| Open live-order connections | person, on one server | 6 at once, 400 for the whole server |
 | Messages waiting for Gemini | server | 40 at once |
 
 - Past a Gemini limit nothing breaks: Genie answers by plain search, and ordering still works. Guests share one part of the AI because a new guest costs an attacker nothing. The rest stays for people with an account.
@@ -186,7 +196,8 @@ Functions and the database share a region (Singapore), but each trip still costs
 
 | Failure | What happens |
 | --- | --- |
-| Gemini slow, over quota or down | Next model, then plain search. Ordering never needs a model. |
+| Gemini slow, over quota or down | Next model, then Groq, then plain search. Ordering never needs a model. |
+| Area search down | The city centres are offered instead, so an address can still be saved. |
 | Database connection drops | Sign-in, orders, cancellations and new chats are tried up to three times in all. |
 | Connection drops while an order is saved | The confirmation id works once, so the retry finds the first order and does not place another. |
 | Database slow or a row is stuck | The database gives up after 4 s for a lock and 8 s for a query, the app after 10 s. The caller gets `503` with `Retry-After`, or `UNAVAILABLE` from a tool. |
@@ -204,7 +215,7 @@ At 21:30 UTC, `/api/cron/sweep` deletes expired limits, tokens, unused confirmat
 | When | Then |
 | --- | --- |
 | Limit counting is a visible share of database load | Move `limits.ts` to Redis. Sign-in then waits for two services instead of one. |
-| Open order pages are a visible share of database load | Push status with Postgres `LISTEN` or a hosted channel instead of one open stream per page. |
+| Open order pages are a visible share of database load | Push status through a hosted channel instead of asking. |
 | Restaurants change prices during the day | Move the catalogue from memory to tables, with a version number that empties each instance's copy. |
 | Real money and real kitchens | Add an outbox table, written in the order's transaction, and a worker that calls the kitchen and the payment provider from it. |
 | One region is too far or too fragile | Neon read replicas for browsing first. Orders stay in one region. |
@@ -214,6 +225,8 @@ At 21:30 UTC, `/api/cron/sweep` deletes expired limits, tokens, unused confirmat
 - **Assumption: no delivery fee or tax.** The dataset has none, so the menu price is the sum of dish prices.
 - **Offers are ours.** The dataset has none. One offer per order keeps the bill easy to check, at the cost of never combining two.
 - **No kitchen in the dataset is fully vegetarian.** The choice exists and is enforced, but finds nothing today, and the app says so.
+- **Delivery time is a good average, not live traffic.** `prep_minutes` plus the ride, at the city's usual speed for that hour (TomTom Traffic Index, 2025). The road factor and the scooter factor are our estimates. Live traffic needs a paid service.
+- **An invitation pays only for a new Google account with a delivered order.** That costs a cheat more than a free account does, but Google accounts can be made in bulk, so 10 coupons in 30 days is the real bound.
 - **`is_open` decides if a kitchen takes orders.** `open_hours` is only displayed.
 - **Allergens come from the dataset plus a check on the dish name.** Genie never says that a dish is safe.
 - **A guest becomes an account in place.** Signing up fills in the same row in `users`, only if it has no email yet, so two sign-ups at once cannot both win. Every earlier login of the guest ends. The cart version rises, because the address changed, so a bill shown before cannot be placed. With Google no address changes, so an open bill stays good.

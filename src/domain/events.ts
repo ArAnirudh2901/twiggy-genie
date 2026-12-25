@@ -11,4 +11,6 @@ export type GenieEvent =
   /** This dish is from another kitchen, so it can go into an order of its own. */
   | { type: 'separate'; dish: OptionCard }
   | { type: 'cart'; cart: CartView }
+  /** The page should ask where the food goes. */
+  | { type: 'place' }
   | { type: 'preview'; preview: PreviewCard } | { type: 'order'; order: OrderView; placed?: true } | { type: 'chips'; items: string[] } | { type: 'guard'; note: string } | { type: 'done'; stats: TurnStats }

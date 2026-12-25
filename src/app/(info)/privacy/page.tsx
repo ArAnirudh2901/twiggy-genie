@@ -7,24 +7,29 @@ export default function Page() {
   return (
     <>
       <h1>Privacy</h1>
-      <p>Twiggy is a demo. It sells nothing, shows no ads and has no trackers. This page says what it keeps and who else sees it. Last changed on 24 December 2026.</p>
+      <p>Twiggy is a demo. It sells nothing, shows no ads and has no trackers. This page says what it keeps and who else sees it. Last changed on 25 December 2026.</p>
       <h2>What we keep</h2>
       <ul>
         <li>Your food rules, city, usual budget and the dishes you mark.</li>
-        <li>Your name, email and delivery address, if you sign up. Your password is stored only as a scrypt hash, which cannot be turned back into the password.</li>
-        <li>Your exact location, only if you press “Use my location”. It is used for delivery times.</li>
+        <li>Your name and email, if you sign up. Your password is stored only as a scrypt hash, which cannot be turned back into the password.</li>
+        <li>Up to eight delivery addresses you typed, each with its location and the name of the person it is for. We need them to deliver and to work out the time.</li>
+        <li>Your device’s location, only if you allow it when the browser asks. It fills in the city and the delivery spot. You can say no and search for an area instead.</li>
+        <li>Your invitation code, who joined with it, and the coupons you earned.</li>
+        <li>The browsers and apps that are logged in to your account, and when each was last used.</li>
         <li>Your chats, tiffin, week plan and orders.</li>
         <li>Counts of requests, to stop abuse. Your network address is stored only as a hash.</li>
       </ul>
-      <h2>What Google’s AI sees</h2>
+      <h2>What the AI sees</h2>
       <p>Genie sends Google Gemini what you type or say, your food rules, your tiffin and the dishes it found. It does not add your name, email or address, so avoid typing them in the chat. We use Gemini’s free plan, and Google may use that content to improve its products, which can include people reading it.</p>
-      <p>Your voice goes to Google only while the microphone button is on. We do not keep the recording.</p>
+      <p>If Google does not answer, the same content can go to a second company, Groq, when that backup is switched on.</p>
+      <p>Your voice goes to Google, or to Groq as the backup, only while the microphone button is on. In browsers that cannot record, the browser’s maker turns it into text instead. We do not keep the recording.</p>
       <h2>Who else handles it</h2>
       <ul>
         <li>Vercel runs the site and Neon stores the database, both in Singapore.</li>
         <li>With “Continue with Google”, Google tells us your name and email. We ask for nothing else in your Google account.</li>
+        <li>Photon, a free map search run by komoot, gets the area name you search for, or your location rounded to about 100 metres. It never gets your address or who you are.</li>
         <li>Friends with your group link see your first name, the kitchen’s menu and the dishes in that one tiffin. They never see your address, email, budget or allergies.</li>
-        <li>An app you connect with a token can order as you and see your tiffin and orders. Creating a new token switches the old one off.</li>
+        <li>An app you connect can order as you, and see your orders, food rules and delivery address. It can make your food rules stricter. Anything looser, and any new address, waits for your yes on this site. End it in your profile at any time. It also ends by itself after 90 days.</li>
       </ul>
       <h2>How long</h2>
       <ul>
@@ -34,9 +39,9 @@ export default function Page() {
         <li>Technical records of AI answers go after 30 days. They hold timings and counts, not what you wrote.</li>
       </ul>
       <h2>Your choices</h2>
-      <p>In <Link href="/genie?profile">your profile</Link> you can change your details, download everything we keep, log out every other browser and app, or delete the account at once. Our database provider can hold older copies for a short time after that.</p>
+      <p>In <Link href="/genie?profile">your profile</Link> you can change your details, download everything we keep, end any browser or app, or delete the account at once. Our database provider can hold older copies for a short time after that.</p>
       <h2>Cookies</h2>
-      <p>One cookie keeps you logged in. Two short-lived ones carry you through Google login. There are no others.</p>
+      <p>One cookie keeps you logged in. Two short-lived ones carry you through Google login. There are no others. Your browser also keeps a secret key that cannot be copied out of it, so a stolen cookie alone opens nothing.</p>
       <h2>Questions</h2>
       <p>Open an issue on <a href={`${SOURCE}/issues`} rel="noreferrer">GitHub</a>. Issues are public, so leave personal details out.</p>
     </>
