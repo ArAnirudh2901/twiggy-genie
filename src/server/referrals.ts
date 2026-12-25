@@ -45,8 +45,8 @@ export async function join(db: Db, friend: User, raw: string, now = new Date()):
   return { from: host.name.split(/\s+/)[0]!.slice(0, 20) }
 }
 
-/** The friend's food really arrived, and they paid enough for it. */
-const arrived = (now: Date) => sql`exists (select 1 from ${orders} where ${orders.userId} = ${referrals.friendId} and ${orders.total} >= ${REFERRAL.friendMin} and exists (select 1 from ${orderEvents} where ${orderEvents.orderId} = ${orders.id} and ${orderEvents.status} = 'DELIVERED' and ${orderEvents.at} <= ${now.toISOString()}::timestamptz) and not exists (select 1 from ${orderEvents} where ${orderEvents.orderId} = ${orders.id} and ${orderEvents.status} = 'CANCELLED'))`
+/** The friend's food really arrived, and they paid enough for it. An incognito order does not count, because a coupon would tell the host about it. */
+const arrived = (now: Date) => sql`exists (select 1 from ${orders} where ${orders.userId} = ${referrals.friendId} and not ${orders.private} and ${orders.total} >= ${REFERRAL.friendMin} and exists (select 1 from ${orderEvents} where ${orderEvents.orderId} = ${orders.id} and ${orderEvents.status} = 'DELIVERED' and ${orderEvents.at} <= ${now.toISOString()}::timestamptz) and not exists (select 1 from ${orderEvents} where ${orderEvents.orderId} = ${orders.id} and ${orderEvents.status} = 'CANCELLED'))`
 /** Turns invitations that worked out into coupons. The lock on the person makes the monthly limit hold even when two friends' food arrives at once. Those over the limit wait for a later month. */
 export async function settleReferrals(db: Db, userId: string, now = new Date()): Promise<number> {
   const due = db.select({ friendId: referrals.friendId, google: users.googleId }).from(referrals).innerJoin(users, eq(users.id, referrals.friendId)).where(and(eq(referrals.referrerId, userId), isNull(referrals.settledAt), arrived(now)))

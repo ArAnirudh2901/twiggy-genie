@@ -16,6 +16,7 @@ export default function Page() {
         <li>Your device’s location, only if you allow it when the browser asks. It fills in the city and the delivery spot. You can say no and search for an area instead.</li>
         <li>Your invitation code, who joined with it, and the coupons you earned.</li>
         <li>The browsers and apps that are logged in to your account, and when each was last used.</li>
+        <li>Your passkeys, if you made any: the public half of the key, the name of the browser, and when it was made and last used. Your fingerprint, face and PIN never leave your device.</li>
         <li>Your chats, tiffin, week plan and orders.</li>
         <li>Counts of requests, to stop abuse. Your network address is stored only as a hash.</li>
       </ul>
@@ -29,12 +30,12 @@ export default function Page() {
         <li>With “Continue with Google”, Google tells us your name and email. We ask for nothing else in your Google account.</li>
         <li>Photon, a free map search run by komoot, gets the area name you search for. When you let Twiggy use your location, it gets that spot, so that we can fill in your street and, if the map knows it, your house number. It never gets who you are, your flat number or the address you save.</li>
         <li>Friends with your group link see your first name, the kitchen’s menu and the dishes in that one tiffin. They never see your address, email, budget or allergies.</li>
-        <li>An app you connect can order as you, and see your orders, food rules and delivery address. It can make your food rules stricter. Anything looser, and any new address, waits for your yes on this site. End it in your profile at any time. It also ends by itself after 90 days.</li>
+        <li>An app you connect can see your orders, food rules and delivery address, but no list ever shows it your incognito orders. It can open one only with the number of that order, which it has if it placed the order itself. It can ask to order, to cancel or to change your profile, and each of these waits for your yes on this site. End it in your profile at any time. It also ends by itself after 90 days.</li>
       </ul>
       <h2>How long</h2>
       <ul>
         <li>Your account, chats and orders stay until you delete them.</li>
-        <li>An incognito chat goes when you end it, or after an hour unused. Its order record stays until you delete your account.</li>
+        <li>An incognito chat goes when you end it, or after an hour unused. Its order record stays until you delete your account. The same goes for an incognito order from an app.</li>
         <li>A guest who never ordered is deleted once the 30-day login has ended.</li>
         <li>Technical records of AI answers go after 30 days. They hold timings and counts, not what you wrote.</li>
       </ul>

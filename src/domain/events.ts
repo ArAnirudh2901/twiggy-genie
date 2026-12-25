@@ -13,4 +13,6 @@ export type GenieEvent =
   | { type: 'cart'; cart: CartView }
   /** The page should ask where the food goes. */
   | { type: 'place' }
+  /** The order waits for the passkey, or a change waits for Apply. The page shows it. */
+  | { type: 'approve' } | { type: 'compare' }
   | { type: 'preview'; preview: PreviewCard } | { type: 'order'; order: OrderView; placed?: true } | { type: 'chips'; items: string[] } | { type: 'guard'; note: string } | { type: 'done'; stats: TurnStats }

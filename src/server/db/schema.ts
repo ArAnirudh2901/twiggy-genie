@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { boolean, check, doublePrecision, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
+import { bigint, boolean, check, doublePrecision, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 import type { OrderStatus } from '@/domain/lifecycle'
 import type { StepUpReason } from '@/domain/policy'
 import type { AppliedOffer } from '@/domain/offers'
@@ -21,7 +21,8 @@ export const users = pgTable('users', {
   address: text('address').notNull(), lat: doublePrecision('lat').notNull(), lng: doublePrecision('lng').notNull(), budget: integer('budget'), kitchen: text('kitchen').$type<Kitchen>().notNull().default('any'),
   loved: text('loved').array().notNull().default(none), disliked: text('disliked').array().notNull().default(none),
   pinned: boolean('pinned').notNull().default(false), recipient: text('recipient'), places: jsonb('places').$type<Place[]>().notNull().default([]), referralCode: text('referral_code').unique(),
-  isEval: boolean('is_eval').notNull().default(false), createdAt: at('created_at').notNull().defaultNow(),
+  /** Orders from the website's own chat need the passkey too. */
+  passkeyAlways: boolean('passkey_always').notNull().default(false), isEval: boolean('is_eval').notNull().default(false), createdAt: at('created_at').notNull().defaultNow(),
 }, t => [check('diet_known', sql`${t.diet} in ('veg','jain','eggetarian','nonveg')`), check('budget_positive', sql`${t.budget} is null or ${t.budget} > 0`)])
 
 /**
@@ -66,11 +67,14 @@ export const oauthRefresh = pgTable('oauth_refresh', {
 /** A change to someone's profile that an app asked for and only the person can allow. `before` must still be true when they do. */
 export const changes = pgTable('changes', {
   id: uuid('id').primaryKey().defaultRandom(), userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }), before: jsonb('before').$type<Partial<ProfileChange>>().notNull(), after: jsonb('after').$type<Partial<ProfileChange>>().notNull(),
-  createdAt: at('created_at').notNull().defaultNow(), expiresAt: at('expires_at').notNull(), decidedAt: at('decided_at'), approved: boolean('approved'),
+  createdAt: at('created_at').notNull().defaultNow(), expiresAt: at('expires_at').notNull(), decidedAt: at('decided_at'), approved: boolean('approved'), tightened: jsonb('tightened').$type<Tightened>(),
 }, t => [index('changes_user').on(t.userId, t.createdAt), uniqueIndex('changes_open').on(t.userId).where(sql`${t.decidedAt} is null`)])
-export interface ProfileChange { diet: Diet; allergens: string[]; kitchen: Kitchen; budget: number | null; city: City; address: string; recipient: string | null }
+/** What a waiting change already made stricter in a cart, each as [before, since], so that the answer can take it back. */
+export interface Tightened { cart: string; allergens: string[]; diet?: [Diet | null, Diet]; kitchen?: [Kitchen | null, Kitchen] }
+/** `marks` names dishes to like, to dislike or, with null, to forget. */
+export interface ProfileChange { name: string; diet: Diet; allergens: string[]; kitchen: Kitchen; budget: number | null; city: City; address: string; recipient: string | null; marks: Record<string, 'loved' | 'disliked' | null> }
 
-/** A `private` order was placed incognito. It is kept as a record, but it appears only in the chat that placed it. */
+/** A `private` order was placed incognito. It is kept as a record, but it appears only in the incognito chat that placed it. One that an app placed has no `cartId` and appears nowhere, only its exact id finds it. */
 export const orders = pgTable('orders', {
   id: text('id').primaryKey(), userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }), restaurantId: text('restaurant_id').notNull(),
   restaurantName: text('restaurant_name').notNull(), total: integer('total').notNull(), address: text('address').notNull(), etaMinutes: integer('eta_minutes').notNull(), placedAt: at('placed_at').notNull(),
@@ -94,7 +98,7 @@ export const coupons = pgTable('coupons', {
 }, t => [index('coupons_user').on(t.userId, t.expiresAt), index('coupons_order').on(t.orderId).where(sql`${t.orderId} is not null`), check('amount_positive', sql`${t.amount} > 0`)])
 export const confirmations = pgTable('confirmations', {
   id: text('id').primaryKey(), userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }), cartId: uuid('cart_id').notNull().references(() => carts.id, { onDelete: 'cascade' }), cartVersion: integer('cart_version').notNull(),
-  snapshot: jsonb('snapshot').$type<OrderSnapshot>().notNull(), reasons: text('reasons').array().$type<StepUpReason[]>().notNull().default(none), step: integer('step').notNull().default(1),
+  snapshot: jsonb('snapshot').$type<OrderSnapshot>().notNull(), reasons: text('reasons').array().$type<StepUpReason[]>().notNull().default(none), step: integer('step').notNull().default(1), private: boolean('private').notNull().default(false),
   expiresAt: at('expires_at').notNull(), usedAt: at('used_at'), orderId: text('order_id').references(() => orders.id, { onDelete: 'cascade' }),
 }, t => [index('confirmations_user').on(t.userId), index('confirmations_cart').on(t.cartId), index('confirmations_order').on(t.orderId).where(sql`${t.orderId} is not null`)])
 /**
@@ -109,6 +113,16 @@ export const approvals = pgTable('approvals', {
   index('approvals_user').on(t.userId, t.createdAt), uniqueIndex('approvals_open').on(t.userId).where(sql`${t.decidedAt} is null`), index('approvals_confirmation').on(t.confirmationId).where(sql`${t.confirmationId} is not null`), index('approvals_order').on(t.orderId).where(sql`${t.orderId} is not null`),
   check('approval_names_one', sql`(${t.action} = 'place' and ${t.confirmationId} is not null and ${t.orderId} is null) or (${t.action} = 'cancel' and ${t.orderId} is not null and ${t.confirmationId} is null)`),
 ])
+/**
+ * The public half of a passkey. The other half stays in the person's phone, computer or password manager, and is used only after a fingerprint, a face or a PIN.
+ * `removeAt` is set when someone asks to remove it without using it. Until then the owner can stop that.
+ */
+export const passkeys = pgTable('passkeys', {
+  id: text('id').primaryKey(), userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }), publicKey: text('public_key').notNull(), counter: bigint('counter', { mode: 'number' }).notNull().default(0),
+  label: text('label').notNull(), createdAt: at('created_at').notNull().defaultNow(), lastUsedAt: at('last_used_at'), removeAt: at('remove_at'),
+}, t => [index('passkeys_user').on(t.userId)])
+/** A random text that a passkey signs once, for a change to the passkeys themselves. */
+export const passkeyChallenges = pgTable('passkey_challenges', { hash: text('hash').primaryKey(), userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }), expiresAt: at('expires_at').notNull() }, t => [index('passkey_challenges_user').on(t.userId), index('passkey_challenges_expires').on(t.expiresAt)])
 /** One planned dinner per person and day. `skipped` holds the dishes they already turned down for that day. */
 export const plans = pgTable('plans', {
   userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }), day: text('day').notNull(), dishId: text('dish_id').notNull(), maxPrice: integer('max_price').notNull(), skipped: text('skipped').array().notNull().default(none),

@@ -7,14 +7,14 @@ import { runTurn } from '@/server/agent/turn'
 import { authenticate, createEvalUser, evalProfile } from '@/server/auth'
 import { cancelOrder } from '@/server/commerce'
 import type { Db } from '@/server/db/client'
-import { changes, coupons, orderEvents, orders, referrals, users } from '@/server/db/schema'
+import { carts, changes, coupons, orderEvents, orders, referrals, users } from '@/server/db/schema'
 import { askForChange, CHANGE_MS } from '@/server/profile'
 import { codeOf, newCode, readCode, settleAll, settleReferrals } from '@/server/referrals'
 import { CITY_CENTRES, travelMinutes } from '@/domain/geo'
 import { schedule } from '@/domain/lifecycle'
 import { REFERRAL } from '@/domain/offers'
 import { riderKmph } from '@/domain/traffic'
-import { getDish } from '@/domain/catalog'
+import { getDish, menuOf } from '@/domain/catalog'
 import { call, first, HOME, kitchen, mcp, person, rest, useTool, type Person } from './browser'
 import { googlePerson } from './google-login'
 import { openTestDb } from './db'
@@ -22,6 +22,7 @@ import { openTestDb } from './db'
 let db: Db
 beforeAll(async () => { const p = openTestDb(); (globalThis as any).twiggyDb = p; db = await p })
 spyOn(console, 'warn').mockImplementation(() => {})
+const shopper = async (p: Pick<Person, 'cookie'>) => (await authenticate(db, p.cookie))!
 const idOf = async (p: Pick<Person, 'cookie'>) => (await authenticate(db, p.cookie))!.user.id
 const agent = async (p: Pick<Person, 'cookie'>) => (await call({ path: 'api/mcp-token', method: 'POST', cookie: p.cookie })).json.token as string
 const me = async (p: Pick<Person, 'cookie'>) => (await call({ path: 'api/me', cookie: p.cookie })).json
@@ -34,16 +35,46 @@ test('the download holds what these features keep, and none of the secrets', asy
   expect(profile.delivering_to).toBe('Amma'); expect(profile.saved_addresses[0]).toMatchObject({ address: '12 Test Lane', city: 'Pune' }); expect([connected_apps, invitation_coupons]).toEqual([[], []]); expect(JSON.stringify(r.json)).not.toMatch(/twg_|hash|deviceKey/i)
 })
 describe('an agent changes settings', () => {
-  test('what is safer happens at once, what is looser waits for a yes on our page', async () => {
-    const p = await person('Safe', { diet: 'veg', allergens: ['peanut'], budget: 500 }), t = await agent(p)
-    const safe = await useTool(t, 'update_profile', { add_allergies: ['milk'], budget: 300, name: 'Safer' }); expect(safe.data.waiting_for_user).toEqual([]); expect(safe.data.profile).toMatchObject({ name: 'Safer', budget: 300, allergies: ['dairy', 'peanut'] })
-    const loose = await useTool(t, 'update_profile', { diet: 'nonveg', remove_allergies: ['peanut'], budget: null }); expect(loose.data.changed).toEqual([]); expect(loose.data.waiting_for_user.sort()).toEqual(['allergies', 'budget', 'diet']); expect(loose.data.message).toContain('NOT changed yet')
-    expect((await useTool(t, 'get_profile')).data).toMatchObject({ diet: 'veg', budget: 300, allergies: ['dairy', 'peanut'] })
-    const { change } = await me(p); expect(loose.data.approve_at).toEndWith(change.id); expect(change.lines.find((l: any) => l.line === 'diet')).toMatchObject({ before: { diet: 'veg' }, after: { diet: 'nonveg' } })
+  test('nothing changes before Apply, not even what is safer, and old and new are both on the page', async () => {
+    const p = await person('Safe', { diet: 'veg', allergens: ['peanut'], budget: 500 }), t = await agent(p), was = (await me(p)).user
+    const r = await useTool(t, 'update_profile', { name: 'Safer', add_allergies: ['milk'], remove_allergies: ['peanut'], diet: 'nonveg', kitchen: 'pure_veg', budget: 300, like_dishes: [first.id] }); expect(r.data).not.toHaveProperty('changed'); expect(r.data.waiting_for_user).toEqual(['name', 'diet', 'allergies', 'kitchen', 'budget', 'liked dishes']); expect(r.data.message).toContain('NOT changed yet')
+    expect((await me(p)).user).toEqual(was); expect((await useTool(t, 'get_profile')).data).toMatchObject({ name: 'Safe', diet: 'veg', budget: 500, allergies: ['peanut'], liked: [] })
+    const { change } = await me(p); expect(r.data.approve_at).toEndWith(change.id); expect(change.names).toEqual({ [first.id]: first.name })
+    expect(Object.fromEntries(change.lines.map((l: any) => [l.line, [Object.values(l.before)[0], Object.values(l.after)[0]]]))).toEqual({ name: ['Safe', 'Safer'], diet: ['veg', 'nonveg'], allergens: [['peanut'], ['dairy']], kitchen: [was.kitchen, 'pure_veg'], budget: [500, 300], marks: [{ [first.id]: null }, { [first.id]: 'loved' }] })
     // Only the lines that were ticked change.
-    expect((await decide(p, { id: change.id, allow: ['budget'] })).status).toBe(200); const now = await me(p); expect([now.user.diet, now.user.budget, now.user.allergens, now.change]).toEqual(['veg', null, ['dairy', 'peanut'], null]); expect((await decide(p, { id: change.id, allow: ['diet'] })).status).toBe(404)
+    expect((await decide(p, { id: change.id, allow: ['budget', 'marks'] })).status).toBe(200); const now = await me(p); expect(now.user).toMatchObject({ name: 'Safe', diet: 'veg', budget: 300, allergens: ['peanut'] }); expect(now.user.loved).toContain(first.id); expect(now.change).toBeNull(); expect((await decide(p, { id: change.id, allow: ['diet'] })).status).toBe(404)
   })
-  test('one call can do both: the safer half counts, the looser half waits', async () => { const p = await person('Half', { allergens: ['peanut'] }), r = await useTool(await agent(p), 'update_profile', { add_allergies: ['egg'], remove_allergies: ['peanut'] }); expect([r.data.changed, r.data.waiting_for_user, r.data.profile.allergies]).toEqual([['allergies'], ['allergies'], ['egg', 'peanut']]); const { change } = await me(p); await decide(p, { id: change.id, allow: ['allergens'] }); expect((await me(p)).user.allergens).toEqual(['egg']) })
+  test('a stricter food rule holds for the cart in use while it waits, and a looser one does not', async () => {
+    const nut = menuOf(kitchen.id).find(d => d.allergens.length)!, p = await person('Waits'), t = await agent(p), add = () => useTool(t, 'add_to_cart', { dish_id: nut.id, quantity: 1, mode: 'set' }); expect((await add()).bad).toBe(false); const old = (await useTool(t, 'preview_order')).data.confirmation_id
+    await useTool(t, 'update_profile', { add_allergies: [nut.allergens[0]] }); expect((await me(p)).user.allergens).toEqual([]); expect((await add()).data.error.code).toBe('ALLERGEN'); expect((await useTool(t, 'place_order', { confirmation_id: old })).bad).toBe(true)
+    const q = await person('Loose', { allergens: [nut.allergens[0]] }), u = await agent(q); await useTool(u, 'update_profile', { remove_allergies: [nut.allergens[0]], diet: 'nonveg' }); expect((await useTool(u, 'add_to_cart', { dish_id: nut.id, quantity: 1 })).data.error.code).toBe('ALLERGEN')
+  })
+  test('a refused or withdrawn rule leaves the cart as it was, and an accepted one lives on in the profile', async () => {
+    const nut = menuOf(kitchen.id).find(d => d.allergens.length)!, nuts = nut.allergens[0]!, add = (t: string) => useTool(t, 'add_to_cart', { dish_id: nut.id, quantity: 1, mode: 'set' }), cartOf = async (id: string) => (await db.select().from(carts).where(eq(carts.userId, id)))[0]!
+    const p = await person('Undo'), t = await agent(p), id = await idOf(p); await add(t); await db.update(carts).set({ avoidAllergens: ['soy'], kitchen: 'no_meat' }).where(eq(carts.userId, id))
+    await useTool(t, 'update_profile', { add_allergies: [nuts], kitchen: 'pure_veg', diet: 'jain' }); expect(await cartOf(id)).toMatchObject({ diet: 'jain', kitchen: 'pure_veg', avoidAllergens: [nuts, 'soy'].sort() })
+    await decide(p, { id: (await me(p)).change.id, allow: [] }); expect(await cartOf(id)).toMatchObject({ diet: null, kitchen: 'no_meat', avoidAllergens: ['soy'] })
+    // The app takes back a part, and asks for a milder diet than before.
+    await useTool(t, 'update_profile', { add_allergies: [nuts], diet: 'jain' }); await useTool(t, 'update_profile', { remove_allergies: [nuts], diet: 'veg' }); expect(await cartOf(id)).toMatchObject({ diet: 'veg', avoidAllergens: ['soy'] })
+    await decide(p, { id: (await me(p)).change.id, allow: ['diet'] }); expect((await me(p)).user.diet).toBe('veg'); expect(await cartOf(id)).toMatchObject({ diet: null, avoidAllergens: ['soy'] })
+    // Only one of two lines is accepted. The other one is gone from the cart too.
+    await useTool(t, 'update_profile', { add_allergies: [nuts], kitchen: 'pure_veg' }); await decide(p, { id: (await me(p)).change.id, allow: ['allergens'] }); expect(await cartOf(id)).toMatchObject({ kitchen: 'no_meat', avoidAllergens: ['soy'] }); expect((await add(t)).data.error.code).toBe('ALLERGEN')
+  })
+  test('questions, answers and cart edits at the same moment never block each other and leave no rule behind', async () => {
+    const dish = menuOf(kitchen.id).find(d => !d.allergens.length && d.vegType === 'veg')!, p = await person('Race'), t = await agent(p), id = await idOf(p)
+    for (let round = 0; round < 4; round++) {
+      await useTool(t, 'update_profile', { kitchen: 'no_meat', add_allergies: ['soy'] }); const { change } = await me(p)
+      const all = await Promise.all([useTool(t, 'update_profile', { diet: 'jain' }), decide(p, { id: change.id, allow: [] }), useTool(t, 'add_to_cart', { dish_id: dish.id, quantity: 1, mode: 'set' }), useTool(t, 'update_profile', { add_allergies: ['egg'] }), useTool(t, 'preview_order')])
+      expect(JSON.stringify(all)).not.toMatch(/on our side|UNAVAILABLE/); expect([200, 404]).toContain(all[1].status)
+      const last = (await me(p)).change; if (last) expect((await decide(p, { id: last.id, allow: [] })).status).toBe(200)
+      expect((await db.select().from(carts).where(eq(carts.userId, id)))[0]).toMatchObject({ diet: null, kitchen: null, avoidAllergens: [] }); expect((await me(p)).user).toMatchObject({ diet: 'nonveg', kitchen: 'any', allergens: [] })
+    }
+  })
+  test('adding and removing at once is one line, and what the person changed themselves is not undone', async () => {
+    const p = await person('Half', { allergens: ['peanut'] }), t = await agent(p), id = await idOf(p); expect((await useTool(t, 'update_profile', { add_allergies: ['egg'], remove_allergies: ['peanut'] })).data.waiting_for_user).toEqual(['allergies'])
+    await db.update(users).set({ allergens: ['peanut', 'soy'] }).where(eq(users.id, id)); await useTool(t, 'update_profile', { add_allergies: ['fish'] }); const { change } = await me(p); expect(change.lines[0]).toMatchObject({ before: { allergens: ['peanut', 'soy'] } }); expect(change.lines[0].after.allergens.sort()).toEqual(['fish', 'peanut', 'soy'])
+    await decide(p, { id: change.id, allow: ['allergens'] }); expect((await me(p)).user.allergens.sort()).toEqual(['fish', 'peanut', 'soy'])
+  })
   test('nobody but the person can say yes: not the agent, not someone else, not an old page', async () => {
     const p = await person('Only', { diet: 'veg' }), b = await person('Other'), t = await agent(p); await useTool(t, 'update_profile', { diet: 'nonveg' }); const one = (await me(p)).change.id
     expect((await decide({ cookie: t }, { id: one, allow: ['diet'] })).status).toBe(401); expect((await decide(b, { id: one, allow: ['diet'] })).status).toBe(404); expect((await call({ path: 'api/change', method: 'POST', cookie: p.cookie, key: null, body: { id: one, allow: ['diet'] } })).status).toBe(401)
@@ -53,8 +84,8 @@ describe('an agent changes settings', () => {
     const two = (await me(p)).change; expect(two.lines.map((l: any) => l.line).sort()).toEqual(['budget', 'diet']); await db.update(users).set({ budget: 200 }).where(eq(users.id, id)); expect((await decide(p, { id: two.id, allow: ['budget'] })).json.code ?? (await decide(p, { id: two.id, allow: ['budget'] })).json.error?.code).toBe('CONFLICT'); expect((await me(p)).user.diet).toBe('veg')
   })
   test('a question ends after ten minutes, and a no changes nothing', async () => {
-    const p = await person('Slow', { diet: 'veg' }), id = await idOf(p); await askForChange(db, id, { diet: 'nonveg' }, new Date(Date.now() - CHANGE_MS - 1000)); expect((await me(p)).change).toBeNull(); const [old] = await db.select().from(changes).where(eq(changes.userId, id)); expect((await decide(p, { id: old!.id, allow: ['diet'] })).status).toBe(404)
-    await askForChange(db, id, { diet: 'nonveg' }); expect((await decide(p, { id: (await me(p)).change.id, allow: [] })).status).toBe(200); expect([(await me(p)).user.diet, (await me(p)).change]).toEqual(['veg', null])
+    const p = await person('Slow', { diet: 'veg' }), id = await idOf(p); await askForChange(db, await shopper(p), { diet: 'nonveg' }, new Date(Date.now() - CHANGE_MS - 1000)); expect((await me(p)).change).toBeNull(); const [old] = await db.select().from(changes).where(eq(changes.userId, id)); expect((await decide(p, { id: old!.id, allow: ['diet'] })).status).toBe(404)
+    await askForChange(db, await shopper(p), { diet: 'nonveg' }); expect((await decide(p, { id: (await me(p)).change.id, allow: [] })).status).toBe(200); expect([(await me(p)).user.diet, (await me(p)).change]).toEqual(['veg', null])
   })
   test('a new address needs the person and a location, and an open bill stops working', async () => {
     const p = await person('Move'), t = await agent(p); await useTool(t, 'add_to_cart', { dish_id: first.id, quantity: 1 }); const bill = (await useTool(t, 'preview_order')).data.confirmation_id
@@ -62,16 +93,17 @@ describe('an agent changes settings', () => {
     const { id } = (await me(p)).change, place = { address: '12 Hill Road, near the park', recipient: 'Ma', ...pune }
     expect((await decide(p, { id, allow: ['address'] })).status).toBe(422); expect((await decide(p, { id, allow: ['address'], place: { ...place, lat: 0, lng: 0 } })).status).toBe(422); expect((await decide(p, { id, allow: ['address'], place })).status).toBe(200)
     expect((await me(p)).user).toMatchObject({ city: 'Pune', recipient: 'Ma', pinned: true }); expect((await useTool(t, 'place_order', { confirmation_id: bill })).bad).toBe(true)
-    const list = (await useTool(t, 'get_profile')).data.saved_places; expect(list.map((x: any) => x.city)).toEqual(['Pune', 'Bengaluru']); expect((await useTool(t, 'update_profile', { saved_place: 2 })).data.changed).toContain('address'); expect((await me(p)).user.address).toBe(p.address); expect((await useTool(t, 'update_profile', { saved_place: 8 })).bad).toBe(true)
+    const list = (await useTool(t, 'get_profile')).data.saved_places; expect(list.map((x: any) => x.city)).toEqual(['Pune', 'Bengaluru']); expect((await useTool(t, 'update_profile', { saved_place: 2 })).data.waiting_for_user).toEqual(['address']); expect((await me(p)).user.city).toBe('Pune'); expect((await decide(p, { id: (await me(p)).change.id, allow: ['address'] })).status).toBe(200); expect((await me(p)).user).toMatchObject({ address: p.address, city: 'Bengaluru' }); expect((await useTool(t, 'update_profile', { saved_place: 8 })).bad).toBe(true)
   })
   test('test tokens keep exactly the eight tools of the brief, and refuse the others', async () => {
     const { token } = await createEvalUser(db, evalProfile.parse({})), names = async (t: string) => (await mcp(t, 'tools/list')).json.result.tools.map((x: any) => x.name) as string[]
     expect((await names(token)).sort()).toEqual(['add_to_cart', 'cancel_order', 'get_menu', 'place_order', 'preview_order', 'search_restaurants', 'track_order', 'view_cart']); const r = await mcp(token, 'tools/call', { name: 'update_profile', arguments: { diet: 'nonveg' } }); expect(JSON.stringify(r.json)).toMatch(/not found|unknown/i)
-    expect((await names(await agent(await person('Ten')))).length).toBe(10)
+    expect((await names(await agent(await person('Eleven')))).sort()).toEqual(['add_to_cart', 'cancel_order', 'get_menu', 'get_profile', 'past_orders', 'place_order', 'preview_order', 'search_restaurants', 'track_order', 'update_profile', 'view_cart'])
   })
   test('junk is refused, and likes work', async () => {
     const p = await person('Junk'), t = await agent(p); for (const bad of [{ email: 'x@y.z' }, { is_eval: true }, { pinned: true }, { budget: -5 }, { diet: 'keto' }, { name: '' }, { address: { address: 'x' } }, { address: { address: 'A long enough road', lat: 1, lng: 1 } }, { like_dishes: ['D1'] }]) expect([bad, JSON.stringify(await mcp(t, 'tools/call', { name: 'update_profile', arguments: bad }).then(r => r.json)).match(/isError":true|"error"/) !== null]).toEqual([bad, true])
-    expect((await useTool(t, 'update_profile', { like_dishes: [first.id] })).data.profile.liked.map((d: any) => d.dish_id)).toContain(first.id); expect((await useTool(t, 'update_profile', {})).data.message).toContain('Nothing to change')
+    for (const [ask, want] of [[{ like_dishes: [first.id] }, [true, false]], [{ dislike_dishes: [first.id] }, [false, true]], [{ forget_dishes: [first.id] }, [false, false]]] as const) { await useTool(t, 'update_profile', ask); const { change } = await me(p); expect((await decide(p, { id: change.id, allow: ['marks'] })).status).toBe(200); const { loved, disliked } = (await me(p)).user; expect([loved.includes(first.id), disliked.includes(first.id)]).toEqual([...want]) }
+    expect((await useTool(t, 'update_profile', {})).data.message).toContain('Nothing to change')
   })
 })
 
@@ -84,9 +116,9 @@ describe('settings in the chat', () => {
     for (const s of ['add a dosa near my location', 'can you deliver biryani fast', 'what is my address', 'change the dosa', 'add 2 idlis']) expect([s, wantsPlace(s)]).toEqual([s, false])
   })
   const say = async (p: Person, text: string) => { const session = (await authenticate(db, p.cookie, ['session'], undefined, p.chat))!, ev: any[] = []; const model = new MockLanguageModelV4({ doStream: async () => ({ stream: simulateReadableStream({ chunks: [{ type: 'stream-start', warnings: [] }, { type: 'text-start', id: '0' }, { type: 'text-delta', id: '0', delta: 'Which dish would you like?' }, { type: 'text-end', id: '0' }, { type: 'finish', finishReason: { unified: 'stop', raw: 'x' }, usage: { inputTokens: { total: 1 }, outputTokens: { total: 1 } } }] as any }) }) as any }); for await (const e of runTurn({ db, token: p.cookie, session, conversationId: p.chat, models: [{ id: 'm', model }] as any }, { text })) ev.push(e); return { ev, llm: ev.at(-1).stats.llm_calls, text: ev.filter(e => e.type === 'text').map(e => e.delta).join('') } }
-  test('Genie saves the safe ones, asks on screen for the rest, and opens the address form', async () => {
-    const p = await person('Chat', { diet: 'veg' }), a = await say(p, 'add peanuts to my allergies'); expect([a.llm, a.text]).toEqual([0, expect.stringContaining('Saved')]); expect((await me(p)).user.allergens).toEqual(['peanut'])
-    const b = await say(p, 'change my diet to non veg'); expect(b.text).toContain('need your yes'); expect([(await me(p)).user.diet, (await me(p)).change.lines[0].line]).toEqual(['veg', 'diet'])
+  test('Genie changes nothing by itself: it opens the comparison, and the address form', async () => {
+    const p = await person('Chat', { diet: 'veg' }), a = await say(p, 'add peanuts to my allergies'); expect([a.llm, a.text]).toEqual([0, expect.stringContaining('Nothing is changed yet')]); expect(a.text).toContain('stricter rule'); expect(a.ev.some(e => e.type === 'compare')).toBe(true); expect((await me(p)).user.allergens).toEqual([])
+    const b = await say(p, 'change my diet to non veg'); expect(b.text).not.toContain('stricter rule'); const { user, change } = await me(p); expect([user.diet, change.lines.map((l: any) => l.line)]).toEqual(['veg', ['diet', 'allergens']]); expect((await say(p, 'change my diet to veg')).ev.some(e => e.type === 'compare')).toBe(true)
     expect((await say(p, 'change my address')).ev.some(e => e.type === 'place')).toBe(true)
   })
   test('a guest who has not said where to deliver is asked before the bill', async () => {

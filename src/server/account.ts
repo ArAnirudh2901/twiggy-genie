@@ -4,7 +4,7 @@ import { getDish, getRestaurant, twinsOf } from '@/domain/catalog'
 import type { Session, User } from './auth'
 import { isLive, readOrders, recentOrders, type OrderView } from './commerce'
 import { together, type Db } from './db/client'
-import { carts, conversations, coupons, oauthGrants, orderEvents, orderItems, orders, plans, users } from './db/schema'
+import { carts, conversations, coupons, oauthGrants, orderEvents, orderItems, orders, passkeys, plans, users } from './db/schema'
 import { AppError } from './errors'
 import { indiaDay } from './plan'
 
@@ -45,19 +45,20 @@ export type Greeting = Awaited<ReturnType<typeof greet>>
 
 /** Everything kept about a person, for them to keep. Incognito orders are only counted, because this file may be opened on a shared computer. */
 export async function takeout(db: Db, { user }: Pick<Session, 'user'>, now = new Date()) {
-  const [placed, [hidden], talks, planned, apps, earned] = await together(db, one => Promise.all([
+  const [placed, [hidden], talks, planned, apps, earned, keys] = await together(db, one => Promise.all([
     readOrders(one, user.id, eq(orders.private, false), 5000, now),
     one.select({ n: sql<number>`count(*)::int` }).from(orders).where(and(eq(orders.userId, user.id), orders.private)),
     one.select({ title: conversations.title, state: conversations.state, last_used: carts.updatedAt }).from(conversations).innerJoin(carts, eq(carts.id, conversations.cartId)).where(and(eq(conversations.userId, user.id), eq(carts.incognito, false))).orderBy(desc(carts.updatedAt)).limit(2000),
     one.select({ day: plans.day, dish: plans.dishId, max_price: plans.maxPrice }).from(plans).where(eq(plans.userId, user.id)).orderBy(asc(plans.day)),
     one.select({ name: oauthGrants.clientName, returns_to: oauthGrants.clientHost, since: oauthGrants.createdAt, last_used: oauthGrants.lastUsedAt }).from(oauthGrants).where(eq(oauthGrants.userId, user.id)),
     one.select({ amount: coupons.amount, expires: coupons.expiresAt, used: coupons.usedAt }).from(coupons).where(eq(coupons.userId, user.id)),
+    one.select({ made_in: passkeys.label, added: passkeys.createdAt, last_used: passkeys.lastUsedAt }).from(passkeys).where(eq(passkeys.userId, user.id)),
   ]))
   const names = (ids: string[]) => ids.map(id => getDish(id)?.name ?? id)
   return {
     made_at: now.toISOString(),
     profile: { name: user.name, email: user.email, logs_in_with: user.googleId ? 'Google' : user.passwordHash ? 'password' : 'guest', diet: user.diet, allergens: user.allergens, kitchens: user.kitchen, city: user.city, address: user.address, latitude: user.lat, longitude: user.lng, delivering_to: user.recipient, saved_addresses: user.places, usual_budget: user.budget, invitation_code: user.referralCode, joined: user.createdAt.toISOString() },
-    loved: names(user.loved), not_again: names(user.disliked), orders: placed, connected_apps: apps, invitation_coupons: earned, incognito_orders_not_listed: hidden!.n,
+    loved: names(user.loved), not_again: names(user.disliked), orders: placed, connected_apps: apps, invitation_coupons: earned, passkeys: keys, passkey_for_every_order: user.passkeyAlways, incognito_orders_not_listed: hidden!.n,
     chats: talks.map(t => ({ title: t.title, last_used: t.last_used.toISOString(), messages: (t.state as { history?: unknown[] }).history ?? [] })), week_plan: planned.map(p => ({ ...p, dish: getDish(p.dish)?.name ?? p.dish })),
   }
 }

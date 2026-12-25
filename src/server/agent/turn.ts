@@ -2,6 +2,8 @@ import { streamText, type ModelMessage, type TextStreamPart, type ToolSet } from
 import { and, eq } from 'drizzle-orm'
 import type { GenieEvent, OptionCard, PreviewCard } from '@/domain/events'
 import { getDish, menuOf, openKitchens } from '@/domain/catalog'
+import { cancelTime } from '@/domain/lifecycle'
+import { stricter } from '@/domain/policy'
 import { search } from '@/domain/search'
 import { readUtterance, type Utterance } from '@/domain/utterance'
 import type { Session } from '../auth'
@@ -103,7 +105,8 @@ export async function* runTurn(ctx: TurnContext, input: TurnInput): AsyncGenerat
     if (p.kind === 'swap') { const o = yield* use('add_to_cart', { dish_id: p.dishId, quantity: p.quantity, replace_cart: true }); if (o.ok) yield* preview(); else yield* refused(o, p.dishId, p.quantity); return }
     const o = yield* use('place_order', { confirmation_id: p.id })
     if (!o.ok) { outcome = 'refused'; if (['CONFIRMATION_EXPIRED', 'CART_CHANGED', 'CONFIRMATION_USED', 'OFFER_INVALID'].includes(o.error!.code) && session.cart.items.length) { yield* preview(); return } yield speak(() => o.error!.message); return }
-    if (o.data.status === 'placed') { const order = o.data.order as OrderView; outcome = 'placed'; state.options = []; yield { type: 'order', order, placed: true }; yield speak(say.placed(order.order_id, order.eta_minutes, order.discount)); return }
+    if (o.data.status === 'placed') { const order = o.data.order as OrderView; outcome = 'placed'; state.options = []; yield { type: 'order', order, placed: true }; yield speak(say.placed(order.order_id, order.eta_minutes, order.discount, cancelTime(order))); return }
+    if (o.data.status === 'waiting_for_user') { nextPending = p; outcome = 'passkey'; yield { type: 'approve' }; yield speak(say.passkey); return }
     const cart = viewCart(session); nextPending = { kind: 'order', id: o.data.confirmation_id, step: 2 }; outcome = 'second preview'
     yield speak(say.again(cart.to_pay, cart.total > 2000)); yield { type: 'preview', preview: { cart, address: user.address, expires_at: o.data.expires_at, ask: 2, note: cart.warnings[0] ?? null } satisfies PreviewCard }
   }
@@ -147,7 +150,8 @@ export async function* runTurn(ctx: TurnContext, input: TurnInput): AsyncGenerat
       const change = settingsIn(text, u)
       if (change) {
         const o = yield* use('update_profile', change); outcome = o.ok ? 'settings' : 'refused'
-        yield speak(o.ok ? say.changed(o.data.changed as string[], o.data.waiting_for_user as string[]) : () => o.error!.message); return
+        if (o.ok && o.data.approve_at) yield { type: 'compare' }
+        yield speak(o.ok ? say.changed(o.data.waiting_for_user as string[], !!(change.add_allergies || change.diet && stricter(user.diet, change.diet) !== user.diet)) : () => o.error!.message); return
       }
     }
     const itemCap = applyItemCap(u, session.cart.items.length > 0, text)
@@ -363,7 +367,7 @@ function noteFor(name: string, args: Record<string, unknown>, o: ToolOutcome): s
   if (name === 'get_menu') return `${(o.data.dishes as unknown[]).length} dishes at ${(o.data.restaurant as { name: string }).name}`
   if (name === 'add_to_cart') { const n = getDish(String(args.dish_id))?.name ?? '', q = Number(args.quantity ?? 1); return q === 0 ? `${n} removed` : args.mode === 'set' ? `${n}, now ${q}` : `${q} × ${n} added` }
   if (name === 'preview_order') return `₹${o.data.total}, waiting for your yes`
-  if (name === 'place_order') return o.data.status === 'placed' ? 'Placed' : 'Needs a second yes'
-  if (name === 'update_profile') return (o.data.waiting_for_user as string[]).length ? 'Needs your yes' : 'Saved'
+  if (name === 'place_order') return o.data.status === 'placed' ? 'Placed' : o.data.status === 'waiting_for_user' ? 'Needs your passkey' : 'Needs a second yes'
+  if (name === 'update_profile') return (o.data.waiting_for_user as string[]).length ? 'Waits for Apply' : 'Nothing to change'
   return String(o.data.status ?? 'Done')
 }

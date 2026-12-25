@@ -5,7 +5,7 @@ import intents from '../data/intents.json'
 import { impliedAllergens, normaliseAllergens } from '@/domain/allergens'
 import { dishes, getDish, menuOf, restaurants } from '@/domain/catalog'
 import { CITY_CENTRES, pinInCity } from '@/domain/geo'
-import { schedule, statusAt, STAGES } from '@/domain/lifecycle'
+import { cancelTime, cancelUntil, CANCEL_S, schedule, statusAt, STAGES } from '@/domain/lifecycle'
 import { stepUpReasons, violations } from '@/domain/policy'
 import { safeName, sanitiseMerchantText } from '@/domain/sanitize'
 import { search, foodTerms } from '@/domain/search'
@@ -74,6 +74,11 @@ describe('lifecycle', () => {
   test('food arrives at the minute that was promised, and a kitchen always gets time to start', () => {
     const t0 = new Date('2026-12-24T00:00:00Z'), after = (prep: number, ride: number) => schedule(t0, prep, ride, false).map(e => (e.at.getTime() - t0.getTime()) / 60_000)
     expect(after(20, 13).slice(-2)).toEqual([20, 33]); expect(after(10, 3).at(-1)).toBe(13); const quick = after(1, 3); expect([...quick].sort((a, b) => a - b)).toEqual(quick)
+  })
+  test('the kitchen starts when the time to cancel is over: 3 minutes for people, 75 seconds in a test', () => {
+    const t0 = new Date('2026-12-24T00:00:00Z'), view = (prep: number, fast: boolean) => ({ placed_at: t0.toISOString(), timeline: schedule(t0, prep, 5, fast).map(e => ({ status: e.status, at: e.at.toISOString() })) })
+    for (const prep of [0, 1, 3, 4, 20, 90]) { const v = view(prep, false); expect(cancelUntil(v) - t0.getTime()).toBe(CANCEL_S * 1000); expect(Date.parse(v.timeline[3]!.at)).toBeGreaterThan(cancelUntil(v)); expect(cancelTime(v)).toBe('3 minutes') }
+    expect(cancelUntil(view(20, true)) - t0.getTime()).toBe(75_000); expect(cancelTime(view(20, true))).toBe('75 seconds'); expect(cancelUntil({ timeline: [] })).toBe(0)
   })
   test('a pin outside the city falls back to the centre', () => { expect(pinInCity('Pune', { lat: 0, lng: 0 })).toEqual(CITY_CENTRES.Pune); expect(pinInCity('Pune', { lat: 18.53, lng: 73.85 })).toEqual({ lat: 18.53, lng: 73.85 }) })
 })

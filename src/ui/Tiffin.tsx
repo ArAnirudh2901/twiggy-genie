@@ -1,8 +1,9 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import type { CartView, OrderView } from '@/server/commerce'
+import { cancelUntil } from '@/domain/lifecycle'
 import type { BundlePrice } from '@/domain/offers'
-import { api, dishName, dishSize, isLive, rupees, STAGES } from './api'
+import { api, dishName, dishSize, isLive, rupees, serverNow, STAGES, stepName } from './api'
 import { FoodMark, FriendsIcon, Katori, Mark, MinusIcon, PlusIcon } from './art'
 import { Carrier } from './Carrier'
 import { canTell, startTelling, telling } from './notify'
@@ -25,16 +26,28 @@ function Tell() {
   if (on !== false) return null
   return <button className="btn quiet" onClick={() => void startTelling().then(ok => { setOn(ok); setNote(ok ? 'You will get a message at each step while this tab stays open.' : 'Messages are blocked in your browser.') }, () => setNote('Messages do not work in this browser.'))}>Tell me when it moves</button>
 }
+/** Counts down by the server's clock and shows nothing once the time is over. */
+export function Left({ until, children }: { until: number; children: (left: string) => ReactNode }) {
+  const [now, setNow] = useState(serverNow)
+  useEffect(() => { const t = setInterval(() => setNow(serverNow()), 1000); return () => clearInterval(t) }, [])
+  const s = Math.ceil((until - now) / 1000)
+  return s > 0 ? children(`${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`) : null
+}
+/** Every change of status with its time. An order on its way also shows what is still to come, one that is over only what happened. */
+export function Steps({ order }: { order: Pick<OrderView, 'status' | 'timeline'> }) {
+  const over = order.status === 'CANCELLED' || order.status === 'DELIVERED', all = order.timeline.filter(t => !over || t.done), at = all.findLastIndex(t => t.done)
+  return <ol>{all.map((t, i) => <li key={t.status} className={t.done ? 'done' : ''} aria-current={i === at && !over ? 'step' : undefined}><span>{stepName(t.status)}</span><time dateTime={t.at}>{clock(t.at)}</time></li>)}</ol>
+}
 export function Track({ order, tell, onCancel }: { order: OrderView; tell: boolean; onCancel?: () => void }) {
   const at = STAGES.findIndex(([s]) => s === order.status), dead = order.status === 'CANCELLED', due = order.timeline.find(t => t.status === 'DELIVERED')
   return (
     <div className={`track${dead ? ' dead' : ''}`}>
       <p className="track-now"><strong>{dead ? 'Cancelled' : STAGES[at]?.[1]}</strong><span>{!dead && at < 4 && due ? `Arrives at ${clock(due.at)}, from ` : ''}{order.restaurant.name}, {rupees(order.total)}</span></p>
       {!dead && <div className="route" aria-hidden="true"><i style={{ transform: `scaleX(${at / 4})` }} /><span className="rider" style={{ transform: `translateX(${at * 25}cqi)` }}><Mark size={30} /></span></div>}
-      {!dead && <ol>{STAGES.map(([s, label], i) => { const t = order.timeline.find(t => t.status === s); return <li key={s} className={i <= at ? 'done' : ''} aria-current={i === at ? 'step' : undefined}><span>{label}</span>{t && <time dateTime={t.at}>{clock(t.at)}</time>}</li> })}</ol>}
-      <p className="fine">Order {order.order_id}, to {order.address}. Twiggy is a demo, so nobody really cooks or rides, but the times are estimated for this trip in the usual traffic.</p>
+      <Steps order={order} />
+      <p className="fine">Order {order.order_id}, to {order.address}. {order.status !== 'CANCELLED' && 'Twiggy is a demo, so nobody really cooks or rides, but the times are estimated for this trip in the usual traffic.'}</p>
       {tell && <Tell />}
-      {order.can_cancel && onCancel && <button className="btn quiet" onClick={onCancel}>Cancel order</button>}
+      {order.can_cancel && onCancel && <Left until={cancelUntil(order)}>{left => <div className="undo-order"><button className="btn quiet" onClick={onCancel}>Cancel order</button><p><b role="timer">{left}</b> left to cancel</p></div>}</Left>}
     </div>
   )
 }
@@ -65,7 +78,7 @@ export function Tiffin({ cart, order, others, incognito, busy, waiting, onSet, o
       </Carrier>
       {n > 0 && <div className="tiffin-actions"><p>From {cart.restaurant?.name}</p>{cart.offer && <p className="saving"><b>You save {rupees(cart.offer.saves)}</b> {cart.offer.title}</p>}{cart.smart_adds.map(s => <SmartAdd key={s.dish_id} s={s} cart={cart} busy={busy} onSet={onSet} />)}{cart.warnings.map(w => <p key={w} className="warn">{w}</p>)}{!waiting && <button className="btn primary wide" disabled={busy} onClick={onCheckout}>Show my bill</button>}{!incognito && <button className="btn quiet wide" onClick={share}><FriendsIcon />{link ? 'Share the link again' : 'Order with friends'}</button>}{note && <p className="fine" role="status">{note}</p>}{link && <input className="link" readOnly value={link} aria-label="Group order link" onFocus={e => e.currentTarget.select()} />}</div>}
       {isLive(order) && <Track order={order} tell={!incognito} onCancel={onCancel} />}
-      {others.length > 0 && <section className="others"><h3>{isLive(order) || n ? 'Your other orders' : 'On the way'}</h3><ul>{others.map(o => <Other key={o.order_id} order={o} onOpen={onOther(o)} />)}</ul></section>}
+      {others.length > 0 && <section className="others"><h3>{isLive(order) || n ? 'Your other orders' : 'Your open orders'}</h3><ul>{others.map(o => <Other key={o.order_id} order={o} onOpen={onOther(o)} />)}</ul></section>}
     </div>
   )
 }

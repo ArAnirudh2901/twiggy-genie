@@ -23,6 +23,8 @@ const COUPONS: readonly Offer[] = [
 const FIFTH: Offer = { code: 'FIFTH75', title: '₹75 off every fifth order from ₹199', saving: (_, sub) => (sub >= 199 ? 75 : 0) }
 /** What one invited friend is worth. */
 export const REFERRAL = { code: 'FRIEND200', amount: 200, minOrder: 499, friendMin: 299, days: 60, most: 10, perDays: 30 } as const
+/** Offers a person earned. Using one would leave a trace of an incognito order, so those cannot. */
+export const isReward = (code: string | undefined) => code === FIFTH.code || code === REFERRAL.code
 const FRIEND: Offer = { code: REFERRAL.code, title: `₹${REFERRAL.amount} off for inviting a friend`, saving: (_, sub) => (sub >= REFERRAL.minOrder ? REFERRAL.amount : 0) }
 
 export function offersFor(restaurantId: string, ctx: OfferContext): Offer[] {

@@ -3,13 +3,13 @@ import { and, desc, eq, getTableColumns, gt, inArray, isNull, or, sql, type SQL 
 import { getDish, getRestaurant, kitchenFits, twinsOf } from '@/domain/catalog'
 import { etaMinutes, travelMinutes } from '@/domain/geo'
 import { canCancel, schedule, STAGES, statusAt, type OrderEvent } from '@/domain/lifecycle'
-import { bill, REFERRAL, smartAdds, withCode, type OfferContext, type AppliedOffer, type Bill, type Line, type SmartAdd } from '@/domain/offers'
+import { bill, isReward, REFERRAL, smartAdds, withCode, type OfferContext, type AppliedOffer, type Bill, type Line, type SmartAdd } from '@/domain/offers'
 import { MAX_QTY, SECOND_CONFIRM_ABOVE, stepUpReasons, stricter, stricterKitchen, unverifiable, violations, type StepUpReason } from '@/domain/policy'
 import { riderKmph } from '@/domain/traffic'
 import type { Diet, Dish, Eater, FoodRules, Kitchen, Point, Restaurant } from '@/domain/types'
 import { rewards, type Cart, type Session, type User } from './auth'
 import { atomic, steady, together, type Db } from './db/client'
-import { carts, confirmations, coupons, orderEvents, orderItems, orders, users, type CartItem, type OrderSnapshot } from './db/schema'
+import { carts, confirmations, coupons, orderEvents, orderItems, orders, users, type CartItem, type OrderSnapshot, type Tightened } from './db/schema'
 import { AppError } from './errors'
 import { SITE } from '@/site'
 
@@ -29,6 +29,9 @@ export const eaterFor = (user: User, cart: Rules): Eater => ({ ...rulesFor(user,
 const linesOf = (items: readonly CartItem[]): Line[] => items.map(i => ({ dish: getDish(i.dishId)!, qty: i.qty }))
 type Earned = Pick<Session, 'orders' | 'coupon'>
 const offerContext = ({ orders, coupon }: Earned): OfferContext => ({ fifth: orders % 5 === 4, coupon })
+/** What an incognito order has to work with. */
+const UNEARNED: Earned = { orders: 0, coupon: false }
+export const unearned = <T extends Earned>(s: T): T => ({ ...s, ...UNEARNED })
 const billOf = (restaurantId: string | null, items: readonly CartItem[], earned: Earned): Bill => (restaurantId && items.length ? bill(restaurantId, linesOf(items), offerContext(earned)) : { subtotal: 0, best: null, to_pay: 0 })
 
 /** The single gate for "may this dish be in this person's order?". Runs on add, on preview and again on place. */
@@ -75,7 +78,7 @@ async function saveCart(db: Db, cart: Cart, next: Partial<Cart>): Promise<Cart |
   return row
 }
 /** Optimistic locking: recompute from the latest row if another request changed the cart first. */
-async function editCart(db: Db, s: Shopper, change: (cart: Cart) => Partial<Cart>): Promise<Cart> {
+async function editCart(db: Db, s: Pick<Shopper, 'cart'>, change: (cart: Cart) => Partial<Cart>): Promise<Cart> {
   let cart = s.cart
   for (let i = 0; i < 12; i++) {
     const saved = await saveCart(db, cart, change(cart))
@@ -113,7 +116,12 @@ function assertLimits(items: readonly CartItem[], limits: { maxTotal: number | n
   if (limits.maxTotal !== null && total > limits.maxTotal) throw new AppError('OVER_LIMIT', `That makes the total ₹${total}, over the ₹${limits.maxTotal} limit set for this order.`, { total, max_total: limits.maxTotal })
   if (limits.maxEta !== null && eta > limits.maxEta) throw new AppError('OVER_LIMIT', `That would arrive in about ${eta} minutes, later than the ${limits.maxEta} minutes asked for.`, { eta_minutes: eta, max_eta_minutes: limits.maxEta })
 }
-export const setLimits = (db: Db, s: Shopper, l: CartLimits) => editCart(db, s, c => ({ maxTotal: l.maxTotal === undefined ? c.maxTotal : l.maxTotal, maxEta: l.maxEta === undefined ? c.maxEta : l.maxEta, avoidAllergens: [...new Set([...c.avoidAllergens, ...(l.avoidAllergens ?? [])])].sort(), diet: l.diet ? stricter(c.diet ?? s.user.diet, l.diet) : c.diet, kitchen: l.kitchen ?? c.kitchen }))
+export const setLimits = (db: Db, s: Pick<Shopper, 'cart' | 'user'>, l: CartLimits) => editCart(db, s, c => ({ maxTotal: l.maxTotal === undefined ? c.maxTotal : l.maxTotal, maxEta: l.maxEta === undefined ? c.maxEta : l.maxEta, avoidAllergens: [...new Set([...c.avoidAllergens, ...(l.avoidAllergens ?? [])])].sort(), diet: l.diet ? stricter(c.diet ?? s.user.diet, l.diet) : c.diet, kitchen: l.kitchen ?? c.kitchen }))
+/** Takes back what a waiting change made stricter in its cart. Rules that came from elsewhere stay. */
+export async function loosen(db: Db, t: Tightened | null | undefined): Promise<Cart | undefined> {
+  const [cart] = t ? await db.select().from(carts).where(eq(carts.id, t.cart)).for('update') : []
+  if (t && cart) return editCart(db, { cart }, c => ({ avoidAllergens: c.avoidAllergens.filter(a => !t.allergens.includes(a)), diet: t.diet && c.diet === t.diet[1] ? t.diet[0] : c.diet, kitchen: t.kitchen && c.kitchen === t.kitchen[1] ? t.kitchen[0] : c.kitchen }))
+}
 export const clearCart = (db: Db, s: Shopper) => editCart(db, s, () => ({ items: [], restaurantId: null, maxTotal: null, maxEta: null, avoidAllergens: [], diet: null, kitchen: null }))
 
 /** `kmph` is the traffic the bill was timed with. An order is checked against the same figure, so a new hour alone never voids a bill. */
@@ -131,9 +139,11 @@ function snapshot({ user, cart, ...earned }: Shopper, code: string | null | unde
 export interface Preview { confirmationId: string; expiresAt: Date; snapshot: OrderSnapshot; reasons: StepUpReason[]; warnings: string[] }
 const newConfirmation = () => `cnf_${randomBytes(24).toString('base64url')}`
 
-export async function previewOrder(db: Db, s: Shopper, now = new Date(), offerCode?: string): Promise<Preview> {
-  const { user, cart } = s, snap = snapshot(s, offerCode, paceOf(user, now)), reasons = stepUpReasons(snap.total, user.budget, snap.subtotal), confirmationId = newConfirmation(), expiresAt = new Date(now.getTime() + CONFIRMATION_TTL_MS)
-  await db.insert(confirmations).values({ id: confirmationId, userId: user.id, cartId: cart.id, cartVersion: cart.version, snapshot: snap, reasons, expiresAt })
+/** With `hidden` the bill is for an incognito order, so it cannot use what the person earned. */
+export async function previewOrder(db: Db, shopper: Shopper, now = new Date(), offerCode?: string, hidden = false): Promise<Preview> {
+  if (hidden && isReward(offerCode)) throw new AppError('OFFER_INVALID', 'An incognito order cannot use an earned reward. Preview it again without an offer code.')
+  const s = hidden ? unearned(shopper) : shopper, { user, cart } = s, snap = snapshot(s, offerCode, paceOf(user, now)), reasons = stepUpReasons(snap.total, user.budget, snap.subtotal), confirmationId = newConfirmation(), expiresAt = new Date(now.getTime() + CONFIRMATION_TTL_MS)
+  await db.insert(confirmations).values({ id: confirmationId, userId: user.id, cartId: cart.id, cartVersion: cart.version, snapshot: snap, reasons, private: hidden, expiresAt })
   return { confirmationId, expiresAt, snapshot: snap, reasons, warnings: warningsFor(user, cart, snap.total, snap.subtotal) }
 }
 export type PlaceResult = { status: 'placed'; order: OrderView } | { status: 'second_confirmation_required'; confirmationId: string; expiresAt: Date; total: number; reasons: StepUpReason[] }
@@ -146,9 +156,9 @@ export function whyNot(c?: Pick<typeof confirmations.$inferSelect, 'usedAt' | 'o
 }
 /**
  * The only code that creates an order. The id must be this user's, unexpired, unused, and match its own cart exactly as previewed.
- * Requests come through `placeFor`, which stops an app that has no approval. `sure` means that the person already said both yeses on our page.
+ * Requests come through `placeFor`, which stops an app that has no approval. `pressed` means that the person already said both yeses on our page, and whether they want the order incognito.
  */
-export async function placeOrder(db: Db, user: User, confirmationId: string, now = new Date(), sure = false): Promise<PlaceResult> {
+export async function placeOrder(db: Db, user: User, confirmationId: string, now = new Date(), pressed?: { incognito: boolean }): Promise<PlaceResult> {
   // Safe to repeat: the confirmation id works once, so an order that did get through is found, not placed again.
   return steady(() => atomic(db, async (tx, last) => {
     const mine = and(eq(confirmations.id, confirmationId), eq(confirmations.userId, user.id))
@@ -164,25 +174,26 @@ export async function placeOrder(db: Db, user: User, confirmationId: string, now
       const [old] = await tx.select().from(confirmations).where(mine)
       throw whyNot(old)
     }
-    const fresh = snapshot({ user, cart: cart!, ...(cart!.incognito ? { orders: 0, coupon: false } : n!) }, c.snapshot.offer?.code, c.snapshot.kmph ?? null)
+    const hidden = cart!.incognito || (pressed?.incognito ?? c.private), fresh = snapshot({ user, cart: cart!, ...(cart!.incognito || c.private ? UNEARNED : n!) }, c.snapshot.offer?.code, c.snapshot.kmph ?? null)
+    if (hidden && isReward(fresh.offer?.code)) throw new AppError('OFFER_INVALID', 'An incognito order cannot use an earned reward. Preview it again as an incognito order.')
     if (c.cartVersion !== cart!.version || JSON.stringify(fresh) !== JSON.stringify(canonical(c.snapshot))) throw new AppError('CART_CHANGED', 'The cart or profile changed after this bill was made. Preview the order again for a new bill.')
-    if (c.reasons.length && c.step === 1 && !sure) {
+    if (c.reasons.length && c.step === 1 && !pressed) {
       const id = newConfirmation(), expiresAt = new Date(now.getTime() + CONFIRMATION_TTL_MS)
-      await last(tx.insert(confirmations).values({ id, userId: user.id, cartId: c.cartId, cartVersion: c.cartVersion, snapshot: c.snapshot, reasons: c.reasons, step: 2, expiresAt }))
+      await last(tx.insert(confirmations).values({ id, userId: user.id, cartId: c.cartId, cartVersion: c.cartVersion, snapshot: c.snapshot, reasons: c.reasons, step: 2, private: c.private, expiresAt }))
       return { status: 'second_confirmation_required', confirmationId: id, expiresAt, total: fresh.total, reasons: c.reasons }
     }
     const id = `TW${[...randomBytes(8)].map(b => 'ABCDEFGHJKMNPQRSTVWXYZ23456789'[b % 30]).join('')}`, events = schedule(now, fresh.prepMinutes, fresh.travelMinutes, user.isEval || process.env.FAST_DELIVERY === '1')
     // One coupon per order. The lock on this person keeps two orders from taking the same one.
     const [coupon] = fresh.offer?.code === REFERRAL.code ? await tx.update(coupons).set({ usedAt: now }).where(inArray(coupons.id, tx.select({ id: coupons.id }).from(coupons).where(and(eq(coupons.userId, user.id), isNull(coupons.usedAt), gt(coupons.expiresAt, now))).orderBy(coupons.expiresAt).limit(1))).returning({ id: coupons.id }) : []
     await last(
-      tx.insert(orders).values({ id, userId: user.id, restaurantId: fresh.restaurantId, restaurantName: fresh.restaurantName, total: fresh.total, discount: fresh.offer?.saves ?? 0, offerCode: fresh.offer?.code ?? null, address: fresh.address, etaMinutes: fresh.prepMinutes + fresh.travelMinutes, placedAt: now, private: cart!.incognito, cartId: cart!.id }),
+      tx.insert(orders).values({ id, userId: user.id, restaurantId: fresh.restaurantId, restaurantName: fresh.restaurantName, total: fresh.total, discount: fresh.offer?.saves ?? 0, offerCode: fresh.offer?.code ?? null, address: fresh.address, etaMinutes: fresh.prepMinutes + fresh.travelMinutes, placedAt: now, private: hidden, cartId: hidden && !cart!.incognito ? null : cart!.id }),
       tx.insert(orderItems).values(fresh.lines.map((l, line) => ({ orderId: id, line, dishId: l.dishId, name: l.name, qty: l.qty, unitPrice: l.unitPrice, addedBy: l.by ?? null }))),
       tx.insert(orderEvents).values(events.map(e => ({ orderId: id, ...e }))),
       tx.update(confirmations).set({ orderId: id }).where(eq(confirmations.id, c.id)),
       ...(coupon ? [tx.update(coupons).set({ orderId: id }).where(eq(coupons.id, coupon.id))] : []),
       tx.update(carts).set({ items: [], restaurantId: null, maxTotal: null, maxEta: null, avoidAllergens: [], diet: null, kitchen: null, version: sql`${carts.version} + 1`, updatedAt: now }).where(eq(carts.id, cart!.id)),
     )
-    return { status: 'placed', order: orderView({ id, restaurantId: fresh.restaurantId, restaurantName: fresh.restaurantName, total: fresh.total, discount: fresh.offer?.saves ?? 0, offerCode: fresh.offer?.code ?? null, address: fresh.address, etaMinutes: fresh.prepMinutes + fresh.travelMinutes, placedAt: now }, fresh.lines.map(l => ({ name: l.name, qty: l.qty })), events, now) }
+    return { status: 'placed', order: orderView({ id, restaurantId: fresh.restaurantId, restaurantName: fresh.restaurantName, total: fresh.total, discount: fresh.offer?.saves ?? 0, offerCode: fresh.offer?.code ?? null, address: fresh.address, etaMinutes: fresh.prepMinutes + fresh.travelMinutes, placedAt: now, private: hidden }, fresh.lines.map(l => ({ name: l.name, qty: l.qty })), events, now) }
   }))
 }
 /** jsonb does not keep key order, so rebuild the stored snapshot in the order the code writes it. */
@@ -190,12 +201,13 @@ const canonical = (s: OrderSnapshot): OrderSnapshot => ({
   restaurantId: s.restaurantId, restaurantName: s.restaurantName, lines: s.lines.map(l => ({ dishId: l.dishId, name: l.name, qty: l.qty, unitPrice: l.unitPrice, ...(l.by ? { by: l.by } : {}) })),
   subtotal: s.subtotal, offer: s.offer ? { code: s.offer.code, title: s.offer.title, saves: s.offer.saves } : null, total: s.total, address: s.address, lat: s.lat, lng: s.lng, prepMinutes: s.prepMinutes, travelMinutes: s.travelMinutes, kmph: s.kmph ?? null,
 })
-export interface OrderView { order_id: string; status: string; restaurant: { id: string; name: string }; items: { name: string; quantity: number }[]; total: number; discount: number; address: string; eta_minutes: number; placed_at: string; can_cancel: boolean; timeline: { status: string; at: string; done: boolean }[] }
-function orderView(o: Omit<typeof orders.$inferSelect, 'userId' | 'private' | 'cartId'>, items: { name: string; qty: number }[], events: OrderEvent[], now: Date): OrderView {
+export interface OrderView { order_id: string; status: string; restaurant: { id: string; name: string }; items: { name: string; quantity: number }[]; total: number; discount: number; address: string; eta_minutes: number; placed_at: string; can_cancel: boolean; timeline: { status: string; at: string; done: boolean }[]; /** Only there when the order is incognito. */ incognito?: true }
+function orderView(o: Omit<typeof orders.$inferSelect, 'userId' | 'cartId'>, items: { name: string; qty: number }[], events: OrderEvent[], now: Date): OrderView {
   const status = statusAt(events, now), rank = (s: string) => (s === 'CANCELLED' ? 9 : STAGES.indexOf(s as never))
   return {
     order_id: o.id, status, restaurant: { id: o.restaurantId, name: o.restaurantName }, items: items.map(i => ({ name: i.name, quantity: i.qty })), total: o.total, discount: o.discount, address: o.address, eta_minutes: o.etaMinutes, placed_at: o.placedAt.toISOString(), can_cancel: canCancel(status),
     timeline: [...events].sort((a, b) => a.at.getTime() - b.at.getTime() || rank(a.status) - rank(b.status)).map(e => ({ status: e.status, at: e.at.toISOString(), done: e.at <= now })),
+    ...(o.private ? { incognito: true } : {}),
   }
 }
 export const itemsOf = sql<{ name: string; qty: number }[]>`(select coalesce(json_agg(json_build_object('name', i.name, 'qty', i.qty) order by i.line), '[]') from order_items i where i.order_id = orders.id)`

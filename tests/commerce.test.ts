@@ -8,12 +8,13 @@ import { authenticate, changePassword, createEvalUser, createGuest, evalProfile,
 import { addToCart, cancelOrder, CONFIRMATION_TTL_MS, placeOrder, previewOrder, reorder, trackOrder, usuals, viewCart } from '@/server/commerce'
 import { getPlan, makePlan, swapDay } from '@/server/plan'
 import type { Db } from '@/server/db/client'
+import { order, person as visitor } from './browser'
 import { openTestDb } from './db'
 import { orders, users } from '@/server/db/schema'
 import { AppError } from '@/server/errors'
 
 let db: Db
-beforeAll(async () => { db = await openTestDb() })
+beforeAll(async () => { const p = openTestDb(); (globalThis as any).twiggyDb = p; db = await p })
 const person = async (p: Record<string, unknown> = {}) => { const { token } = await createEvalUser(db, evalProfile.parse({ diet: 'nonveg', allergens: [], city: 'Bengaluru', ...p })); return { token, s: (await authenticate(db, token))! } }
 const again = async (t: string) => (await authenticate(db, t))!
 const code = async (p: Promise<unknown> | (() => unknown)) => { try { await (typeof p === 'function' ? p() : p); return 'OK' } catch (e) { if (e instanceof AppError) return e.code; throw e } }
@@ -121,6 +122,10 @@ describe('orders', () => {
     expect(await code(trackOrder(db, a.u, b.id))).toBe('NOT_FOUND'); expect(await code(cancelOrder(db, a.u, b.id))).toBe('NOT_FOUND'); expect(await code(cancelOrder(db, a.u, a.id, later(80)))).toBe('TOO_LATE')
     expect((await cancelOrder(db, a.u, a.id)).status).toBe('CANCELLED'); expect((await trackOrder(db, a.u, a.id, later(900))).status).toBe('CANCELLED'); expect((await usuals(db, b.u))[0]).toMatchObject({ dishId: cheap.id, times: 2 })
   })
+})
+test('people have three minutes to cancel, to the second, and test tokens keep their short window', async () => {
+  const p = await visitor('Window'), at = async (sec: number, eaten: boolean) => { const { id } = await order(p), u = (await authenticate(db, p.cookie))!.user.id, [o] = await db.select().from(orders).where(eq(orders.id, id)), then = new Date(o!.placedAt.getTime() + sec * 1000); expect((await trackOrder(db, u, id, then)).can_cancel).toBe(!eaten); return code(cancelOrder(db, u, id, then)) }
+  for (const [sec, want] of [[0, 'OK'], [100, 'OK'], [179.999, 'OK'], [180, 'TOO_LATE'], [181, 'TOO_LATE'], [100_000, 'TOO_LATE']] as const) expect([sec, await at(sec, want !== 'OK')]).toEqual([sec, want])
 })
 test('chaos: random actions by random people never create an unsafe or unconfirmed order', async () => {
   const pool = [...menuOf('R001'), ...menuOf('R013'), ...dishes.slice(100, 160)]

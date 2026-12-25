@@ -7,6 +7,7 @@ import { oauthCodes, oauthGrants, oauthRefresh, oauthRequests, tokens } from '@/
 import { CODE_MS, mayReturnTo, readClient, register, sameRedirect, swapCode, swapRefresh } from '@/server/oauth'
 import { isDocument, isPublic, web } from '@/server/client-document'
 import { openapi } from '@/server/openapi'
+import { Device, proofFor } from './authenticator'
 import { call, first, load, mcp, newKey, person, useTool, type Person } from './browser'
 import { comeBack, start, who } from './google-login'
 import { openTestDb } from './db'
@@ -59,7 +60,7 @@ describe('an app connects through the browser', () => {
     expect((await call({ path: 'api/place', method: 'PUT', cookie, body: { address: 'Flat 4, Lake Road', lat: 12.97, lng: 77.59 } })).status).toBe(200)
     const bill = await use('preview_order'); expect(bill.delivery_address).toContain('Flat 4, Lake Road')
     const waits = await use('place_order', { confirmation_id: bill.confirmation_id }); expect(waits).toMatchObject({ status: 'waiting_for_user', order: null }); expect((await use('track_order')).error.code).toBe('NOT_FOUND')
-    const { approval } = (await call({ path: 'api/me', cookie })).json; expect(approval).toMatchObject({ app: 'Desk app (this computer)', action: 'place', total: bill.total }); expect((await call({ path: 'api/approve', method: 'POST', cookie, body: { id: approval.id, allow: true } })).status).toBe(200)
+    const { approval } = (await call({ path: 'api/me', cookie })).json; expect(approval).toMatchObject({ app: 'Desk app (this computer)', action: 'place', total: bill.total }); expect((await call({ path: 'api/approve', method: 'POST', cookie, body: { id: approval.id, allow: true, ...proofFor(approval.passkey, new Device()) } })).status).toBe(200)
     const order = await use('place_order', { confirmation_id: bill.confirmation_id }); expect(order.status).toBe('placed'); expect((await use('track_order')).order_id).toBe(order.order.order_id)
     await agent.close()
   }, 30_000)
@@ -128,7 +129,7 @@ describe('any other agent', () => {
   test('every tool describes its input with words that all AI providers accept', async () => {
     const token = (await (await connect(await person('Words'))).redeem()).json.access_token, safe = new Set(['type', 'description', 'enum', 'properties', 'required', 'items', 'minimum', 'maximum', 'minLength', 'maxLength', 'minItems', 'maxItems', 'pattern', 'default', '$schema'])
     const { tools } = JSON.parse(/^data: (.*)$/m.exec((await mcp(token, 'tools/list')).text)?.[1] ?? 'null').result, odd: string[] = [], walk = (o: any, at: string) => { for (const [k, v] of Object.entries(o)) { if (!safe.has(k)) odd.push(`${at}.${k}`); if (k === 'type' && typeof v !== 'string') odd.push(`${at}.type`); if (k === 'properties') for (const [n, x] of Object.entries(v as object)) walk(x, `${at}.${n}`); if (k === 'items') walk(v, `${at}[]`) } }
-    expect(tools.length).toBe(10); for (const t of tools) walk(t.inputSchema, t.name); expect(odd).toEqual([])
+    expect(tools.length).toBe(11); for (const t of tools) walk(t.inputSchema, t.name); expect(odd).toEqual([])
   })
   test('the OpenAPI file lists real calls', async () => {
     const doc = (await call({ path: 'openapi.json', key: null })).json as typeof openapi; expect(doc.openapi).toBe('3.1.0'); expect(JSON.stringify(doc)).not.toContain('undefined')

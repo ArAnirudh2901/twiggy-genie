@@ -2,6 +2,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import type { WaysIn } from '@/server/auth'
 import { api, type Me } from './api'
+import { Passkeys } from './Passkeys'
 import { Password } from './Setup'
 
 const WORD = 'delete'
@@ -40,6 +41,7 @@ export function YourData({ me, onNote, onDelete }: { me: Me; onNote: (text: stri
       <h3 id="data-h">Your data</h3>
       {error && <p className="error" role="alert">{error}</p>}
       <Ways />
+      <Passkeys />
       {me.user.email && <><button className="btn quiet" disabled={busy} onClick={() => void others()}>Log out everywhere else</button><p className="fine">This also disconnects Claude, Cursor and your group links.</p></>}
       <button className="btn quiet" disabled={busy} onClick={() => void download()}>Download my data</button>
       <button className="btn quiet risky" onClick={onDelete}>Delete my account</button>

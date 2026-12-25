@@ -23,12 +23,17 @@ function early(path: string, method: string, chat: string | null): Promise<Respo
   delete w.twiggyEarly
   return e.chat === chat ? e.res : null
 }
+/** How far this device's clock is from the server's. A cancellation window of three minutes must not depend on a wrong clock. */
+let skew = 0
+export const serverNow = () => Date.now() + skew
+function compare(res: Response) { const said = Date.parse(res.headers.get('date') ?? ''), off = said + 500 - Date.now(); if (said && Math.abs(off - skew) > 2000) skew = Math.abs(off) > 2000 ? off : 0 }
 type Proof = ((method: string, path: string) => Promise<string>) & { clock(now: number): void }
 /** Signs a call with this browser's own key, without which the login cookie is worth nothing (see proof.ts). If this device's clock is wrong, the server says so and the call is signed once more. */
 export async function signed(path: string, init: RequestInit = {}, first?: Promise<Response> | null): Promise<Response> {
   const proof = (window as unknown as { twiggyProof: Proof }).twiggyProof
   const go = async () => { const mark = await proof(init.method ?? 'GET', path).catch(() => ''); return fetch(path, { ...init, headers: { ...(init.headers as Record<string, string>), ...(mark ? { 'x-twiggy-proof': mark } : {}) } }) }
   const res = await (first ?? go()), now = Number(res.headers.get('x-twiggy-clock'))
+  if (!first) compare(res)
   if (!now) return res
   proof.clock(now); return go()
 }
@@ -74,6 +79,8 @@ export const rupees = (n: number) => `₹${n.toLocaleString('en-IN')}`
 export const ALLERGEN_LABEL: Record<string, string> = { peanut: 'Peanut', tree_nut: 'Tree nuts', dairy: 'Dairy', gluten: 'Gluten', soy: 'Soy', egg: 'Egg', shellfish: 'Shellfish' }
 export const DIET_LABEL: Record<string, string> = { veg: 'Vegetarian', jain: 'Jain', eggetarian: 'Eggetarian', nonveg: 'I eat everything' }
 export const STAGES = [['PLACED', 'Sent to the kitchen'], ['ACCEPTED', 'Accepted'], ['PREPARING', 'Cooking'], ['OUT_FOR_DELIVERY', 'On the way'], ['DELIVERED', 'Delivered']] as const
+/** Every status an order has had, in the words of the page. */
+export const stepName = (status: string) => (status === 'CANCELLED' ? 'Cancelled' : (STAGES.find(([s]) => s === status)?.[1] ?? status))
 export const isLive = (o: OrderView | null | undefined): o is OrderView => !!o && !['DELIVERED', 'CANCELLED'].includes(o.status)
 export const dishName = (name: string) => name.replace(/ \((?:Regular|Large|Combo|Special)\)$/, '')
 export const dishSize = (name: string) => / \((Regular|Large|Combo|Special)\)$/.exec(name)?.[1] ?? null

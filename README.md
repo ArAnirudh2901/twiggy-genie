@@ -86,12 +86,13 @@ Claude Desktop, in `claude_desktop_config.json`:
 | `get_menu` | One full menu, with dishes the user must not have marked |
 | `add_to_cart` | Add, change or remove a dish. Refuses allergens, diet conflicts and broken limits |
 | `view_cart` | Cart, menu price, best offer, price after it, and extras that are cheap to add |
-| `preview_order` | Checks everything again and returns a `confirmation_id`, valid for 10 minutes. Pass `offer_code` to charge the discounted price |
-| `place_order` | Needs that id. Above ₹2,000 or over budget it returns a second id that needs a second yes. For a connected app it returns `waiting_for_user` and a link, and the order is placed only when the person approves it on the website. Test tokens place it directly |
+| `preview_order` | Checks everything again and returns a `confirmation_id`, valid for 10 minutes. Pass `offer_code` to charge the discounted price. Connected apps can also pass `incognito` |
+| `place_order` | Needs that id. Above ₹2,000 or over budget it returns a second id that needs a second yes. For a connected app it returns `waiting_for_user` and a link, and the order is placed only when the person approves it on the website with their passkey. Test tokens place it directly |
 | `track_order` | Live status |
-| `cancel_order` | Works until the kitchen starts cooking. A connected app needs the person's approval for this too. Test tokens do not |
+| `cancel_order` | Works for 3 minutes, until the kitchen starts. Fast test orders have 75 seconds. A connected app needs the person's approval for this too. Test tokens do not |
 | `get_profile` | Food rules, budget, address and saved places. Not offered to test tokens |
-| `update_profile` | Changes them. Stricter rules are saved at once. Anything looser, and any new address, waits for the person's yes on the website. Not offered to test tokens |
+| `past_orders` | Earlier orders with every change of status and its time, never the incognito ones. Not offered to test tokens |
+| `update_profile` | Asks for a change. Nothing is saved until the person compares old and new on the website and presses Apply. Until then the current cart already follows a stricter food rule. Not offered to test tokens |
 
 ## Offers and final prices
 
@@ -236,11 +237,14 @@ Press "Incognito" in the corner of a new chat. While it is open, it has its own 
 
 An incognito chat and its order stay out of your chat list, past orders, "my usual", favourites and savings, and apps connected over MCP cannot list them. The chat closes when you end it, or after an hour unused, and its messages, cart and bills are then deleted.
 
-What it does not hide:
+An app can order incognito too: ask it for an incognito order, or tick "Keep this order incognito" on the page where you approve it. Such an order is in no list at all. To see it again, enter its number at the end of the Orders page, so keep that number.
+
+What stays visible in both cases:
 
 - The kitchen and the rider get the order as usual, and Google's model reads what you type.
+- The app that placed an order knows about it, and so does the company that runs that app.
 - The order record is kept, because refunds need it. Anyone logged in to your account who has the exact order id can open it.
-- Incognito orders do not count towards the ₹75 off every fifth order.
+- Incognito orders do not count towards the ₹75 off every fifth order or an invitation, and they cannot use a reward you earned.
 
 ## Browse, plan and reorder
 
@@ -258,7 +262,9 @@ What it does not hide:
 - **Group orders**: share a link, and friends add their own dishes under their own diet. A friend can change only their own dishes. The host confirms and pays.
 - **Accounts**: order as a guest, or sign up with an email and a password. Log in and log out from the landing page or the app. A guest who signs up keeps the same chats, orders and tiffin. Changing the password logs out every other browser and every connected app. There is no email service yet, so an email address typed into the form is not verified and a forgotten password cannot be reset.
 - **Backup AI**: with `GROQ_API_KEY` set, a second company answers when Google is down or refuses the key. Without both, Genie still searches and orders by code.
-- **Settings by chat**: "add peanut to my allergies" or "set my usual budget to 400" changes the profile. Code reads it, not the model.
+- **Settings by chat**: "add peanut to my allergies" or "set my usual budget to 400" opens a page with the old and the new value next to each other. Nothing changes before you press Apply. Code reads the request, not the model.
+- **Following an order**: each order shows its steps with their times, and how long you can still cancel. The Orders page keeps every change of status of your earlier orders.
+- **Passkeys**: your fingerprint, face or screen lock confirms orders from connected apps. In your profile you can add or remove passkeys, or ask for one on every order.
 - **Your data**: in your profile you can see every browser and app that is logged in and end any of them, download everything Twiggy holds about you, or delete the account for good.
 - **Order news**: the browser can tell you when an order moves, if you allow it, while Twiggy is open in a tab.
 - **Continue with Google**: the button appears once `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set. Someone new is asked for their food rules before the account exists. A guest keeps everything. The app asks Google only for a name and an email address, and keeps no access to the Google account.
@@ -295,7 +301,7 @@ A flood, against a local server with the AI switched off:
 - Every route needs a login unless it is on a short public list, and `tests/access.test.ts` fails if a new one forgets. The same test logs in as a second person and tries to open the first one's orders, bills, carts, chats and history.
 - A login lives in a cookie that scripts cannot read, and no link ever contains it. A test token or a connected app's token works only on `/mcp` and `/api/v1`, and a browser login does not work there as a token.
 - **A stolen login cookie opens nothing by itself.** Each browser makes a key that cannot be exported, and signs every request with it. A cookie copied to another browser is refused.
-- **A connected AI cannot order alone.** Its login lets it search, fill the cart and ask. Placing or cancelling an order needs a second step: a press on the Twiggy website, in a browser that is logged in and holds its own key. The page shows the app, the dishes, the total and the address from the server's own bill. A question lasts 10 minutes and counts once. Three refusals in an hour stop that app from asking, and one button disconnects it. `tests/approve.test.ts` plays a hostile app.
+- **A connected AI cannot order alone.** Its login lets it search, fill the cart and ask. Placing or cancelling an order needs a second step: a press on the Twiggy website, in a browser that is logged in and holds its own key. Placing an order also needs a passkey, so a fingerprint, a face or a screen lock. The page shows the app, the dishes, the total and the address from the server's own bill. A question lasts 10 minutes and counts once. Three refusals in an hour stop that app from asking, and one button disconnects it. `tests/approve.test.ts` plays a hostile app.
 - A connected app gets one-hour tokens. A refresh token used twice ends that connection.
 - `tests/security.test.ts` attacks the app as a stranger, as another person and as a hostile app.
 - A group link opens one shared cart and nothing else.
