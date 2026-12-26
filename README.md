@@ -2,13 +2,17 @@
 
 [![ci](https://github.com/ArAnirudh2901/twiggy-genie/actions/workflows/ci.yml/badge.svg)](https://github.com/ArAnirudh2901/twiggy-genie/actions/workflows/ci.yml)
 
+**My entry for the India AI Open by AccioJob, Round 2, AI Engineer (Build).** The brief, Twiggy Genie, asks for three pieces that work together: a commerce API, an MCP server on top of it, and an AI agent that orders food through the same MCP tools.
+
 Twiggy is a food ordering site for six Indian cities. Pick dishes yourself on the [menu](https://twiggy-genie-mu-mocha.vercel.app/menu), or tell Genie, its chatbot, what you feel like eating, in English, Hinglish or Hindi. Genie finds a dish that fits your diet, allergies and budget, shows you the bill, and orders only when you say yes.
 
 **Live:** https://twiggy-genie-mu-mocha.vercel.app · **MCP:** `https://twiggy-genie-mu-mocha.vercel.app/mcp` · **Design:** [ARCHITECTURE.md](ARCHITECTURE.md)
 
+**For the evaluators:** [get a test token and call a tool](#check-it-in-five-minutes) · [every requirement, its code and its proof](#the-brief-and-where-to-find-it) · [guardrails](#guardrails) · [evals](#evals) · [what it cannot do](#limits-plainly)
+
 ![The bill, with every tool call shown above it](docs/images/bill.jpg)
 
-Three pieces in one Next.js app, on the given dataset of 120 restaurants and 3,000 dishes with its ids unchanged:
+All three pieces live in one Next.js app, on the contest dataset of 120 restaurants and 3,000 dishes with its ids unchanged:
 
 - **Twiggy Commerce API**: accounts, restaurants, carts, orders and a simulated delivery.
 - **Twiggy MCP server**: eight ordering tools for Claude, ChatGPT, Codex, Cursor or any other MCP client.
@@ -39,7 +43,7 @@ curl $URL/mcp -H "Authorization: Bearer $TOKEN" \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"search_restaurants","arguments":{"query":"spicy","max_price":300,"max_eta_minutes":30}}}'
 ```
 
-**3. Run our own checks.** They need [Bun](https://bun.sh) and no key.
+**3. Run the project's own checks.** They need [Bun](https://bun.sh) and no key.
 
 ```bash
 git clone https://github.com/ArAnirudh2901/twiggy-genie && cd twiggy-genie && bun install
@@ -59,7 +63,7 @@ bun run test           # 848 tests, about a minute
 | **M3** MCP server | Remote, Streamable HTTP, one token per person, browser login for real apps | [`src/server/mcp`](src/server/mcp), [`oauth.ts`](src/server/oauth.ts) | [`mcp`](tests/mcp.test.ts), [`connect`](tests/connect.test.ts), `bun run live` |
 | **M4** Genie | Many turns ("make it two", "swap the paneer for something less spicy"), one question when unsure, bill and yes first | [`src/server/agent`](src/server/agent) | [`agent`](tests/agent.test.ts), [`context`](tests/context.test.ts), [`edit`](tests/edit.test.ts) |
 | **M5** Guardrails in code | Allergens, diet, a second yes above ₹2,000, hidden instructions, off-topic use | [`policy.ts`](src/domain/policy.ts), [`sanitize.ts`](src/domain/sanitize.ts), [`reply.ts`](src/server/agent/reply.ts) | [`scope`](tests/scope.test.ts), [`approve`](tests/approve.test.ts), [Guardrails](#guardrails) |
-| **M6** Evals | 40 sample intents and 19 harder conversations | [`evals`](evals) | [Evals](#evals) |
+| **M6** Evals | The 40 sample intents of the brief, 19 harder conversations and 112 messages in broken English | [`evals`](evals) | [Evals](#evals) |
 | Good to have | Streaming with a tool trace, memory of tastes and "my usual", live tracking | [`turn.ts`](src/server/agent/turn.ts), [`quick.ts`](src/server/agent/quick.ts), [`lifecycle.ts`](src/domain/lifecycle.ts) | [`chats`](tests/chats.test.ts), [`suggest`](tests/suggest.test.ts) |
 | Bonus | Voice in and out, Hinglish and Hindi, group orders, ideas by time of day. Weather is not used | [`voice.ts`](src/server/agent/voice.ts), [`speak.ts`](src/server/agent/speak.ts), [`utterance.ts`](src/domain/utterance.ts) | [`voice`](tests/voice.test.ts), [`speech`](tests/speech.test.ts), [`access`](tests/access.test.ts) |
 
@@ -142,7 +146,7 @@ Last full run, 26 December 2026 ([raw results](evals/results/all.json)):
 
 Prompt version `ed937aed`, the one that is live. The table is the run of the 59 conversations before broken English was added. After that change they were run again and passed again, 59 of 59, but that longer run was stopped before it wrote its file. How busy Gemini is decides the time: when the first model is slow, a second one is asked too.
 
-**Broken English.** "giv me chiken biryni undr 300, alergic to penuts" works like the correct sentence. Before, 48 of 70 such messages passed with the AI on, and one answer showed a dish that the person had to avoid ([raw results](evals/results/broken-before.json)). Now code alone passes those 70 and two more. [How we kept this score honest](docs/TESTING.md#is-the-score-on-broken-english-honest)
+**Broken English.** "giv me chiken biryni undr 300, alergic to penuts" works like the correct sentence. Before, 48 of 70 such messages passed with the AI on, and one answer showed a dish that the person had to avoid ([raw results](evals/results/broken-before.json)). Now code alone passes those 70 and two more. [How I kept this score honest](docs/TESTING.md#is-the-score-on-broken-english-honest)
 
 **With no AI at all**, because both companies are down or a limit is reached, code alone passes 40 of 40 samples, 16 of 19 harder conversations and 109 of 112 messages in broken English, with 0 violations ([raw results](evals/results/no-ai.json), 26 December 2026). `bun run eval --no-ai` repeats this in a few seconds and needs no key. What it misses are free sentences, such as a plain "yes" to a list of four dishes, where it asks which one.
 
@@ -249,7 +253,7 @@ I have used Vercel for website deployment and Neon for hosting the database.
 
 ## Limits, plainly
 
-- Deliveries, restaurants and payments are simulated. No money moves.
+- This is a contest project, and Twiggy is the made-up company of the brief. Deliveries, restaurants and payments are simulated. No money moves and no food arrives.
 - Results with a live model move a little from run to run. Earlier full runs, on older code, passed 17 to 19 of the 19 harder conversations: [notes](docs/TESTING.md#notes-on-the-evals).
 - An email address typed into the sign-up form is not verified, and a forgotten password cannot be reset, because there is no email service.
 - No kitchen in the dataset is fully vegetarian, so "fully vegetarian only" finds nothing and says so.
