@@ -41,7 +41,7 @@ async function firstAnswer(wav: Uint8Array, models: (ModelSpec | EarSpec)[], tim
   }
   return null
 }
-export async function transcribe(wav: Uint8Array, models: (ModelSpec | EarSpec)[] = defaultEars(), timeout = 6_500, slow = 2_000): Promise<string> {
+export async function transcribe(wav: Uint8Array, models: (ModelSpec | EarSpec)[] = defaultEars(), timeout = 6_500, slow = 1_500): Promise<string> {
   const seconds = wavSeconds(wav)
   if (seconds === null || seconds > MAX_SECONDS) throw new AppError('INVALID_INPUT', `Send up to ${MAX_SECONDS} seconds of 16 kHz mono WAV audio.`)
   if (!hasSpeech(wav)) return ''
