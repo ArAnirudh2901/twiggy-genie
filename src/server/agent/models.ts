@@ -7,7 +7,7 @@ type ProviderOptions = Parameters<typeof generateText>[0]['providerOptions']
 export interface ModelSpec { id: string; model: LanguageModel; options?: ProviderOptions; room?: number }
 export interface EarSpec { id: string; ear: TranscriptionModel }
 const list = (value: string | undefined, fallback: string) => (value || fallback).split(',').map(s => s.trim()).filter(Boolean)
-const GOOGLE = list(process.env.GENIE_MODELS, 'gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3.8-flash,gemini-4-hydrogen'), GROQ = list(process.env.GENIE_BACKUP_MODELS, 'openai/gpt-oss-120b'), EARS = ['whisper-large-v3']
+const GOOGLE = list(process.env.GENIE_MODELS, 'gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3.8-flash,gemini-4-hydrogen'), GROQ = list(process.env.GENIE_BACKUP_MODELS, 'openai/gpt-oss-120b'), GOOGLE_EARS = ['gemini-3.1-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'], EARS = ['whisper-large-v3']
 // USD per million tokens (input, output), read on 2026-12-24.
 export const PRICE: Record<string, [number, number]> = { 'gemini-3.5-flash-lite': [0.3, 2.5], 'gemini-3.1-flash-lite': [0.25, 1.5], 'gemini-3.8-flash': [0.75, 3.75], 'gemini-4-hydrogen': [1.5, 7.5] }
 
@@ -16,9 +16,9 @@ const KEY: Record<Provider, () => string | undefined> = { google: () => process.
 const google = createGoogle({ apiKey: () => KEY.google() ?? '' })
 let groq: { key?: string; api: ReturnType<typeof createGroq> } | undefined
 const backup = () => { const key = KEY.groq(); if (!groq || groq.key !== key) groq = { key, api: createGroq({ apiKey: key }) }; return groq.api }
-const googleModels = (): ModelSpec[] => (KEY.google() ? GOOGLE.map(id => ({ id, model: google(id), options: { google: { thinkingConfig: { thinkingLevel: id.includes('lite') ? 'minimal' : 'low' } } } })) : [])
+const googleModels = (ids = GOOGLE): ModelSpec[] => (KEY.google() ? ids.map(id => ({ id, model: google(id), options: { google: { thinkingConfig: { thinkingLevel: id.includes('lite') ? 'minimal' : 'low' } } } })) : [])
 export const defaultModels = (): ModelSpec[] => [...googleModels(), ...(KEY.groq() ? GROQ.map(id => ({ id, model: backup()(id), room: 1200, options: { groq: { reasoningEffort: 'low' } } })) : [])]
-export const defaultEars = (): (ModelSpec | EarSpec)[] => [...googleModels().slice(0, 3), ...(KEY.groq() ? EARS.map(id => ({ id, ear: backup().transcription(id) })) : [])]
+export const defaultEars = (): (ModelSpec | EarSpec)[] => [...googleModels(GOOGLE_EARS), ...(KEY.groq() ? EARS.map(id => ({ id, ear: backup().transcription(id) })) : [])]
 
 const SECOND = 1000, MINUTE = 60 * SECOND, HOUR = 60 * MINUTE
 const providerOf = (id: string): Provider | null => (id.startsWith('gemini') ? 'google' : GROQ.includes(id) || EARS.includes(id) ? 'groq' : null)

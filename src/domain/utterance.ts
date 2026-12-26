@@ -15,7 +15,9 @@ const HINDI = new Set('hai hain kar karo kardo mujhe mera meri kuch chahiye chai
 export const isHinglish = (t: string) => t.split(/[^\p{L}]+/u).filter(w => HINDI.has(w)).length >= (t.trim().split(/\s+/).length < 4 ? 1 : 2)
 
 const DEVANAGARI: [string, string][] = [['ठीक है', 'theek hai'], ['कर दीजिए', 'kar do'], ['कर दो', 'kar do'], ['कर दें', 'kar do'], ['मत करो', 'mat karo'], ['रहने दो', 'rehne do'], ['जी हाँ', 'haan'], ['हाँ', 'haan'], ['हां', 'haan'], ['नहीं', 'nahi'], ['नही', 'nahi'], ['बिना', 'bina'], ['के अंदर', 'ke andar'], ['के अन्दर', 'ke andar'], ['से कम', 'se kam'], ['तक', 'tak'], ['रुपये', 'rupees'], ['रुपए', 'rupees'], ['मिनट', 'min'], ['शाकाहारी', 'shakahari'], ['जैन', 'jain'], ['मूंगफली', 'peanut'], ['मूँगफली', 'peanut'], ['दूध', 'milk'], ['डेयरी', 'dairy'], ['अंडा', 'egg'], ['अंडे', 'egg'], ['ग्लूटेन', 'gluten'], ['गेहूं', 'wheat'], ['सोया', 'soy'], ['झींगा', 'prawn'], ['मेवे', 'nuts'], ['काजू', 'cashew'], ['बादाम', 'almond'], ['एलर्जी', 'allergy'], ['तीखा', 'teekha'], ['मीठा', 'meetha'], ['हल्का', 'halka'], ['खाना', 'khana'], ['बिरयानी', 'biryani'], ['पनीर', 'paneer'], ['चिकन', 'chicken'], ['डोसा', 'dosa'], ['थाली', 'thali'], ['समोसा', 'samosa'], ['चावल', 'rice'], ['और', 'aur'], ['से', 'se'], ['के', 'ke'], ['दो', 'do'], ['एक', 'ek'], ['तीन', 'teen'], ['प्लेट', 'plate']]
-export const romanise = (t: string) => (/[\u0900-\u097F]/.test(t) ? DEVANAGARI.reduce((s, [d, l]) => s.replace(new RegExp(`(?<![\\u0900-\\u097F])${d}(?![\\u0900-\\u097F])`, 'g'), l), t.replace(/[०-९]/g, c => String(c.charCodeAt(0) - 0x966)).normalize('NFC')) : t)
+// Bada alone means big, so only the dish is corrected.
+export const respell = (t: string) => t.replace(/\b[bw]ada (?=pa[vou]\b)/gi, 'vada ')
+export const romanise = (t: string) => respell((/[\u0900-\u097F]/.test(t) ? DEVANAGARI.reduce((s, [d, l]) => s.replace(new RegExp(`(?<![\\u0900-\\u097F])${d}(?![\\u0900-\\u097F])`, 'g'), l), t.replace(/[०-९]/g, c => String(c.charCodeAt(0) - 0x966)).normalize('NFC')) : t))
 
 export function readUtterance(raw: string): Utterance {
   const text = romanise(raw).normalize('NFKC').toLowerCase().replace(/[’`]/g, "'").slice(0, 2000)

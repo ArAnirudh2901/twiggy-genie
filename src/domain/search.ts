@@ -3,6 +3,7 @@ import { distanceKm, travelMinutes } from './geo'
 import { violations } from './policy'
 import { classify } from './taxonomy'
 import type { Course, Cuisine, Dish, Eater, Restaurant } from './types'
+import { respell } from './utterance'
 
 export interface SearchFilters {
   query?: string; restaurantName?: string; cuisine?: Cuisine; course?: Course; lightOnly?: boolean; vegOnly?: boolean
@@ -15,7 +16,7 @@ export interface SearchResult {
   hidden: { diet: number; allergen: number; price: number; time: number; closedRestaurants: number; kitchen: number }
 }
 const STOP = new Set('a an and any are best can dish dishes eat find food for from get give good great i in is it item items like looking me meal my nice of on or order please near something some that the this to want what with without yummy tasty hungry dinner lunch tonight today now place restaurant restaurants show under below andar ke ka ki ko kuch mujhe mera meri chahiye chaiye khana khaana khilao mangwao mangwa bhej bhejo dedo jaldi aaj raat abhi yaar bhai bina wala wali sasta accha acha hai hain aur friend friends start started starting'.split(' '))
-const words = (s: string) => s.toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '').split(/[^a-z0-9]+/).filter(Boolean)
+const words = (s: string) => respell(s).toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '').split(/[^a-z0-9]+/).filter(Boolean)
 const stem = (w: string) => (w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w)
 
 const dishWords = new Map<string, Set<string>>()
@@ -27,7 +28,7 @@ for (const r of restaurants) {
 }
 const cuisineWords = new Map(restaurants.map(r => [r.cuisine, new Set(words(r.cuisine).map(stem))]))
 const VOCAB = new Set([...dishWords.values(), ...cuisineWords.values(), ...nameWords.values()].flatMap(s => [...s]))
-const SPELLINGS: Record<string, string> = { biriyani: 'biryani', briyani: 'biryani', biriani: 'biryani', momo: 'momo', chowmin: 'chowmein', dosai: 'dosa', idly: 'idli', vadai: 'vada', chawal: 'rice', murg: 'chicken', veggie: 'vegetarian' }
+const SPELLINGS: Record<string, string> = { biriyani: 'biryani', briyani: 'biryani', biriani: 'biryani', momo: 'momo', chowmin: 'chowmein', dosai: 'dosa', idly: 'idli', vadai: 'vada', wada: 'vada', pao: 'pav', pau: 'pav', panir: 'paneer', paner: 'paneer', chawal: 'rice', murg: 'chicken', veggie: 'vegetarian' }
 
 function editDistance(a: string, b: string): number {
   let prev = Array.from({ length: b.length + 1 }, (_, i) => i)

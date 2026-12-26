@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, test } from 'bun:test'
 import { and, eq } from 'drizzle-orm'
 import { dishes, getDish, menuOf, restaurants } from '@/domain/catalog'
 import type { GenieEvent } from '@/domain/events'
+import { foodTerms } from '@/domain/search'
 import { cartEdit, leftOut, notSold, onlyOrders } from '@/server/agent/edit'
 import { howMany } from '@/server/agent/quick'
 import { say } from '@/server/agent/say'
@@ -45,6 +46,8 @@ test.each(['do you have kadai paneer', 'kadai paneer?', 'no kadai paneer', "I do
 test.each([['hai 3 chole bhature', 3], ['yaar teen chole bhature', 3], ['arre do masala dosa', 2], ['bhai ek vada pav', 1]])('%p keeps its number', (t, n) => expect(howMany(t)).toBe(n))
 test.each([['kuch meetha dikhao aur lassi nahi chahiye', []], ['something like a pizza', []], ['kuch spicy aur 2 lassi', ['lassi']]])('%p asks for nothing or something that no kitchen has', (t, out) => expect(notSold(t).missing).toEqual(out))
 const named = (...names: string[]) => names.map(n => dishes.find(d => d.baseName === n)!)
+test.each([['bhai 3 bada pav bhej do', 'Vada Pav'], ['ek wada pao', 'Vada Pav'], ['do pau bhaji mangwa do', 'Pav Bhaji'], ['kadai panir bhej do', 'Kadai Paneer'], ['1 chole bature', 'Chole Bhature']])('%p is a common spelling of the dish', (t, d) => expect(onlyOrders(t, named(d)[0]!)).toBe(true))
+test('bada alone still means big', () => { expect(foodTerms('bada biryani')).toEqual(['biryani']); expect(foodTerms('bada pav')).toEqual(['vada', 'pav']) })
 test.each([['1 chole bature aur 2 meethi lassi order kar do', ['Chole Bhature'], ['lassi']], ['kadai paneer, haleem and pizza', ['Kadai Paneer'], ['haleem', 'pizza']], ['ek mysore masala dosa aur do vada pav', ['Mysore Masala Dosa'], ['vada pav']], ['paneer butter masala and butter naan', ['Paneer Butter Masala'], ['naan']], ['vada pav aur 3 samosa', ['Vada Pav'], ['samosa']], ['idli sambar aur do vada pav', ['Idli Sambar', 'Vada Pav'], []], ['something like a pizza', ['Vada Pav'], []], ['aloo paratha aur chocolate brownie', ['Aloo Paratha', 'Chocolate Brownie'], []], ['vada pav, from Biryani Express 31', ['Vada Pav'], []], ['vada pav, and put it in my tiffin', ['Vada Pav'], []], ['chinese food, I am allergic to soy', ['Veg Hakka Noodles'], []], ['one mutton biryani and one egg biryani from the same place', ['Egg Biryani'], ['mutton biryani']], ['one mutton biryani and one egg biryani from the same place', ['Mutton Biryani', 'Egg Biryani'], []]])('%p says what is missing', (t, cart, out) => expect(leftOut(t, named(...cart))).toEqual(out))
 test.each([['kadai paneer', 'Kadai Paneer'], ['kadai paneer and no onion please', 'Kadai Paneer'], ['kadai paneer aur jaldi bhejo', 'Kadai Paneer'], ['kadai paneer, less spicy, under 300', 'Kadai Paneer'], ['kadai paneer without lassi and roti nahi chahiye', 'Kadai Paneer'], ['remove the lassi and add kadai paneer', 'Kadai Paneer'], ['two kadai paneers and thank you', 'Kadai Paneer']])('%p has nothing missing', (t, d) => expect(leftOut(t, named(d))).toEqual([]))
 describe('Genie with no AI at all', () => {
