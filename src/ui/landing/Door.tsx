@@ -33,7 +33,7 @@ export function Door({ google }: { google: boolean }) {
     <>
       <a href="/genie?login" className="new" {...enter('login')}>Log in</a><a href="/genie?signup" className="new join-up" {...enter('signup')}>Sign up</a>
       <Link href="/genie" className="back">Open Genie</Link>
-      <div className="mine back" ref={box}>
+      <div className="account back" ref={box}>
         <button ref={button} className="icon" aria-label="Your account" aria-expanded={menu} aria-controls="mine" onClick={() => setMenu(!menu)}><PersonIcon size={24} /></button>
         {menu && <div id="mine" className="mine-menu">{hello?.name && <p>{hello.name}</p>}<Link href="/genie" className="narrow">Open Genie</Link><Link href="/orders">Your orders</Link><Link href="/genie?profile">Food rules and profile</Link><button disabled={busy} onClick={() => void leave()}>Log out</button></div>}
       </div>

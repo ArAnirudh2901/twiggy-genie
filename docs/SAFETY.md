@@ -25,6 +25,7 @@ No website is impossible to attack, and nobody can promise that a prompt injecti
 
 - Genie sends Gemini, or Groq when it stands in, what you type or say, your food rules, your cart and the dishes found. It never adds your name, email or address, and it takes out email addresses and Indian mobile numbers that you type. On the free tier Google may use that content to improve its products.
 - The area search asks [Photon](https://photon.komoot.io) (OpenStreetMap data) with an area name, or with the spot of someone who shares their location to have the address filled in. A house number is filled in only when the device is sure to within 30 metres, because a wrong one sends the food to the wrong door.
+- The site sets two cookies, both for logging in, and has no ads and no trackers. `/cookies` lists every cookie and every note it can keep in the browser, from one list (`src/ui/kept.ts`), and a test fails when the code uses a name that is missing there. Remembering the city and a "no" to the location question for the next visit is optional: nothing is kept before a yes, and taking the yes back erases it. The same page shows what the browser allows, turns order notifications off, and erases everything in one step.
 - Deliveries, restaurants and payments are simulated. No money moves.
 - Allergen data comes from the dataset. Genie never says that a dish is safe.
 - Neon's free database sleeps after five idle minutes, so the first request after a quiet spell is slower.

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { memo, type ReactNode } from 'react'
 
 type Kind = 'rice' | 'gravy' | 'cubes' | 'dosa' | 'flat' | 'buns' | 'roll' | 'rings' | 'discs' | 'balls' | 'bits' | 'leaf' | 'sweet' | 'squares' | 'noodle' | 'thali' | 'fish' | 'prawn'
 const LOOK: [RegExp, Kind, string, string, string][] = [
@@ -13,7 +13,7 @@ const dot = (x: number, y: number, r: number) => `M${n(x - r)} ${n(y)}a${n(r)} $
 const leaf = (x: number, y: number, l: number, a: number) => { const dx = Math.cos(a) * l, dy = Math.sin(a) * l; return `M${n(x - dx)} ${n(y - dy)}q${n(dx - dy * .7)} ${n(dy + dx * .7)} ${n(2 * dx)} ${n(2 * dy)}q${n(-dx + dy * .7)} ${n(-dy - dx * .7)} ${n(-2 * dx)} ${n(-2 * dy)}` }
 const box = (x: number, y: number, s: number, a: number) => { const c = Math.cos(a) * s, d = Math.sin(a) * s; return `M${n(x - c + d)} ${n(y - d - c)}l${n(2 * c)} ${n(2 * d)}l${n(-2 * d)} ${n(2 * c)}l${n(-2 * c)} ${n(-2 * d)}z` }
 
-export function Katori({ name, size = 72 }: { name: string; size?: number }) {
+export const Katori = memo(function Katori({ name, size = 72 }: { name: string; size?: number }) {
   const [, kind, base, light, spark] = LOOK.find(([re]) => re.test(name))!, r = rng(name)
   const spot = (max: number): [number, number] => { const a = r() * 6.283, d = Math.sqrt(r()) * max; return [40 + Math.cos(a) * d, 41 + Math.sin(a) * d] }
   const many = (count: number, draw: (i: number) => string) => Array.from({ length: count }, (_, i) => draw(i)).join('')
@@ -48,4 +48,4 @@ export function Katori({ name, size = 72 }: { name: string; size?: number }) {
       <path d="M10.500 41a29.500 29.500 0 0 1 59 0 29.500 26.500 0 0 0-59 0" fill="#04191d" opacity=".2" /><path d="M54 63.500a26 26 0 0 0 9.500-11" stroke="#fff" opacity=".35" strokeWidth="2.400" fill="none" strokeLinecap="round" />
     </svg>
   )
-}
+})

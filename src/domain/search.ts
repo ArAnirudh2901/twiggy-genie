@@ -12,7 +12,7 @@ export interface SearchFilters {
 export interface DishHit { dish: Dish; eta: number; score: number; exact: boolean }
 export interface RestaurantHit { restaurant: Restaurant; distanceKm: number; travel: number; dishes: DishHit[] }
 export interface SearchResult {
-  hits: RestaurantHit[]; exactMatch: boolean; ignoredTerms: string[]; exactRestaurant: boolean | null; suggestions: string[]
+  hits: RestaurantHit[]; exactMatch: boolean; apart?: boolean; ignoredTerms: string[]; exactRestaurant: boolean | null; suggestions: string[]
   hidden: { diet: number; allergen: number; price: number; time: number; closedRestaurants: number; kitchen: number }
 }
 const STOP = new Set('a an and any are best can dish dishes eat find food for from get give good great i in is it item items like looking me meal my nice of on or order please near something some that the this to want what with without yummy tasty hungry dinner lunch tonight today now place restaurant restaurants show under below andar ke ka ki ko kuch mujhe mera meri chahiye chaiye khana khaana khilao mangwao mangwa bhej bhejo dedo jaldi aaj raat abhi yaar bhai bina wala wali sasta accha acha hai hain aur friend friends start started starting'.split(' '))
@@ -49,12 +49,17 @@ function toVocab(w: string): string | undefined {
   return best
 }
 
+/** Whether a word is on the menu as it stands, or only close to a word that is. */
+export const menuWord = (w: string): 'exact' | 'near' | null => (VOCAB.has(stem(w)) || Object.hasOwn(SPELLINGS, w) || STOP.has(w) ? 'exact' : toVocab(w) ? 'near' : null)
+
 export function search(eater: Eater, f: SearchFilters): SearchResult {
-  const parts = f.query ? dishParts(f.query) : []
+  const either = f.query ? dishChoices(f.query) : [], parts = f.query && !either.length ? dishParts(f.query) : []
+  if (either.length && either.length <= 12) { const found = each(either.map(query => search(eater, { ...f, query })).filter(r => r.exactMatch), f); if (found) return found }
   if (parts.length > 1 && parts.length <= 12) {
     const runs = parts.map(query => scan(eater, { ...f, query, limit: 200, dishesPerRestaurant: 2 }, 0.6)), at = (r: SearchResult, id: string) => r.hits.find(h => h.restaurant.id === id)
     const both = runs.every(r => r.exactMatch) ? runs[0]!.hits.filter(h => runs.every(r => at(r, h.restaurant.id))) : []
     if (both.length) return { ...runs[0]!, hits: both.slice(0, f.limit ?? 5).map(h => ({ ...h, dishes: [...new Map(runs.flatMap(r => at(r, h.restaurant.id)!.dishes).map(d => [d.dish.id, d])).values()] })) }
+    const found = runs.every(r => r.hits.length && r.exactMatch) && each(runs, f); if (found) return { ...found, apart: true }
   }
   const first = scan(eater, f, 0.6)
   if (first.hits.length || first.exactRestaurant !== null || (first.ignoredTerms.length && !foodTerms(f.query ?? '').length)) return first
@@ -63,6 +68,17 @@ export function search(eater: Eater, f: SearchFilters): SearchResult {
   return next.hits.length ? { ...first, hits: next.hits, exactMatch: false } : first
 }
 export const openCuisines = (city: Eater['city']) => [...new Set(restaurantsIn(city).filter(r => r.isOpen).map(r => r.cuisine))]
+
+// Several foods from different kitchens: the best kitchen of each food first, then the second best of each.
+function each(runs: SearchResult[], f: SearchFilters): SearchResult | null {
+  const hits = new Map<string, RestaurantHit>(), most = f.limit ?? 5, dishes = Math.max(f.dishesPerRestaurant ?? 4, runs.length), from = (id: string) => {
+    const lists = runs.map(r => r.hits.find(h => h.restaurant.id === id)?.dishes ?? []), out = new Map<string, DishHit>()
+    for (let i = 0; i < dishes; i++) for (const l of lists) if (l[i] && out.size < dishes) out.set(l[i]!.dish.id, l[i]!)
+    return [...out.values()]
+  }
+  for (let i = 0; hits.size < most && runs.some(r => r.hits[i]); i++) for (const r of runs) { const h = r.hits[i]; if (h && hits.size < most && !hits.has(h.restaurant.id)) hits.set(h.restaurant.id, { ...h, dishes: from(h.restaurant.id) }) }
+  return hits.size ? { ...runs.find(r => r.hits.length)!, hits: [...hits.values()], exactMatch: true } : null
+}
 
 function scan(eater: Eater, f: SearchFilters, share: number): SearchResult {
   const hidden = { diet: 0, allergen: 0, price: 0, time: 0, closedRestaurants: 0, kitchen: 0 }
@@ -130,7 +146,8 @@ export function nearest(eater: Eater, f: SearchFilters, count = 4): Nearest | nu
 const DISH_VOCAB = new Set([...dishWords.values()].flatMap(s => [...s]))
 const NOT_FOOD = new Set(['veg', 'vegetarian', 'nonveg', 'main', 'side', 'snack', 'dessert', 'sweet', 'meetha', 'light', 'healthy', 'special', 'large', 'regular', 'combo', 'meal', 'platter', 'free'])
 const isDishWord = (w: string) => DISH_VOCAB.has(w) && !NOT_FOOD.has(w)
-export const foodTerms = (text: string) => [...new Set(words(text).filter(w => !STOP.has(w)).map(toVocab).filter((w): w is string => !!w && isDishWord(w)))]
+// "Hot chilli" is a taste. "Chilli paneer" is a dish.
+export const foodTerms = (text: string) => { const found = [...new Set(words(text).filter(w => !STOP.has(w)).map(toVocab).filter((w): w is string => !!w && isDishWord(w)))]; return found.length === 1 && found[0] === 'chilli' ? [] : found }
 const RICE = new Set(['biryani', 'rice', 'khichdi']), kinds = (name: string) => new Set(foodTerms(name).filter(t => t !== 'masala').map(t => (RICE.has(t) ? 'rice' : t)))
 const named = new Map([...new Set(dishes.map(d => d.baseName))].map(n => [n, { terms: new Set(foodTerms(n)), kinds: [...kinds(n)] }]))
 const middle = (n: number[]) => [...n].sort((a, b) => a - b)[n.length >> 1]!
@@ -145,4 +162,13 @@ export function standIns(eater: Eater, food: string, f: Pick<SearchFilters, 'max
   return (fits.length ? fits : all({})).map(h => ({ h, like: like(h) })).sort((a, b) => b.like - a.like || b.h.score - a.h.score).map(x => x.h).filter(({ dish: d }) => !names.has(d.baseName) && !kitchens.has(d.restaurantId) && !!names.add(d.baseName) && !!kitchens.add(d.restaurantId)).slice(0, count)
 }
 export const dishParts = (q: string) => q.split(/\s*(?:,|&|\+|\band\b|\baur\b|\bplus\b)\s*/i).filter(p => foodTerms(p).length)
+// "Paneer or chicken biryani" means two biryanis, when the menu has such a dish.
+export function dishChoices(q: string): string[] {
+  const said = q.replace(/\b(?:no|not|without|avoid|except|minus|bina)\b[^,.;]*/gi, ' ').split(/\s*(?:\/|\b(?:or|ya)\b)\s*/i)
+  if (said.length < 2) return []
+  const foods = said.flatMap((p, i) => (i < said.length - 1 ? p.split(',') : [p])).filter(p => foodTerms(p).length), last = foods.at(-1) ?? '', head = foodTerms(last).at(-1)
+  if (foods.length < 2) return []
+  if (words(last).filter(w => !STOP.has(w)).length < 2) return foods
+  return foods.map(p => { const own = foodTerms(p); return own.length === 1 && own[0] !== head && [...named.values()].some(n => n.terms.has(own[0]!) && n.terms.has(head!)) ? `${p} ${head}` : p })
+}
 export const namedRestaurant = (text: string, city: Eater['city']) => restaurantsIn(city).find(r => text.toLowerCase().includes(r.name.toLowerCase()))?.name ?? /\bfrom (?:the )?([A-Z][\w']*(?: (?:[A-Z][\w']*|\d+)){1,3})/.exec(text)?.[1]

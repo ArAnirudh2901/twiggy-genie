@@ -4,7 +4,7 @@ import { MockLanguageModelV4, simulateReadableStream } from 'ai/test'
 import { dishes, getDish, getRestaurant, menuOf, restaurants } from '@/domain/catalog'
 import type { GenieEvent } from '@/domain/events'
 import { CITY_CENTRES, pinInCity } from '@/domain/geo'
-import { nearest, search, standIns } from '@/domain/search'
+import { dishChoices, nearest, search, standIns } from '@/domain/search'
 import { CITIES, type Eater } from '@/domain/types'
 import { readUtterance } from '@/domain/utterance'
 import { notHere } from '@/server/agent/edit'
@@ -160,4 +160,69 @@ describe('a quantity or a food rule after no dish was picked', () => {
     }
   })
   test('a sentence with more than rules still goes to the AI', async () => { const r = await (await chat()).say('is jain food without onion tasty', reply('nothing')); expect(r.calls).toBeGreaterThan(0) })
+})
+
+describe('one food or another', () => {
+  const eater = (city: Eater['city'], more: Partial<Eater> = {}): Eater => ({ diet: 'veg', allergens: [], kitchen: 'any', city, location: CITY_CENTRES[city], ...more })
+  const found = (city: Eater['city'], query: string, more: Partial<Eater> = {}, f: object = {}) => { const r = search(eater(city, more), { query, ...f }); return { ...r, names: new Set(r.hits.flatMap(h => h.dishes.map(d => d.dish.baseName))) } }
+
+  test('each food is matched on its own, in English, Hinglish and with a slash', () => {
+    for (const q of ['paneer biryani or ek masala dosa', 'paneer biryani ya masala dosa', 'paneer biryani/masala dosa', 'Masala dosa, or paneer biryani please']) {
+      const r = found('Hyderabad', q); expect([q, r.exactMatch, r.names.has('Paneer Biryani'), r.names.has('Masala Dosa')]).toEqual([q, true, true, true])
+    }
+    for (const [city, q, a, b] of [['Hyderabad', 'dosa ya idli', 'Masala Dosa', 'Idli Sambar'], ['Bengaluru', 'noodles or fried rice', 'Veg Hakka Noodles', 'Schezwan Fried Rice']] as const) { const r = found(city, q); expect([q, r.exactMatch, r.names.has(a), r.names.has(b)]).toEqual([q, true, true, true]) }
+  })
+  test('"paneer or chicken biryani" means two biryanis, but "dosa or paneer biryani" does not mean a dosa biryani', () => {
+    expect([...found('Hyderabad', 'paneer or chicken biryani', { diet: 'nonveg' }).names].sort()).toEqual(['Hyderabadi Chicken Biryani', 'Paneer Biryani'])
+    expect(dishChoices('dosa or paneer biryani')).toEqual(['dosa', 'paneer biryani'])
+  })
+  test('a food that nobody sells does not spoil the one that is there', () => {
+    const r = found('Bengaluru', 'paneer biryani or masala dosa'); expect(r.exactMatch).toBe(true); expect(r.hits.length).toBeGreaterThan(0)
+    for (const h of r.hits) for (const d of h.dishes) expect(d.dish.baseName).toMatch(/Masala Dosa/)
+  })
+  test('things to leave out are not choices', () => { expect(dishChoices('dosa, no paneer or rice')).toEqual([]); expect(dishChoices('no paneer or rice')).toEqual([]) })
+  test('limits, diet and allergies hold for every food in the choice', () => {
+    for (const city of CITIES) for (const h of found(city, 'paneer tikka salad or masala dosa or chicken biryani', { allergens: ['peanut'] }, { maxPrice: 300, maxEtaMinutes: 45 }).hits) for (const d of h.dishes) { expect(d.dish.vegType).toBe('veg'); expect(d.dish.price).toBeLessThanOrEqual(300); expect(d.eta).toBeLessThanOrEqual(45); expect(d.dish.allergens).not.toContain('peanut') }
+  })
+  test('two foods from two kitchens are both exact, and the answer says that they are apart', () => {
+    const r = found('Hyderabad', 'paneer biryani and masala dosa'); expect([r.exactMatch, r.apart]).toEqual([true, true]); expect(r.names.has('Paneer Biryani') && r.names.has('Masala Dosa')).toBe(true)
+    expect(found('Hyderabad', 'masala dosa and idli').apart).toBeUndefined()
+  })
+  test('Genie shows both from different kitchens, asks which, and never says that nothing matched', async () => {
+    for (const [text, said] of [['I want a paneer biryani or ek masala dosa.', /which one would you like|which dish would you like/i], ['mujhe paneer biryani ya masala dosa chahiye', /kaunsa chahiye|kaunsi dish chahiye/i], ['मुझे पनीर बिरयानी या मसाला डोसा चाहिए', /kaunsa chahiye|kaunsi dish chahiye|which/i]] as const) {
+      const c = await chat({}, DOOLAPALLY), r = await c.say(text), bases = r.dishes.map((d: { name: string }) => d.name.replace(/ \(.*/, ''))
+      expect(r.text).toMatch(said); expect(r.text).not.toMatch(/exactly|bilkul waisa/i); expect(bases).toContain('Paneer Biryani'); expect(bases.some((b: string) => /Masala Dosa/.test(b))).toBe(true); expect(r.calls).toBe(0)
+      expect((await c.say('the second one')).bill).toBeTruthy()
+    }
+  })
+  test('Genie names the food it did not find, and still offers the other', async () => {
+    const c = await chat({ city: 'Bengaluru' }), r = await c.say('paneer biryani or masala dosa'); expect(r.text).toMatch(/no paneer biryani that fits/i); expect(r.dishes.length).toBeGreaterThan(0)
+  })
+})
+
+describe('a tiffin that already has food', () => {
+  const filled = async () => { const c = await chat({}, DOOLAPALLY); await c.say('Idli Sambar'); const items = (await c.cart()).items; expect(items.length).toBe(1); return { c, items } }
+
+  test('it can be emptied in any of the words the site uses, without the AI', async () => {
+    for (const s of ['empty my tiffin', 'Clear the basket.', 'remove everything', 'remove all the dishes from my tiffin please', 'tiffin khali karo', 'cart khaali kar do', 'sab hata do', 'start over', 'टिफिन खाली करो', 'सब कुछ हटा दो']) {
+      const { c } = await filled(), r = await c.say(s); expect([s, (await c.cart()).items.length, r.calls]).toEqual([s, 0, 0])
+    }
+  })
+  test('asking for one food or another offers both and leaves the tiffin alone', async () => {
+    const { c, items } = await filled(), r = await c.say('I want a paneer biryani or ek masala dosa.')
+    expect(r.calls).toBe(0); expect(r.dishes.map(d => d.name.replace(/ \(.*/, ''))).toEqual(expect.arrayContaining(['Paneer Biryani'])); expect((await c.cart()).items).toEqual(items)
+  })
+  test('asking the same choice again shows the choice again, before and after emptying the tiffin', async () => {
+    const ask = 'I want a paneer biryani or ek masala dosa.', { c, items } = await filled()
+    for (const turn of [ask, ask, 'empty my tiffin', ask, ask]) {
+      const r = await c.say(turn); expect([turn, r.calls]).toEqual([turn, 0]); if (turn !== ask) { expect((await c.cart()).items).toEqual([]); continue }
+      expect(new Set(r.dishes.map(d => d.name.replace(/ \(.*/, '').replace(/^Mysore /, '')))).toEqual(new Set(['Paneer Biryani', 'Masala Dosa']))
+    }
+    expect(items.length).toBe(1)
+  })
+  test('an AI that removes or reduces a dish unasked is stopped by code, and one that was asked is not', async () => {
+    const drop = (id: string): Call[] => [['add_to_cart', { dish_id: id, quantity: 0, mode: 'set' }]]
+    for (const said of ['what would my grandmother enjoy on a rainy evening', 'which one of these suits a long train ride']) { const { c, items } = await filled(); const r = await c.say(said, drop(items[0]!.dishId), reply('ask')); expect(r.calls).toBeGreaterThan(0); expect([said, (await c.cart()).items]).toEqual([said, items]) }
+    const { c, items } = await filled(); const r = await c.say('hmm my stomach hurts so please drop whatever is in there', drop(items[0]!.dishId), reply('ask')); expect([r.calls > 0, (await c.cart()).items.length]).toEqual([true, 0])
+  })
 })

@@ -64,8 +64,8 @@ export function Tiffin({ cart, order, others, incognito, busy, waiting, onSet, o
       <Carrier state={packed ? 'latched' : waiting ? 'closed' : 'open'} base={n ? <><span>{cart.eta_minutes ? `About ${cart.eta_minutes} min` : ''}</span><strong>{cart.offer && <s><span className="sr">Menu price </span>{rupees(cart.total)}</s>}{rupees(cart.to_pay)}</strong></> : packed ? <><span>{order.items.reduce((s, i) => s + i.quantity, 0)} packed</span><strong>{rupees(order.total)}</strong></> : undefined}>
         {cart.items.map(i => (
           <div key={i.dish_id} className="tier dish">
-            <Katori name={i.name} size={50} />
-            <div className="dish-text"><b><FoodMark type={i.veg_type} size={13} />{dishName(i.name)}</b><small>{[dishSize(i.name), rupees(i.line_total), i.added_by && `added by ${i.added_by}`].filter(Boolean).join(', ')}</small></div>
+            <Katori name={i.name} size={46} />
+            <div className="dish-text"><b>{dishName(i.name)}</b><small><FoodMark type={i.veg_type} size={13} />{[dishSize(i.name), rupees(i.line_total), i.added_by && `added by ${i.added_by}`].filter(Boolean).join(', ')}</small></div>
             <div className="stepper" role="group" aria-label={`Quantity of ${i.name}`}><button disabled={busy} onClick={() => onSet(i.dish_id, i.name, i.quantity - 1)} aria-label={i.quantity === 1 ? `Remove ${i.name}` : `One less ${i.name}`}><MinusIcon size={16} /></button><output>{i.quantity}</output><button disabled={busy || i.quantity >= 20} onClick={() => onSet(i.dish_id, i.name, i.quantity + 1)} aria-label={`One more ${i.name}`}><PlusIcon size={16} /></button></div>
           </div>
         ))}

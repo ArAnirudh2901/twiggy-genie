@@ -3,8 +3,7 @@ import type { ReactNode } from 'react'
 export function Carrier({ state, children, base }: { state: 'open' | 'closed' | 'latched'; children: ReactNode; base?: ReactNode }) {
   return (
     <div className={`carrier ${state}`}>
-      <svg className="bail" viewBox="0 0 320 84" preserveAspectRatio="none" aria-hidden="true"><path d="M3.5 84V46C3.500 18 50 7 160 7s156.500 11 156.500 39v38" /></svg>
-      <span className="grip" aria-hidden="true" /><span className="rail left" aria-hidden="true" /><span className="rail right" aria-hidden="true" />
+      <span className="frame" aria-hidden="true" /><span className="grip" aria-hidden="true" />
       <div className="lid" aria-hidden="true"><i /></div>
       <div className="tiers">{children}</div>
       {base && <div className="base">{base}</div>}

@@ -59,6 +59,7 @@ export const say = {
   notHere: (food: string, city: string, cities: string[], more: boolean) => t(
     `No kitchen in ${city} has ${food}.${cities.length ? ` You can get it in ${cities.join(', ').replace(/, (?=[^,]*$)/, ' and ')}.` : ''} ${more ? 'These come closest here. Which one should I prepare?' : 'What else would you like?'}`,
     `${city} ki kisi kitchen mein ${food} nahi hai.${cities.length ? ` Yeh ${cities.join(', ')} mein milta hai.` : ''} ${more ? 'Yahan yeh sabse kareeb hain. Kaunsa banwaoon?' : 'Aur kya chahiye?'}`),
+  noneFits: (names: string[]) => t(`I found no ${names.join(' or ')} that fits.`, `${names.map(n => n[0]!.toUpperCase() + n.slice(1)).join(' ya ')} abhi nahi mila.`),
   notSold: (names: string[]) => t(`No kitchen here has ${names.join(' or ')}.`, `Kisi kitchen mein ${names.join(' ya ')} nahi hai.`),
   leftOut: (names: string[]) => t(`I could not add this: ${names.join(', ')}.`, `Yeh nahi daal paya: ${names.join(', ')}.`),
   otherKitchens: (names: string[]) => t(`${names.join(', ')}: ${names.length > 1 ? 'these come' : 'this comes'} from another kitchen, so press below to order ${names.length > 1 ? 'them' : 'it'} separately.`, `${names.join(', ')}: ${names.length > 1 ? 'yeh doosri kitchen se aate hain' : 'yeh doosri kitchen se aata hai'}, isliye neeche dabakar alag order kijiye.`),

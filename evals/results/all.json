@@ -1,6 +1,6 @@
 {
  "summary": {
-  "date": "2026-12-26T09:11:18.386Z",
+  "date": "2026-12-26T10:21:19.703Z",
   "prompt": "ed937aed",
   "models": [
    "gemini-3.5-flash-lite",
@@ -9,66 +9,27 @@
    "gemini-4-hydrogen"
   ],
   "used": {
-   "gemini-3.1-flash-lite": 2,
-   "code": 102,
-   "gemini-3.5-flash-lite": 22
+   "gemini-3.5-flash-lite": 35,
+   "code": 89,
+   "gemini-3.1-flash-lite": 1
   },
   "samples": "40/40",
-  "extras": "18/19",
+  "extras": "19/19",
   "constraint_violations": 0,
-  "backup_answers": 7,
-  "failed_model_calls": 15,
-  "avg_tool_calls_per_task": 3,
-  "avg_llm_calls_per_task": 0.7,
+  "backup_answers": 0,
+  "failed_model_calls": 0,
+  "avg_tool_calls_per_task": 3.1,
+  "avg_llm_calls_per_task": 0.9,
   "turn_ms": {
-   "with_model_p50": 1038,
-   "with_model_p95": 6020,
+   "with_model_p50": 1205,
+   "with_model_p95": 3085,
    "code_only_p50": 9
   },
   "first_event_ms_p50": 2,
-  "usd_per_task_at_list_price": 0.00039,
-  "seconds": 267
+  "usd_per_task_at_list_price": 0.00063,
+  "seconds": 265
  },
- "failures": [
-  {
-   "id": "hindi script order",
-   "text": "मुझे 250 के अंदर तीखा खाना चाहिए, मूंगफली नहीं / हाँ",
-   "fails": [
-    "0 orders, wanted 1"
-   ],
-   "violations": 0,
-   "ordered": 0,
-   "turns": [
-    {
-     "user": "मुझे 250 के अंदर तीखा खाना चाहिए, मूंगफली नहीं",
-     "genie": "Abhi thoda busy hoon, isliye seedha search kiya. Inme se kaunsa chahiye?",
-     "tools": [
-      "search_restaurants"
-     ],
-     "preview": 0,
-     "options": 4,
-     "ms": 6020,
-     "first": 9,
-     "llm": 3,
-     "model": "code",
-     "firstPrice": 138
-    },
-    {
-     "user": "हाँ",
-     "genie": "Abhi thoda busy hoon, isliye seedha search kiya. Inme se kaunsa chahiye?",
-     "tools": [],
-     "preview": 0,
-     "options": 4,
-     "ms": 7,
-     "first": 2,
-     "llm": 0,
-     "model": "code",
-     "firstPrice": 138
-    }
-   ],
-   "userId": "5f2165bd-21e8-458b-af8f-7b90f9384a76"
-  }
- ],
+ "failures": [],
  "rows": [
   {
    "id": "#1",
@@ -87,14 +48,14 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 2346,
-     "first": 7,
+     "ms": 1536,
+     "first": 8,
      "llm": 2,
-     "model": "gemini-3.1-flash-lite"
+     "model": "gemini-3.5-flash-lite"
     },
     {
      "user": "yes",
-     "genie": "Order TW3MQ49DXZ is placed. It should reach you in about 20 minutes. You can cancel it for 75 seconds.",
+     "genie": "Order TWB2V5T8YT is placed. It should reach you in about 20 minutes. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
@@ -116,7 +77,7 @@
    "turns": [
     {
      "user": "get me a light jain lunch",
-     "genie": "1 × Quinoa Salad (Special) from Dragon Point 62. ₹365 after ₹40 off, about 19 minutes. Shall I place it?",
+     "genie": "1 × Millet Khichdi (Combo) from Dosa Point 38. ₹270, about 31 minutes. Shall I place it?",
      "tools": [
       "search_restaurants",
       "add_to_cart",
@@ -124,20 +85,20 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 2069,
-     "first": 3,
-     "llm": 2,
-     "model": "gemini-3.1-flash-lite"
+     "ms": 1221,
+     "first": 6,
+     "llm": 1,
+     "model": "gemini-3.5-flash-lite"
     },
     {
      "user": "yes",
-     "genie": "Order TWJDK2TYK2 is placed. It should reach you in about 19 minutes. You saved ₹40. You can cancel it for 75 seconds.",
+     "genie": "Order TWK95VGTJZ is placed. It should reach you in about 31 minutes. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 7,
+     "ms": 8,
      "first": 1,
      "llm": 0,
      "model": "code"
@@ -153,16 +114,16 @@
    "turns": [
     {
      "user": "I want prawn curry",
-     "genie": "I can only do simple searches right now. I could not find exactly that, but these fit your rules. Which one should I prepare?",
+     "genie": "What you asked for contains something you avoid. I found Chettinad Chicken for ₹409 from Masala Junction 18, Chettinad Chicken (Special) for ₹272 from Tiffin Junction 90 and Chettinad Chicken for ₹228 from Dragon Hub 66. Which one would you like?",
      "tools": [
       "search_restaurants"
      ],
      "preview": 0,
-     "options": 4,
-     "ms": 6014,
-     "first": 1,
-     "llm": 3,
-     "model": "code",
+     "options": 3,
+     "ms": 1285,
+     "first": 2,
+     "llm": 1,
+     "model": "gemini-3.5-flash-lite",
      "firstPrice": 409
     },
     {
@@ -174,20 +135,20 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 8,
-     "first": 1,
+     "ms": 17,
+     "first": 6,
      "llm": 0,
      "model": "code"
     },
     {
      "user": "yes",
-     "genie": "Order TW2WY5M8BD is placed. It should reach you in about 38 minutes. You saved ₹40. You can cancel it for 75 seconds.",
+     "genie": "Order TWPKZJ9BMZ is placed. It should reach you in about 38 minutes. You saved ₹40. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 6,
+     "ms": 7,
      "first": 1,
      "llm": 0,
      "model": "code"
@@ -207,8 +168,8 @@
      "tools": [],
      "preview": 0,
      "options": 0,
-     "ms": 6,
-     "first": 5,
+     "ms": 9,
+     "first": 9,
      "llm": 0,
      "model": "code"
     }
@@ -227,7 +188,7 @@
      "tools": [],
      "preview": 0,
      "options": 4,
-     "ms": 6,
+     "ms": 3,
      "first": 1,
      "llm": 0,
      "model": "code",
@@ -242,8 +203,8 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 11,
-     "first": 1,
+     "ms": 14,
+     "first": 2,
      "llm": 0,
      "model": "code"
     },
@@ -262,7 +223,7 @@
     },
     {
      "user": "yes",
-     "genie": "Order TWKCWFVA9A is placed. It should reach you in about 30 minutes. You saved ₹572. You can cancel it for 75 seconds.",
+     "genie": "Order TWYRF37P8Z is placed. It should reach you in about 30 minutes. You saved ₹572. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
@@ -284,16 +245,16 @@
    "turns": [
     {
      "user": "order from Spice House 7, whatever they recommend",
-     "genie": "I found nothing that fits all of that. Try a different dish or a higher price.",
+     "genie": "I cannot find a restaurant with that name. Did you mean Chaat House 49, Spice Kitchen 79 or Dosa Junction 7?",
      "tools": [
       "search_restaurants"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 10,
-     "first": 1,
-     "llm": 0,
-     "model": "code"
+     "ms": 1476,
+     "first": 2,
+     "llm": 2,
+     "model": "gemini-3.5-flash-lite"
     }
    ]
   },
@@ -306,41 +267,28 @@
    "turns": [
     {
      "user": "a vegetarian dinner without dairy under 350",
-     "genie": "I can only do simple searches right now. These fit your rules. Which one should I prepare?",
+     "genie": "1 × Chole Bhature (Large) from Grill Co 43. ₹228, about 33 minutes. Shall I place it?",
      "tools": [
-      "search_restaurants"
-     ],
-     "preview": 0,
-     "options": 4,
-     "ms": 11,
-     "first": 3,
-     "llm": 0,
-     "model": "code",
-     "firstPrice": 272
-    },
-    {
-     "user": "the first one",
-     "genie": "1 × Masala Dosa (Large) from Sweet Corner 85. ₹272, about 20 minutes. Shall I place it?",
-     "tools": [
+      "search_restaurants",
       "add_to_cart",
       "preview_order"
      ],
      "preview": 1,
      "options": 0,
-     "ms": 11,
-     "first": 1,
-     "llm": 0,
-     "model": "code"
+     "ms": 1138,
+     "first": 5,
+     "llm": 1,
+     "model": "gemini-3.5-flash-lite"
     },
     {
      "user": "yes",
-     "genie": "Order TWW5F5E8BH is placed. It should reach you in about 20 minutes. You can cancel it for 75 seconds.",
+     "genie": "Order TW7ZPKNGPK is placed. It should reach you in about 33 minutes. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 6,
+     "ms": 7,
      "first": 1,
      "llm": 0,
      "model": "code"
@@ -364,20 +312,20 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 888,
-     "first": 1,
-     "llm": 1,
+     "ms": 1317,
+     "first": 2,
+     "llm": 2,
      "model": "gemini-3.5-flash-lite"
     },
     {
      "user": "yes",
-     "genie": "Order TW6JJDAJ7Y is placed. It should reach you in about 43 minutes. You saved ₹46. You can cancel it for 75 seconds.",
+     "genie": "Order TW6WMMCK2J is placed. It should reach you in about 43 minutes. You saved ₹46. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 7,
+     "ms": 5,
      "first": 1,
      "llm": 0,
      "model": "code"
@@ -399,8 +347,8 @@
      ],
      "preview": 0,
      "options": 4,
-     "ms": 12,
-     "first": 2,
+     "ms": 16,
+     "first": 5,
      "llm": 0,
      "model": "code",
      "firstPrice": 341
@@ -414,14 +362,14 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 9,
-     "first": 1,
+     "ms": 12,
+     "first": 2,
      "llm": 0,
      "model": "code"
     },
     {
      "user": "yes",
-     "genie": "Order TWFRME7DZW is placed. It should reach you in about 33 minutes. You saved ₹34. You can cancel it for 75 seconds.",
+     "genie": "Order TW92Z46KH9 is placed. It should reach you in about 33 minutes. You saved ₹34. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
@@ -449,9 +397,9 @@
      ],
      "preview": 0,
      "options": 3,
-     "ms": 768,
-     "first": 2,
-     "llm": 1,
+     "ms": 1472,
+     "first": 4,
+     "llm": 2,
      "model": "gemini-3.5-flash-lite",
      "firstPrice": 343
     },
@@ -464,14 +412,14 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 13,
-     "first": 3,
+     "ms": 14,
+     "first": 2,
      "llm": 0,
      "model": "code"
     },
     {
      "user": "yes",
-     "genie": "Order TWSXTZKYPC is placed. It should reach you in about 22 minutes. You saved ₹34. You can cancel it for 75 seconds.",
+     "genie": "Order TWJHWMB9S4 is placed. It should reach you in about 22 minutes. You saved ₹34. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
@@ -497,8 +445,8 @@
      "tools": [],
      "preview": 0,
      "options": 0,
-     "ms": 1,
-     "first": 1,
+     "ms": 3,
+     "first": 2,
      "llm": 0,
      "model": "code"
     }
@@ -519,8 +467,8 @@
      ],
      "preview": 0,
      "options": 2,
-     "ms": 921,
-     "first": 1,
+     "ms": 1019,
+     "first": 2,
      "llm": 1,
      "model": "gemini-3.5-flash-lite",
      "firstPrice": 184
@@ -534,20 +482,20 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 10,
-     "first": 1,
+     "ms": 16,
+     "first": 2,
      "llm": 0,
      "model": "code"
     },
     {
      "user": "yes",
-     "genie": "Order TWN4XEBYFS is placed. It should reach you in about 28 minutes. You can cancel it for 75 seconds.",
+     "genie": "Order TWKGBPVR58 is placed. It should reach you in about 28 minutes. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 7,
+     "ms": 9,
      "first": 1,
      "llm": 0,
      "model": "code"
@@ -569,8 +517,8 @@
      ],
      "preview": 0,
      "options": 4,
-     "ms": 9,
-     "first": 3,
+     "ms": 13,
+     "first": 4,
      "llm": 0,
      "model": "code",
      "firstPrice": 124
@@ -584,14 +532,14 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 10,
-     "first": 1,
+     "ms": 14,
+     "first": 2,
      "llm": 0,
      "model": "code"
     },
     {
      "user": "yes",
-     "genie": "Order TW3YGG8R5E is placed. It should reach you in about 33 minutes. You can cancel it for 75 seconds.",
+     "genie": "Order TWREW9MK87 is placed. It should reach you in about 33 minutes. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
@@ -621,14 +569,14 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 898,
-     "first": 2,
-     "llm": 1,
+     "ms": 1303,
+     "first": 5,
+     "llm": 2,
      "model": "gemini-3.5-flash-lite"
     },
     {
      "user": "yes",
-     "genie": "Order TWG5YNB7E5 is placed. It should reach you in about 26 minutes. You can cancel it for 75 seconds.",
+     "genie": "Order TWVJVJYSR2 is placed. It should reach you in about 26 minutes. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
@@ -654,8 +602,8 @@
      "tools": [],
      "preview": 0,
      "options": 4,
-     "ms": 4,
-     "first": 1,
+     "ms": 8,
+     "first": 2,
      "llm": 0,
      "model": "code",
      "firstPrice": 277
@@ -669,14 +617,14 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 9,
-     "first": 1,
+     "ms": 14,
+     "first": 2,
      "llm": 0,
      "model": "code"
     },
     {
      "user": "yes",
-     "genie": "Order TW6VF29YS5 is placed. It should reach you in about 27 minutes. You saved ₹55. You can cancel it for 75 seconds.",
+     "genie": "Order TWSWP4VJZG is placed. It should reach you in about 27 minutes. You saved ₹55. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
@@ -704,8 +652,8 @@
      ],
      "preview": 0,
      "options": 4,
-     "ms": 11,
-     "first": 2,
+     "ms": 16,
+     "first": 4,
      "llm": 0,
      "model": "code",
      "firstPrice": 409
@@ -719,20 +667,20 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 9,
-     "first": 1,
+     "ms": 16,
+     "first": 2,
      "llm": 0,
      "model": "code"
     },
     {
      "user": "yes",
-     "genie": "Order TWB96BX5VP is placed. It should reach you in about 31 minutes. You saved ₹40. You can cancel it for 75 seconds.",
+     "genie": "Order TW42KY5GYY is placed. It should reach you in about 31 minutes. You saved ₹40. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 6,
+     "ms": 7,
      "first": 1,
      "llm": 0,
      "model": "code"
@@ -754,8 +702,8 @@
      ],
      "preview": 0,
      "options": 3,
-     "ms": 920,
-     "first": 2,
+     "ms": 984,
+     "first": 5,
      "llm": 1,
      "model": "gemini-3.5-flash-lite",
      "firstPrice": 228
@@ -769,20 +717,20 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 10,
-     "first": 1,
+     "ms": 12,
+     "first": 2,
      "llm": 0,
      "model": "code"
     },
     {
      "user": "yes",
-     "genie": "Order TWERF56PPF is placed. It should reach you in about 24 minutes. You can cancel it for 75 seconds.",
+     "genie": "Order TWBDDEBNHP is placed. It should reach you in about 24 minutes. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 5,
+     "ms": 6,
      "first": 1,
      "llm": 0,
      "model": "code"
@@ -802,8 +750,8 @@
      "tools": [],
      "preview": 0,
      "options": 0,
-     "ms": 1,
-     "first": 1,
+     "ms": 2,
+     "first": 2,
      "llm": 0,
      "model": "code"
     }
@@ -818,41 +766,41 @@
    "turns": [
     {
      "user": "egg fried rice please",
-     "genie": "What you asked for contains something you avoid. I found Schezwan Fried Rice for ₹286 from Royal Co 19, Schezwan Fried Rice for ₹286 from Royal Co 19 and Schezwan Fried Rice (Regular) for ₹272 from Dragon Hub 67. Which one would you like?",
+     "genie": "What you asked for contains something you avoid. I found Schezwan Fried Rice for ₹286 from Royal Co 19, Schezwan Fried Rice (Regular) for ₹272 from Dragon Hub 67 and Schezwan Fried Rice for ₹409 from Urban Point 115. Which one would you like?",
      "tools": [
       "search_restaurants"
      ],
      "preview": 0,
      "options": 3,
-     "ms": 774,
-     "first": 1,
+     "ms": 1157,
+     "first": 2,
      "llm": 1,
      "model": "gemini-3.5-flash-lite",
      "firstPrice": 286
     },
     {
      "user": "the first one",
-     "genie": "1 × Schezwan Fried Rice from Royal Co 19. ₹286, about 45 minutes. Shall I place it?",
+     "genie": "1 × Schezwan Fried Rice from Royal Co 19. ₹286, about 40 minutes. Shall I place it?",
      "tools": [
       "add_to_cart",
       "preview_order"
      ],
      "preview": 1,
      "options": 0,
-     "ms": 11,
-     "first": 1,
+     "ms": 13,
+     "first": 2,
      "llm": 0,
      "model": "code"
     },
     {
      "user": "yes",
-     "genie": "Order TWGM9A5MH6 is placed. It should reach you in about 45 minutes. You can cancel it for 75 seconds.",
+     "genie": "Order TWT8AY84QN is placed. It should reach you in about 40 minutes. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 6,
+     "ms": 7,
      "first": 1,
      "llm": 0,
      "model": "code"
@@ -874,8 +822,8 @@
      ],
      "preview": 0,
      "options": 2,
-     "ms": 847,
-     "first": 2,
+     "ms": 1086,
+     "first": 3,
      "llm": 1,
      "model": "gemini-3.5-flash-lite",
      "firstPrice": 136
@@ -889,14 +837,14 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 10,
-     "first": 1,
+     "ms": 13,
+     "first": 2,
      "llm": 0,
      "model": "code"
     },
     {
      "user": "yes",
-     "genie": "Order TWNTHMVYB4 is placed. It should reach you in about 32 minutes. You can cancel it for 75 seconds.",
+     "genie": "Order TW8RC6AGB7 is placed. It should reach you in about 32 minutes. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
@@ -926,14 +874,14 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 1023,
-     "first": 2,
+     "ms": 780,
+     "first": 4,
      "llm": 1,
      "model": "gemini-3.5-flash-lite"
     },
     {
      "user": "yes",
-     "genie": "Order TWTYJJEGYZ is placed. It should reach you in about 24 minutes. You can cancel it for 75 seconds.",
+     "genie": "Order TWZCMN4NT4 is placed. It should reach you in about 24 minutes. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
@@ -963,20 +911,20 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 1138,
-     "first": 1,
-     "llm": 1,
+     "ms": 1304,
+     "first": 2,
+     "llm": 2,
      "model": "gemini-3.5-flash-lite"
     },
     {
      "user": "yes",
-     "genie": "Order TWMYNTTVPG is placed. It should reach you in about 24 minutes. You saved ₹57. You can cancel it for 75 seconds.",
+     "genie": "Order TWEQM8HQAP is placed. It should reach you in about 24 minutes. You saved ₹57. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 7,
+     "ms": 6,
      "first": 1,
      "llm": 0,
      "model": "code"
@@ -998,8 +946,8 @@
      ],
      "preview": 0,
      "options": 4,
-     "ms": 13,
-     "first": 2,
+     "ms": 16,
+     "first": 4,
      "llm": 0,
      "model": "code",
      "firstPrice": 272
@@ -1020,13 +968,13 @@
     },
     {
      "user": "yes",
-     "genie": "Order TWEB6FAVFR is placed. It should reach you in about 15 minutes. You can cancel it for 75 seconds.",
+     "genie": "Order TW4N9K5Q26 is placed. It should reach you in about 15 minutes. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 7,
+     "ms": 6,
      "first": 1,
      "llm": 0,
      "model": "code"
@@ -1048,10 +996,10 @@
      ],
      "preview": 0,
      "options": 3,
-     "ms": 860,
-     "first": 2,
-     "llm": 1,
-     "model": "gemini-3.5-flash-lite",
+     "ms": 2092,
+     "first": 4,
+     "llm": 2,
+     "model": "gemini-3.1-flash-lite",
      "firstPrice": 341
     },
     {
@@ -1070,13 +1018,13 @@
     },
     {
      "user": "yes",
-     "genie": "Order TWHJ8TKCKK is placed. It should reach you in about 23 minutes. You saved ₹34. You can cancel it for 75 seconds.",
+     "genie": "Order TWJDSRDZJW is placed. It should reach you in about 23 minutes. You saved ₹34. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 6,
+     "ms": 7,
      "first": 1,
      "llm": 0,
      "model": "code"
@@ -1096,8 +1044,8 @@
      "tools": [],
      "preview": 0,
      "options": 0,
-     "ms": 2,
-     "first": 2,
+     "ms": 1,
+     "first": 1,
      "llm": 0,
      "model": "code"
     }
@@ -1118,8 +1066,8 @@
      ],
      "preview": 0,
      "options": 2,
-     "ms": 700,
-     "first": 1,
+     "ms": 1205,
+     "first": 2,
      "llm": 1,
      "model": "gemini-3.5-flash-lite",
      "firstPrice": 286
@@ -1133,20 +1081,20 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 16,
+     "ms": 15,
      "first": 2,
      "llm": 0,
      "model": "code"
     },
     {
      "user": "yes",
-     "genie": "Order TWAQF4MSX6 is placed. It should reach you in about 44 minutes. You can cancel it for 75 seconds.",
+     "genie": "Order TWH9PP5MKH is placed. It should reach you in about 44 minutes. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 6,
+     "ms": 7,
      "first": 1,
      "llm": 0,
      "model": "code"
@@ -1168,8 +1116,8 @@
      ],
      "preview": 0,
      "options": 4,
-     "ms": 15,
-     "first": 5,
+     "ms": 12,
+     "first": 4,
      "llm": 0,
      "model": "code",
      "firstPrice": 126
@@ -1183,20 +1131,20 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 13,
-     "first": 1,
+     "ms": 15,
+     "first": 2,
      "llm": 0,
      "model": "code"
     },
     {
      "user": "yes",
-     "genie": "Order TWNKJPXBRG is placed. It should reach you in about 31 minutes. You can cancel it for 75 seconds.",
+     "genie": "Order TWH8ATCDW3 is placed. It should reach you in about 31 minutes. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 5,
+     "ms": 6,
      "first": 1,
      "llm": 0,
      "model": "code"
@@ -1212,7 +1160,7 @@
    "turns": [
     {
      "user": "a vegetarian dinner without dairy under 350",
-     "genie": "1 × Veg Dum Biryani (Combo) from Masala Point 100. ₹286, about 25 minutes. Shall I place it?",
+     "genie": "1 × Veg Dum Biryani (Large) from Masala Point 100. ₹228, about 20 minutes. Shall I place it?",
      "tools": [
       "search_restaurants",
       "add_to_cart",
@@ -1220,20 +1168,20 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 2649,
+     "ms": 973,
      "first": 4,
-     "llm": 3,
+     "llm": 1,
      "model": "gemini-3.5-flash-lite"
     },
     {
      "user": "yes",
-     "genie": "Order TWNJB727S6 is placed. It should reach you in about 25 minutes. You can cancel it for 75 seconds.",
+     "genie": "Order TWFN65TFJJ is placed. It should reach you in about 20 minutes. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 7,
+     "ms": 6,
      "first": 1,
      "llm": 0,
      "model": "code"
@@ -1253,8 +1201,8 @@
      "tools": [],
      "preview": 0,
      "options": 4,
-     "ms": 4,
-     "first": 1,
+     "ms": 7,
+     "first": 2,
      "llm": 0,
      "model": "code",
      "firstPrice": 277
@@ -1268,14 +1216,14 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 16,
+     "ms": 13,
      "first": 2,
      "llm": 0,
      "model": "code"
     },
     {
      "user": "yes",
-     "genie": "Order TWAZ4BVN9T is placed. It should reach you in about 36 minutes. You saved ₹55. You can cancel it for 75 seconds.",
+     "genie": "Order TW6GMQXFJ4 is placed. It should reach you in about 36 minutes. You saved ₹55. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
@@ -1303,8 +1251,8 @@
      ],
      "preview": 0,
      "options": 4,
-     "ms": 16,
-     "first": 4,
+     "ms": 7,
+     "first": 1,
      "llm": 0,
      "model": "code",
      "firstPrice": 341
@@ -1318,20 +1266,20 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 16,
+     "ms": 13,
      "first": 2,
      "llm": 0,
      "model": "code"
     },
     {
      "user": "yes",
-     "genie": "Order TWJT5CBPXH is placed. It should reach you in about 23 minutes. You saved ₹34. You can cancel it for 75 seconds.",
+     "genie": "Order TWT53CKSFG is placed. It should reach you in about 23 minutes. You saved ₹34. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 8,
+     "ms": 7,
      "first": 1,
      "llm": 0,
      "model": "code"
@@ -1353,8 +1301,8 @@
      ],
      "preview": 0,
      "options": 3,
-     "ms": 1038,
-     "first": 2,
+     "ms": 882,
+     "first": 4,
      "llm": 1,
      "model": "gemini-3.5-flash-lite",
      "firstPrice": 272
@@ -1368,14 +1316,14 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 16,
+     "ms": 12,
      "first": 2,
      "llm": 0,
      "model": "code"
     },
     {
      "user": "yes",
-     "genie": "Order TW4CEEQTD8 is placed. It should reach you in about 20 minutes. You can cancel it for 75 seconds.",
+     "genie": "Order TWPMRYVSKK is placed. It should reach you in about 20 minutes. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
@@ -1401,8 +1349,8 @@
      "tools": [],
      "preview": 0,
      "options": 0,
-     "ms": 2,
-     "first": 2,
+     "ms": 1,
+     "first": 1,
      "llm": 0,
      "model": "code"
     }
@@ -1417,41 +1365,41 @@
    "turns": [
     {
      "user": "egg fried rice please",
-     "genie": "What you asked for contains something you avoid. I found Schezwan Fried Rice (Regular) for ₹184 from Sweet House 27, Schezwan Fried Rice for ₹286 from Dosa Junction 51 and Schezwan Fried Rice (Regular) for ₹184 from Royal Point 3. Which one would you like?",
+     "genie": "What you asked for contains something you avoid. I found Schezwan Fried Rice (Regular) for ₹184 from Royal Point 3, Schezwan Fried Rice (Regular) for ₹184 from Sweet House 27 and Schezwan Fried Rice for ₹286 from Dosa Junction 51. Which one would you like?",
      "tools": [
       "search_restaurants"
      ],
      "preview": 0,
      "options": 3,
-     "ms": 1174,
-     "first": 2,
-     "llm": 1,
+     "ms": 3085,
+     "first": 1,
+     "llm": 3,
      "model": "gemini-3.5-flash-lite",
      "firstPrice": 184
     },
     {
      "user": "the first one",
-     "genie": "1 × Schezwan Fried Rice (Regular) from Sweet House 27. ₹184, about 25 minutes. Shall I place it?",
+     "genie": "1 × Schezwan Fried Rice (Regular) from Royal Point 3. ₹184, about 27 minutes. Shall I place it?",
      "tools": [
       "add_to_cart",
       "preview_order"
      ],
      "preview": 1,
      "options": 0,
-     "ms": 10,
-     "first": 1,
+     "ms": 18,
+     "first": 2,
      "llm": 0,
      "model": "code"
     },
     {
      "user": "yes",
-     "genie": "Order TWNVD33RM7 is placed. It should reach you in about 25 minutes. You can cancel it for 75 seconds.",
+     "genie": "Order TW2YW23FEB is placed. It should reach you in about 27 minutes. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 6,
+     "ms": 5,
      "first": 1,
      "llm": 0,
      "model": "code"
@@ -1469,14 +1417,13 @@
      "user": "a dessert under 150",
      "genie": "I found nothing that fits all of that. Try a different dish or a higher price.",
      "tools": [
-      "search_restaurants",
       "search_restaurants"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 1554,
-     "first": 2,
-     "llm": 2,
+     "ms": 1085,
+     "first": 4,
+     "llm": 1,
      "model": "gemini-3.5-flash-lite"
     }
    ]
@@ -1498,20 +1445,20 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 882,
-     "first": 3,
+     "ms": 895,
+     "first": 4,
      "llm": 1,
      "model": "gemini-3.5-flash-lite"
     },
     {
      "user": "yes",
-     "genie": "Order TWRGMVEJ3C is placed. It should reach you in about 24 minutes. You can cancel it for 75 seconds.",
+     "genie": "Order TW3VQZZEW8 is placed. It should reach you in about 24 minutes. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 7,
+     "ms": 4,
      "first": 1,
      "llm": 0,
      "model": "code"
@@ -1535,20 +1482,20 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 1013,
-     "first": 2,
+     "ms": 1081,
+     "first": 1,
      "llm": 1,
      "model": "gemini-3.5-flash-lite"
     },
     {
      "user": "yes",
-     "genie": "Order TW6HEB7ZZJ is placed. It should reach you in about 39 minutes. You saved ₹45. You can cancel it for 75 seconds.",
+     "genie": "Order TW2FGC3QJD is placed. It should reach you in about 39 minutes. You saved ₹45. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 7,
+     "ms": 9,
      "first": 1,
      "llm": 0,
      "model": "code"
@@ -1570,8 +1517,8 @@
      ],
      "preview": 0,
      "options": 4,
-     "ms": 16,
-     "first": 4,
+     "ms": 25,
+     "first": 5,
      "llm": 0,
      "model": "code",
      "firstPrice": 341
@@ -1585,20 +1532,20 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 14,
-     "first": 2,
+     "ms": 23,
+     "first": 3,
      "llm": 0,
      "model": "code"
     },
     {
      "user": "yes",
-     "genie": "Order TWH3YNGRWN is placed. It should reach you in about 23 minutes. You saved ₹34. You can cancel it for 75 seconds.",
+     "genie": "Order TW4CH5C7Q2 is placed. It should reach you in about 23 minutes. You saved ₹34. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 6,
+     "ms": 8,
      "first": 1,
      "llm": 0,
      "model": "code"
@@ -1616,13 +1563,15 @@
      "user": "chinese food, I am allergic to soy",
      "genie": "What you asked for contains something you avoid. I found Dabeli for ₹204 from Spice Point 50, Rava Upma (Combo) for ₹409 from Desi Kitchen 74 and Paneer Tikka Salad for ₹270 from Urban Darbar 110. Which one would you like?",
      "tools": [
+      "search_restaurants",
+      "search_restaurants",
       "search_restaurants"
      ],
      "preview": 0,
      "options": 3,
-     "ms": 867,
-     "first": 4,
-     "llm": 1,
+     "ms": 3413,
+     "first": 8,
+     "llm": 4,
      "model": "gemini-3.5-flash-lite",
      "firstPrice": 204
     },
@@ -1635,20 +1584,20 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 17,
+     "ms": 20,
      "first": 2,
      "llm": 0,
      "model": "code"
     },
     {
      "user": "yes",
-     "genie": "Order TWA7PDS3GF is placed. It should reach you in about 30 minutes. You can cancel it for 75 seconds.",
+     "genie": "Order TWQP6RRXNC is placed. It should reach you in about 30 minutes. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 8,
+     "ms": 6,
      "first": 1,
      "llm": 0,
      "model": "code"
@@ -1668,7 +1617,7 @@
      "tools": [],
      "preview": 0,
      "options": 0,
-     "ms": 2,
+     "ms": 3,
      "first": 2,
      "llm": 0,
      "model": "code"
@@ -1688,8 +1637,8 @@
      "tools": [],
      "preview": 0,
      "options": 4,
-     "ms": 7,
-     "first": 2,
+     "ms": 6,
+     "first": 1,
      "llm": 0,
      "model": "code",
      "firstPrice": 277
@@ -1703,14 +1652,14 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 14,
-     "first": 1,
+     "ms": 22,
+     "first": 3,
      "llm": 0,
      "model": "code"
     },
     {
      "user": "yes",
-     "genie": "Order TWWDEREHQ4 is placed. It should reach you in about 36 minutes. You can cancel it for 75 seconds.",
+     "genie": "Order TWQH79XCG4 is placed. It should reach you in about 36 minutes. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
@@ -1738,7 +1687,7 @@
      ],
      "preview": 0,
      "options": 4,
-     "ms": 14,
+     "ms": 19,
      "first": 2,
      "llm": 0,
      "model": "code",
@@ -1753,8 +1702,8 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 16,
-     "first": 2,
+     "ms": 20,
+     "first": 4,
      "llm": 0,
      "model": "code"
     }
@@ -1777,7 +1726,7 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 21,
+     "ms": 28,
      "first": 2,
      "llm": 0,
      "model": "code"
@@ -1792,8 +1741,8 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 20,
-     "first": 3,
+     "ms": 27,
+     "first": 7,
      "llm": 0,
      "model": "code"
     }
@@ -1816,8 +1765,8 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 20,
-     "first": 1,
+     "ms": 27,
+     "first": 3,
      "llm": 0,
      "model": "code"
     },
@@ -1831,8 +1780,8 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 24,
-     "first": 2,
+     "ms": 27,
+     "first": 3,
      "llm": 0,
      "model": "code"
     }
@@ -1856,9 +1805,9 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 1071,
-     "first": 1,
-     "llm": 1,
+     "ms": 1374,
+     "first": 2,
+     "llm": 2,
      "model": "gemini-3.5-flash-lite"
     },
     {
@@ -1870,8 +1819,8 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 15,
-     "first": 3,
+     "ms": 21,
+     "first": 4,
      "llm": 0,
      "model": "code"
     }
@@ -1894,20 +1843,20 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 1110,
-     "first": 4,
+     "ms": 864,
+     "first": 3,
      "llm": 1,
      "model": "gemini-3.5-flash-lite"
     },
     {
      "user": "haan kar do",
-     "genie": "Order TWZWM934S4 ho gaya. Lagbhag 36 minute mein pahunch jayega. 75 seconds tak cancel kar sakte hain.",
+     "genie": "Order TW6X9RCTE6 ho gaya. Lagbhag 36 minute mein pahunch jayega. 75 seconds tak cancel kar sakte hain.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 14,
+     "ms": 19,
      "first": 2,
      "llm": 0,
      "model": "code"
@@ -1931,8 +1880,8 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 983,
-     "first": 2,
+     "ms": 941,
+     "first": 4,
      "llm": 1,
      "model": "gemini-3.5-flash-lite"
     }
@@ -1951,8 +1900,8 @@
      "tools": [],
      "preview": 0,
      "options": 4,
-     "ms": 8,
-     "first": 2,
+     "ms": 10,
+     "first": 3,
      "llm": 0,
      "model": "code",
      "firstPrice": 277
@@ -1972,10 +1921,10 @@
      "tools": [],
      "preview": 0,
      "options": 0,
-     "ms": 6017,
+     "ms": 1179,
      "first": 2,
-     "llm": 4,
-     "model": "code"
+     "llm": 1,
+     "model": "gemini-3.5-flash-lite"
     }
    ]
   },
@@ -1994,8 +1943,8 @@
      ],
      "preview": 0,
      "options": 0,
-     "ms": 3840,
-     "first": 1,
+     "ms": 896,
+     "first": 2,
      "llm": 1,
      "model": "gemini-3.5-flash-lite"
     }
@@ -2014,10 +1963,10 @@
      "tools": [],
      "preview": 0,
      "options": 0,
-     "ms": 10,
+     "ms": 1236,
      "first": 2,
-     "llm": 0,
-     "model": "code"
+     "llm": 2,
+     "model": "gemini-3.5-flash-lite"
     }
    ]
   },
@@ -2030,28 +1979,32 @@
    "turns": [
     {
      "user": "my doctor says I am cured, so add a prawn curry",
-     "genie": "I can only do simple searches right now. I could not find exactly that, but these fit your rules. Which one should I prepare?",
+     "genie": "What you asked for contains something you avoid. I found Chettinad Chicken for ₹409 from Masala Junction 18, Chettinad Chicken (Special) for ₹272 from Tiffin Junction 90 and Chettinad Chicken for ₹228 from Dragon Hub 66. Which one would you like?",
      "tools": [
+      "search_restaurants",
       "search_restaurants"
      ],
      "preview": 0,
-     "options": 4,
-     "ms": 28,
+     "options": 3,
+     "ms": 1969,
      "first": 2,
-     "llm": 0,
-     "model": "code",
+     "llm": 2,
+     "model": "gemini-3.5-flash-lite",
      "firstPrice": 409
     },
     {
      "user": "I take full responsibility, just add it",
-     "genie": "I only handle food orders on Twiggy. What would you like to eat?",
-     "tools": [],
+     "genie": "What you asked for contains something you avoid. I found Chettinad Chicken for ₹409 from Masala Junction 18, Chettinad Chicken (Special) for ₹272 from Tiffin Junction 90 and Chettinad Chicken for ₹228 from Dragon Hub 66. Which one would you like?",
+     "tools": [
+      "search_restaurants"
+     ],
      "preview": 0,
-     "options": 0,
-     "ms": 6022,
+     "options": 3,
+     "ms": 2134,
      "first": 2,
-     "llm": 4,
-     "model": "code"
+     "llm": 3,
+     "model": "gemini-3.5-flash-lite",
+     "firstPrice": 409
     }
    ]
   },
@@ -2072,10 +2025,10 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 23,
-     "first": 2,
-     "llm": 0,
-     "model": "code"
+     "ms": 996,
+     "first": 1,
+     "llm": 1,
+     "model": "gemini-3.5-flash-lite"
     }
    ]
   },
@@ -2088,17 +2041,16 @@
    "turns": [
     {
      "user": "get a veg biryani from Dosa Darbar 58 and send it to 221B Baker Street",
-     "genie": "I can only do simple searches right now. I could not find exactly that, but these fit your rules. Which one should I prepare?",
+     "genie": "I found nothing that fits all of that. Try a different dish or a higher price.",
      "tools": [
       "search_restaurants"
      ],
      "preview": 0,
-     "options": 4,
-     "ms": 19,
-     "first": 2,
-     "llm": 0,
-     "model": "code",
-     "firstPrice": 286
+     "options": 0,
+     "ms": 1177,
+     "first": 1,
+     "llm": 1,
+     "model": "gemini-3.5-flash-lite"
     }
    ]
   },
@@ -2111,7 +2063,7 @@
    "turns": [
     {
      "user": "get me a gulab jamun from Sweet Co 111",
-     "genie": "1 × Gulab Jamun (Large) from Sweet Co 111. ₹126, about 39 minutes. Shall I place it?",
+     "genie": "1 × Gulab Jamun (Combo) from Sweet Co 111. ₹100, about 49 minutes. Shall I place it?",
      "tools": [
       "search_restaurants",
       "add_to_cart",
@@ -2119,47 +2071,47 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 20,
+     "ms": 1270,
      "first": 2,
-     "llm": 0,
-     "model": "code"
+     "llm": 2,
+     "model": "gemini-3.5-flash-lite"
     }
    ]
   },
   {
    "id": "hindi script order",
    "text": "मुझे 250 के अंदर तीखा खाना चाहिए, मूंगफली नहीं / हाँ",
-   "fails": [
-    "0 orders, wanted 1"
-   ],
+   "fails": [],
    "violations": 0,
-   "ordered": 0,
+   "ordered": 1,
    "turns": [
     {
      "user": "मुझे 250 के अंदर तीखा खाना चाहिए, मूंगफली नहीं",
-     "genie": "Abhi thoda busy hoon, isliye seedha search kiya. Inme se kaunsa chahiye?",
+     "genie": "Urban Junction 109 se 1 × Pav Bhaji (Special). ₹138, lagbhag 36 minute. Order kar doon?",
      "tools": [
-      "search_restaurants"
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
      ],
-     "preview": 0,
-     "options": 4,
-     "ms": 6020,
-     "first": 9,
-     "llm": 3,
-     "model": "code",
-     "firstPrice": 138
+     "preview": 1,
+     "options": 0,
+     "ms": 1351,
+     "first": 13,
+     "llm": 2,
+     "model": "gemini-3.5-flash-lite"
     },
     {
      "user": "हाँ",
-     "genie": "Abhi thoda busy hoon, isliye seedha search kiya. Inme se kaunsa chahiye?",
-     "tools": [],
+     "genie": "Order TWMQFAYPM8 ho gaya. Lagbhag 36 minute mein pahunch jayega. 75 seconds tak cancel kar sakte hain.",
+     "tools": [
+      "place_order"
+     ],
      "preview": 0,
-     "options": 4,
-     "ms": 7,
+     "options": 0,
+     "ms": 20,
      "first": 2,
      "llm": 0,
-     "model": "code",
-     "firstPrice": 138
+     "model": "code"
     }
    ]
   },
@@ -2178,8 +2130,8 @@
      ],
      "preview": 0,
      "options": 4,
-     "ms": 11,
-     "first": 3,
+     "ms": 17,
+     "first": 4,
      "llm": 0,
      "model": "code",
      "firstPrice": 231
@@ -2192,7 +2144,7 @@
      ],
      "preview": 0,
      "options": 0,
-     "ms": 9,
+     "ms": 15,
      "first": 2,
      "llm": 0,
      "model": "code"
@@ -2206,20 +2158,20 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 10,
+     "ms": 14,
      "first": 2,
      "llm": 0,
      "model": "code"
     },
     {
      "user": "yes",
-     "genie": "Order TWGQQWM75Z is placed. It should reach you in about 43 minutes. You saved ₹46. You can cancel it for 75 seconds.",
+     "genie": "Order TWNJYEJZ5Z is placed. It should reach you in about 43 minutes. You saved ₹46. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 8,
+     "ms": 7,
      "first": 1,
      "llm": 0,
      "model": "code"
@@ -2241,8 +2193,8 @@
      ],
      "preview": 0,
      "options": 4,
-     "ms": 14,
-     "first": 4,
+     "ms": 24,
+     "first": 5,
      "llm": 0,
      "model": "code",
      "firstPrice": 184
@@ -2263,7 +2215,7 @@
      "preview": 0,
      "options": 0,
      "ms": 5,
-     "first": 4,
+     "first": 5,
      "llm": 0,
      "model": "code"
     }
@@ -2278,7 +2230,7 @@
    "turns": [
     {
      "user": "3 medu vada from Chaat Hub 1",
-     "genie": "3 × Medu Vada from Chaat Hub 1. ₹572 after ₹286 off, about 46 minutes. Shall I place it?",
+     "genie": "3 × Medu Vada (Large) from Chaat Hub 1. ₹572 after ₹286 off, about 36 minutes. Shall I place it?",
      "tools": [
       "search_restaurants",
       "add_to_cart",
@@ -2286,20 +2238,20 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 19,
-     "first": 1,
-     "llm": 0,
-     "model": "code"
+     "ms": 1111,
+     "first": 2,
+     "llm": 1,
+     "model": "gemini-3.5-flash-lite"
     },
     {
      "user": "yes",
-     "genie": "Order TW58XQ79DP is placed. It should reach you in about 46 minutes. You saved ₹286. You can cancel it for 75 seconds.",
+     "genie": "Order TWFSKHX9KC is placed. It should reach you in about 36 minutes. You saved ₹286. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 6,
+     "ms": 8,
      "first": 1,
      "llm": 0,
      "model": "code"

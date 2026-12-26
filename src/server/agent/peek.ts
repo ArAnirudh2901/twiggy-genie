@@ -2,6 +2,7 @@ import { pinInCity } from '@/domain/geo'
 import { getRestaurant } from '@/domain/catalog'
 import { bill } from '@/domain/offers'
 import { stricter } from '@/domain/policy'
+import { tidy } from '@/domain/spelling'
 import { search, standIns, type DishHit, type SearchResult } from '@/domain/search'
 import type { City, Eater } from '@/domain/types'
 import { readUtterance, type Utterance } from '@/domain/utterance'
@@ -14,7 +15,7 @@ export function look(text: string, eater: Eater, limit?: number, dishesPerRestau
   const u = readUtterance(text), a = guessSearch(text, u, eater.city, false)
   if (!a) return null
   const result = search(under(eater, u), {
-    query: a.query as string, restaurantName: a.restaurant_name as string, cuisine: a.cuisine as never, course: a.course as never, lightOnly: a.light as boolean, minSpice: a.min_spice as number, maxSpice: a.max_spice as number,
+    query: a.query as string, restaurantName: a.restaurant_name as string, cuisine: a.cuisine as never, course: a.course as never, lightOnly: a.light as boolean, vegOnly: a.veg_only as boolean, minSpice: a.min_spice as number, maxSpice: a.max_spice as number,
     maxPrice: each(u), maxEtaMinutes: u.maxEta, limit, dishesPerRestaurant,
   })
   return { u, result }
@@ -23,7 +24,8 @@ export interface PeekDish { id: string; name: string; veg_type: string; restaura
 export interface Peek { understood: boolean; match: boolean; found: number; dishes: PeekDish[]; missing?: { food: string; cities: City[] } }
 const priced = (u: Utterance) => ({ dish: d, eta }: DishHit): PeekDish => { const quantity = Math.min(u.quantity ?? 1, 20), b = bill(d.restaurantId, [{ dish: d, qty: quantity }], { fifth: false }); return { id: d.id, name: d.name, veg_type: d.vegType, restaurant: getRestaurant(d.restaurantId)!.name, eta_minutes: eta, quantity, price: b.subtotal, to_pay: b.to_pay } }
 
-export function peek(text: string, city: City, count = 3): Peek {
+export function peek(typed: string, city: City, count = 3): Peek {
+  const text = tidy(typed)
   const eater: Eater = { city, diet: 'nonveg', allergens: [], location: pinInCity(city) }, missing = notHere(text, city)
   if (missing) {
     const u = readUtterance(text), near = standIns(under(eater, u), missing.food, { maxPrice: each(u), maxEtaMinutes: u.maxEta }, count - 1).filter(({ dish: d, eta }) => d.price <= (each(u) || Infinity) && eta <= (u.maxEta || Infinity))

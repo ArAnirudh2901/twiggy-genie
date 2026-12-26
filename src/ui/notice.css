@@ -1,0 +1,7 @@
+.cookie-note { display: none; }
+html[data-choice=ask] .cookie-note { position: fixed; z-index: 30; right: max(1rem, env(safe-area-inset-right)); bottom: max(1rem, env(safe-area-inset-bottom)); display: grid; gap: .75rem; width: min(27rem, calc(100vw - 2rem)); padding: 1rem 1.125rem 1.125rem; background: var(--plate); color: var(--ink); border: 2px solid var(--ink); border-radius: 16px; animation: note-in .32s var(--ease) backwards; }
+.cookie-note p { font-size: .9375rem; line-height: 1.45; } .cookie-note a { color: inherit; font-weight: 600; text-underline-offset: 3px; } .cookie-note div { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; } .cookie-note .btn { justify-content: center; padding-inline: .5rem; border-color: var(--ink); }
+@keyframes note-in { from { transform: translateY(1rem); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { html[data-choice=ask] .cookie-note { animation: none; } }
+@media (max-width: 480px) { html[data-choice=ask] .cookie-note { right: .5rem; bottom: max(.5rem, env(safe-area-inset-bottom)); width: calc(100vw - 1rem); gap: .5rem; padding: .75rem .875rem .875rem; } .cookie-note p { font-size: .875rem; } }
+@media print { html[data-choice=ask] .cookie-note { display: none; } }

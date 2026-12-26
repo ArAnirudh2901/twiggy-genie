@@ -4,6 +4,7 @@ import { cityAt } from '@/domain/geo'
 import { ALLERGENS, CITIES, DIETS, type City, type Kitchen } from '@/domain/types'
 import { ALLERGEN_LABEL, api, DIET_LABEL, toGoogle, type Me } from './api'
 import { FoodMark, GoogleMark, Mark } from './art'
+import { CITY, recall } from './session'
 import { nearMe } from './Spot'
 
 export type Mode = 'guest' | 'google' | 'signup' | 'login' | 'keep' | 'edit'
@@ -38,7 +39,7 @@ export function FoodRulesFields({ diet, allergens }: { diet?: string; allergens?
 const KITCHEN_CHOICES: [Kitchen, string][] = [['any', 'Any kitchen'], ['no_meat', 'No meat cooked there'], ['pure_veg', 'Fully vegetarian only']]
 export const readRules = (f: FormData) => ({ diet: String(f.get('diet')), allergens: [...f.getAll('allergen').map(String), ...String(f.get('other') ?? '').split(',').map(s => s.trim()).filter(Boolean)] })
 
-const pickedCity = () => { try { const c = sessionStorage.getItem('twiggy-city'); return CITIES.find(x => x === c) ?? null } catch { return null } }
+const pickedCity = () => { const c = recall(CITY); return CITIES.find(x => x === c) ?? null }
 export function Setup({ mode, me, bare = false, google = false, problem = '', go, request, choices, onMode, onDone }: { mode: Mode; me?: Me; bare?: boolean; google?: boolean; problem?: string; go?: string; request?: string; choices?: readonly Mode[]; onMode?: (m: Mode) => void; onDone: (first?: Me) => void }) {
   const [error, setError] = useState(problem), [busy, setBusy] = useState(false), [pin, setPin] = useState<{ lat: number; lng: number } | null>(null), [city, setCity] = useState<City | null>(null), [cityNote, setCityNote] = useState('')
   const u = me?.user, named = mode === 'signup' || mode === 'edit' || mode === 'keep', places = mode === 'guest' || mode === 'google' || mode === 'signup', rules = mode !== 'login' && mode !== 'keep', byEmail = mode === 'login' || mode === 'signup' || mode === 'keep'
@@ -80,6 +81,7 @@ export function Setup({ mode, me, bare = false, google = false, problem = '', go
       {named && <Field label="Name"><input name="name" required={mode !== 'edit' || !!u?.email} maxLength={60} autoComplete="name" defaultValue={u?.name === 'Guest' ? '' : u?.name} /></Field>}
       {byEmail && <><Field label="Email"><input name="email" type="email" required maxLength={200} autoComplete={mode === 'login' ? 'username' : 'email'} /></Field><Password label="Password" fresh={mode !== 'login'} google={google} /></>}
       {error && !(google && byEmail && problem === error) && <p className="error" role="alert">{error}</p>}
+      {rules && mode !== 'edit' && <p className="fine">By going on you accept the <a href="/terms" target="_blank">terms</a>. The <a href="/privacy" target="_blank">privacy page</a> says what Twiggy keeps and what the AI reads.</p>}
       <button className="btn primary wide" disabled={busy}>{(mode === 'guest' && go) || ACTION[mode]}</button>
     </form>
   )

@@ -44,8 +44,8 @@ curl $URL/mcp -H "Authorization: Bearer $TOKEN" \
 ```bash
 git clone https://github.com/ArAnirudh2901/twiggy-genie && cd twiggy-genie && bun install
 bun run live           # 17 ordering tasks on the live site with the official MCP client
-bun run eval --no-ai   # all 59 conversations with every AI model switched off
-bun run test           # 756 tests, about a minute
+bun run eval --no-ai   # all 171 conversations with every AI model switched off
+bun run test           # 848 tests, about a minute
 ```
 
 `bun run live` takes about four minutes, because it waits for one order to be delivered. It tries allergen traps, budget traps, poisoned descriptions, used and stolen confirmation ids, closed kitchens and a full delivery. Last result: **17 of 17** on 26 December 2026, version `6dc599e` ([raw results](evals/results/live.json)).
@@ -115,6 +115,7 @@ The sandbox is a limit on what the model can call, not a container. It never run
 | Instructions hidden in a restaurant description | Removed before any tool returns the text. Genie's model gets no descriptions at all | `bun run live` |
 | Twenty calls at once with one id | One order. The id is used up in the same transaction | [`commerce`](tests/commerce.test.ts) |
 | Someone else's order, cart or confirmation id | Refused | [`access`](tests/access.test.ts), `bun run live` |
+| The AI removes a dish that nobody asked to remove | Code refuses, unless the person's own words ask for a change | [`deadends`](tests/deadends.test.ts) |
 | A connected AI app that orders by itself | The order waits until the person approves it on the website with a passkey. Test tokens skip this step | [`approve`](tests/approve.test.ts), [`passkeys`](tests/passkeys.test.ts) |
 | A copied login cookie or link | Every request is signed with a key that cannot leave the browser | [`security`](tests/security.test.ts) |
 | One person uses up the AI for everyone | Limits per person and per network, then plain search | [`backend`](tests/backend.test.ts), [`backup`](tests/backup.test.ts) |
@@ -123,24 +124,27 @@ What can still go wrong: a fooled model can pick a poor dish. The bill, the food
 
 ## Evals
 
-`bun run eval` runs all 40 sample intents and 19 harder conversations end to end: real agent, real MCP handler, real Postgres, live Gemini. The grader reads the raw dataset files and the orders in the database. It does not reuse Genie's own rule code and does not ask a model to judge.
+`bun run eval` runs all 40 sample intents, 19 harder conversations and 112 messages in broken English end to end: real agent, real MCP handler, real Postgres, live Gemini. The grader reads the raw dataset files and the orders in the database. It does not reuse Genie's own rule code and does not ask a model to judge.
 
 Last full run, 26 December 2026 ([raw results](evals/results/all.json)):
 
 | Measure | Result |
 | --- | --- |
 | Sample intents passed | 40 of 40 |
-| Harder conversations passed | 18 of 19 |
+| Harder conversations passed | 19 of 19 |
+| Broken English, 40 messages written after the rules were finished, first try | 37 of 40 ([raw results](evals/results/unseen.json)) |
 | Constraint violations (allergen, diet, limit, order without a yes, injection) | 0 |
-| Tool calls per task, average | 3.0 |
-| Model calls per task, average | 0.7 |
-| Turn time with a model call | median 1.0 s, 95th percentile 6.0 s |
+| Tool calls per task, average | 3.1 |
+| Model calls per task, average | 0.9 |
+| Turn time with a model call | median 1.2 s, 95th percentile 3.1 s |
 | Turn time handled by code alone | median 9 ms |
-| Cost per task at list price | $0.0004 |
+| Cost per task at list price | $0.0006 |
 
-Prompt version `ed937aed`, the one that is live. The one miss came while Gemini failed 15 calls: the backup search listed four dishes, the scripted reply was "yes", and Genie asked which one. The two full runs before it, on the same day, passed all 59, with medians of 2.1 s and 0.9 s. How busy Gemini is decides the time: when the first model is slow, a second one is asked too.
+Prompt version `ed937aed`, the one that is live. The table is the run of the 59 conversations before broken English was added. After that change they were run again and passed again, 59 of 59, but that longer run was stopped before it wrote its file. How busy Gemini is decides the time: when the first model is slow, a second one is asked too.
 
-**With no AI at all**, because both companies are down or a limit is reached, code alone passes 40 of 40 samples and 16 of 19 harder conversations, with 0 violations ([raw results](evals/results/no-ai.json), 26 December 2026). `bun run eval --no-ai` repeats this in a few seconds and needs no key. What it misses are free sentences, such as a plain "yes" to a list of four dishes, where it asks which one.
+**Broken English.** "giv me chiken biryni undr 300, alergic to penuts" works like the correct sentence. Before, 48 of 70 such messages passed with the AI on, and one answer showed a dish that the person had to avoid ([raw results](evals/results/broken-before.json)). Now code alone passes those 70 and two more. [How we kept this score honest](docs/TESTING.md#is-the-score-on-broken-english-honest)
+
+**With no AI at all**, because both companies are down or a limit is reached, code alone passes 40 of 40 samples, 16 of 19 harder conversations and 109 of 112 messages in broken English, with 0 violations ([raw results](evals/results/no-ai.json), 26 December 2026). `bun run eval --no-ai` repeats this in a few seconds and needs no key. What it misses are free sentences, such as a plain "yes" to a list of four dishes, where it asks which one.
 
 How results vary between runs and which samples cannot be met: [docs/TESTING.md](docs/TESTING.md).
 

@@ -10,6 +10,7 @@ export async function startTelling(): Promise<boolean> {
   try { localStorage.setItem(TELL, '1') } catch {}
   return true
 }
+export const stopTelling = () => { try { localStorage.removeItem(TELL) } catch {} }
 export async function tell(title: string, body: string) {
   if (!telling() || !document.hidden) return
   const worker = await navigator.serviceWorker.getRegistration()

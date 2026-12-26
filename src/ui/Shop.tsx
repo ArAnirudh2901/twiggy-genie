@@ -1,9 +1,10 @@
 'use client'
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { Fragment, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { shelfPath, shelfWord, SHELVES } from '@/domain/shelves'
 import type { City } from '@/domain/types'
 import type { CartView } from '@/server/commerce'
 import type { PlanDay } from '@/server/plan'
+import { SmallPrint } from './SmallPrint'
 import { dishName, dishSize, rupees, type Me, type Verdict } from './api'
 import { ClockIcon, FoodMark, HeartIcon, Katori, MinusIcon, PlusIcon, Spice, Thinking } from './art'
 import { fetchMenu, type Item, type Kitchen, type Menu } from './menu'
@@ -26,7 +27,7 @@ export function Shop({ me, cart, city, menuKey, path, onSet, onAsk, onCity, onAg
   me: Me | null; cart: CartView | null; city: ReactNode; menuKey: string; path?: string; top?: ReactNode; children?: ReactNode
   onSet: (d: DishPick, quantity: number) => Promise<string>; onAsk: (text: string) => void; onCity?: (c: City) => void; onAgain?: (id: string) => Promise<string>; onTaste?: (dish: string, verdict: Verdict | null) => Promise<void>; onPlan?: (p: PlanDay[]) => void; onTonight?: (d: PlanDay) => void
 }) {
-  const [menu, setMenu] = useState<Menu | null>(null), [error, setError] = useState(''), [q, setQ] = useState(''), [aisle, setAisle] = useState(() => aisleHere()), [sort, setSort] = useState<Sort>('best'), [on, setOn] = useState<string[]>([]), [kind, setKind] = useState<Kitchen['kitchen']>('any')
+  const [menu, setMenu] = useState<Menu | null>(null), [error, setError] = useState(''), [typed, setQ] = useState(''), q = useDeferredValue(typed), [aisle, setAisle] = useState(() => aisleHere()), [sort, setSort] = useState<Sort>('best'), [on, setOn] = useState<string[]>([]), [kind, setKind] = useState<Kitchen['kitchen']>('any')
   const [open, setOpen] = useState<string[]>([]), [limit, setLimit] = useState({ of: '', n: PAGE }), [busy, setBusy] = useState(''), [note, setNote] = useState(''), [refused, setRefused] = useState<{ id: string; message: string } | null>(null)
   const wide = useSyncExternalStore(watchWide, () => matchMedia(WIDE).matches, () => true), few = wide ? 6 : 3
   const load = useCallback(() => {
@@ -107,7 +108,7 @@ export function Shop({ me, cart, city, menuKey, path, onSet, onAsk, onCity, onAg
         <div className="hello"><h1>Open now in {city}</h1>{me && !incognito && !!me.user.email && <p>{me.stats.saved > 0 && <>You have saved <b>{rupees(me.stats.saved)}</b> so far. </>}{left === 1 ? <>Your next order gets <b>₹75 off</b> from ₹199.</> : <>{left - 1} more {left === 2 ? 'order' : 'orders'}, then ₹75 off the one after.</>}</p>}{!me?.user.pinned && <p>Times are from the city centre until you add your address.</p>}</div>
         {top}
         <div className="filters">
-          <div className="seek"><label><span className="sr">Search dishes, kitchens or cuisines</span><input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Search the menu" maxLength={60} /></label><label><span className="sr">Sort dishes</span><select value={sort} onChange={e => setSort(e.target.value as Sort)}>{(Object.keys(SORTS) as Sort[]).map(s => <option key={s} value={s}>{SORTS[s][0]}</option>)}</select></label></div>
+          <div className="seek"><label><span className="sr">Search dishes, kitchens or cuisines</span><input type="search" value={typed} onChange={e => setQ(e.target.value)} placeholder="Search the menu" maxLength={60} /></label><label><span className="sr">Sort dishes</span><select value={sort} onChange={e => setSort(e.target.value as Sort)}>{(Object.keys(SORTS) as Sort[]).map(s => <option key={s} value={s}>{SORTS[s][0]}</option>)}</select></label></div>
           <div className="chips" role="group" aria-label="Filters">
             {(['pure_veg', 'no_meat'] as const).map(k => <button key={k} className="chip" aria-pressed={kind === k} onClick={() => setKind(kind === k ? 'any' : k)}>{k === 'pure_veg' ? 'Pure veg kitchens' : 'No-meat kitchens'}</button>)}
             {!!loved?.length && <button className="chip" aria-pressed={on.includes(LOVED)} onClick={() => flip(LOVED)}>{LOVED}</button>}
@@ -115,7 +116,7 @@ export function Shop({ me, cart, city, menuKey, path, onSet, onAsk, onCity, onAg
           </div>
         </div>
         {aisles.length > 1 && <div ref={strip} className="aisles" role="group" aria-label="Kinds of food">{aisles.map(s => <button key={s.name} aria-pressed={aisle === s.name} onClick={() => walk(aisle === s.name ? '' : s.name)}><Katori name={s.picture} size={56} /><span>{s.name}</span></button>)}</div>}
-        {!narrowed && past.length > 0 && onAgain && <section className="again" aria-label="Order again"><h2>Order again</h2><ul>{past.map(o => <li key={o.order_id}><button disabled={busy === o.order_id} onClick={() => void again(o.order_id)}><Katori name={o.items[0]!.name} size={46} /><span><b>{o.items.map(i => `${i.quantity > 1 ? `${i.quantity} × ` : ''}${dishName(i.name)}`).join(', ')}</b><small>{o.restaurant.name}, {rupees(o.total)} last time</small></span></button></li>)}</ul></section>}
+        {!narrowed && menu && past.length > 0 && onAgain && <section className="again" aria-label="Order again"><h2>Order again</h2><ul>{past.map(o => <li key={o.order_id}><button disabled={busy === o.order_id} onClick={() => void again(o.order_id)}><Katori name={o.items[0]!.name} size={46} /><span><b>{o.items.map(i => `${i.quantity > 1 ? `${i.quantity} × ` : ''}${dishName(i.name)}`).join(', ')}</b><small>{o.restaurant.name}, {rupees(o.total)} last time</small></span></button></li>)}</ul></section>}
         {planned && week}
         <p className="sr" role="status">{note || (menu ? (flat ? `${dishes.length} dishes` : `${kitchens.length} kitchens`) : '')}</p>
         {error ? <div className="none"><p className="error" role="alert">{error}</p><button className="btn quiet" onClick={load}>Try again</button></div> : !menu ? <Thinking label="Checking kitchens" />
@@ -136,6 +137,7 @@ export function Shop({ me, cart, city, menuKey, path, onSet, onAsk, onCity, onAg
             </Fragment>
           ) })}
         {me && menu && menu.hidden > 0 && <p className="fine">{menu.hidden} dishes are hidden because they break your food rules.</p>}
+        <SmallPrint />
       </div>
       <div className="dock">{children}</div>
     </main>

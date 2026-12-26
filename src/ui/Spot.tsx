@@ -5,17 +5,17 @@ import { CITIES, type City } from '@/domain/types'
 import type { Area } from '@/server/area'
 import { api } from './api'
 import { PinIcon } from './art'
-import { keep, kept, NO_SPOT } from './session'
+import { NO_SPOT, recall, remember } from './session'
 
 export interface Spot { lat: number; lng: number; name: string; house?: string; address?: string }
 export const whereAmI = () => new Promise<{ lat: number; lng: number; accuracy: number }>((ok, no) => {
   if (!navigator.geolocation) return no(new Error('This browser cannot share a location.'))
-  navigator.geolocation.getCurrentPosition(p => { keep(NO_SPOT, null); ok({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy }) }, e => { if (e.code === 1) keep(NO_SPOT, '1'); no(new Error(e.code === 1 ? 'Location is blocked for this site.' : 'Your location could not be found.')) }, { timeout: 10_000, maximumAge: 60_000, enableHighAccuracy: true })
+  navigator.geolocation.getCurrentPosition(p => { remember(NO_SPOT, null); ok({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy }) }, e => { if (e.code === 1) remember(NO_SPOT, '1'); no(new Error(e.code === 1 ? 'Location is blocked for this site.' : 'Your location could not be found.')) }, { timeout: 10_000, maximumAge: 60_000, enableHighAccuracy: true })
 })
 /** For asking without a tap. Safari locks the whole page behind its question, so it is not asked again after a "no" or when the city is known. */
 export const nearMe = async (known = false) => {
   const may = await navigator.permissions?.query({ name: 'geolocation' }).catch(() => null)
-  if (may?.state !== 'granted' && (known || kept(NO_SPOT))) throw new Error('Location is off for this visit.')
+  if (may?.state !== 'granted' && (known || recall(NO_SPOT))) throw new Error('Location is off for this visit.')
   return whereAmI()
 }
 export function SpotPicker({ city, auto, spot, onSpot }: { city: string; auto: boolean; spot: Spot | null; onSpot: (s: Spot | null) => void }) {

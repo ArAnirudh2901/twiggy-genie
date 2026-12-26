@@ -18,6 +18,16 @@ Some samples cannot be met as written. No open kitchen in Pune sells paneer biry
 - **"All restaurants are closed."** Search counted closed kitchens before checking whether they sold the dish, so the model blamed opening hours. It now reports the true reason.
 - **"Raise the limit to ₹515?" "OK, up to 600."** Genie understood only yes or no there. It read the 600 as a price for each dish, kept the old limit and answered with help text. Found by chatting on the live site. An amount, a time, "no limit" and "only one" now answer that question in code, in English and Hinglish, and words that nobody understands repeat the question.
 - **Apps waited 60 seconds for nothing.** The live error log showed 35 `/mcp` calls in a day that ran into Vercel's time limit. The server announced that its tool list may change, so newer MCP clients opened a stream to wait for that. The list never changes. The server now says so and refuses such a stream at once, with a test that uses the official client. Before the change such a stream on the live site ended after 60.2 seconds.
+- **"No exact match", with both dishes in the list.** For "I want a paneer biryani or ek masala dosa" the word "or" was dropped, so search looked for one dish that is a paneer biryani and a masala dosa. Each food is now matched by itself, and Genie offers the best of each without an AI call. When two foods are wanted and no single kitchen sells both, MCP search says so.
+- **The AI emptied one dish and left the rest.** The site calls the cart a tiffin, but only "empty my cart" was understood by code. "Empty my tiffin" went to the AI, which removed one dish of three, and in the next message it removed another without being asked. Every name for the cart now works in English, Hinglish and Hindi, and code stops the AI from removing or reducing a dish when the person did not ask for a change.
+- **The food rules changed their layout.** Only after coming from the landing page: its stylesheet stays loaded, and it used the same class name as the buttons in the app. The names are now separate, and a test compares every landing style with the names used in the app.
+
+- **Broken English was read by the AI only.** "I am alergic to penuts" got the answer that no kitchen has peanut, and "biryani egg no" showed egg biryani. We wrote 70 messages the way people really type: wrong spelling, SMS words, joined words, wrong word order. 48 passed with the AI on, and about 30 with code alone. A small speller now repairs the words that code reads, the rules know more ways to state a limit or an allergy, and the chat keeps what the person typed. A repaired word can start a search but never counts as a yes: "yse" and "confrim" show the bill again.
+- **"Veg biryani" showed chicken first.** For someone who eats everything the word "veg" was dropped from the search. It now limits the search to vegetarian dishes.
+
+### Is the score on broken English honest?
+
+The first 72 messages were used to write the rules, so passing them proves little. After the rules were finished we wrote 40 new ones. On the first try 37 of 40 passed with the AI and 24 of 40 with code alone, and no answer broke a diet, an allergy or a limit with the AI on. Code alone did miss two food rules there, "with out eggs" and "we no eat meat", so those rules were added and code alone now passes 37. No score means that every sentence is understood. When Genie does not understand, it asks, and the bill always comes before an order.
 
 ## Browsers
 
@@ -42,6 +52,7 @@ Measured on a laptop with the database on the same machine, so the network time 
 | MCP over HTTP, 200 calls from 20 users at once, 95th percentile | 50 ms | 126, 54, 47 and 44 ms in four runs with the built-in database, so the first two miss. 28, 27, 27 and 28 ms with Postgres 18 |
 | First visible response from Genie, median, without network time | 300 ms | 3 ms (what it is checking, not the answer) |
 | Model calls in one turn | 3 at most | 3 or fewer in 115 of 118 turns, 4 in the other three, when Gemini was slow and a second model was asked as well |
+| Typing in the menu search, 116 dishes, one key press, 95th percentile | 50 ms | 29 ms (was 65 ms) |
 | Web fonts on the landing page | 100 KB | 66 KB (was 489 KB) |
 | Size of the largest server function | 10 MB | 4.4 MB (was 25 MB) |
 

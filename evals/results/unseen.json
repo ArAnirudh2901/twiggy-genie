@@ -1,0 +1,1659 @@
+{
+ "summary": {
+  "date": "2026-12-26T10:43:03.362Z",
+  "prompt": "ed937aed",
+  "models": [
+   "gemini-3.5-flash-lite",
+   "gemini-3.1-flash-lite",
+   "gemini-3.8-flash",
+   "gemini-4-hydrogen"
+  ],
+  "used": {
+   "gemini-3.5-flash-lite": 23,
+   "code": 17,
+   "gemini-3.1-flash-lite": 12
+  },
+  "samples": "0/0",
+  "extras": "0/0",
+  "broken_english": "0/0",
+  "broken_unseen": "37/40",
+  "constraint_violations": 0,
+  "backup_answers": 1,
+  "failed_model_calls": 5,
+  "avg_tool_calls_per_task": 2.9,
+  "avg_llm_calls_per_task": 1.9,
+  "turn_ms": {
+   "with_model_p50": 1877,
+   "with_model_p95": 6246,
+   "code_only_p50": 20
+  },
+  "first_event_ms_p50": 2,
+  "usd_per_task_at_list_price": 0.00103,
+  "seconds": 145
+ },
+ "failures": [
+  {
+   "id": "send me the paner biriyani two",
+   "text": "send me the paner biriyani two",
+   "fails": [
+    "amount is [1]"
+   ],
+   "violations": 0,
+   "ordered": 0,
+   "turns": [
+    {
+     "user": "send me the paner biriyani two",
+     "genie": "1 × Paneer Biryani (Special) from Tiffin Express 76. ₹309 after ₹34 off, about 22 minutes. Shall I place it?",
+     "tools": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ],
+     "preview": 1,
+     "options": 0,
+     "ms": 25,
+     "first": 2,
+     "llm": 0,
+     "model": "code",
+     "cards": [
+      {
+       "id": "D1892",
+       "qty": 1,
+       "eta": 22
+      }
+     ]
+    }
+   ],
+   "userId": "20aa556b-8b0c-4462-be51-bc3d2fa5ddbe"
+  },
+  {
+   "id": "dosa or biriani anything ok",
+   "text": "dosa or biriani anything ok",
+   "fails": [
+    "no Biryani: Masala Dosa (Large)"
+   ],
+   "violations": 0,
+   "ordered": 0,
+   "turns": [
+    {
+     "user": "dosa or biriani anything ok",
+     "genie": "1 × Masala Dosa (Large) from Dosa Darbar 58. ₹272, about 38 minutes. Shall I place it?",
+     "tools": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ],
+     "preview": 1,
+     "options": 0,
+     "ms": 2755,
+     "first": 2,
+     "llm": 3,
+     "model": "gemini-3.5-flash-lite",
+     "cards": [
+      {
+       "id": "D1433",
+       "qty": 1,
+       "eta": 38
+      }
+     ]
+    }
+   ],
+   "userId": "3e5265cd-2366-4697-a6fc-599e365ca25e"
+  },
+  {
+   "id": "show me crat",
+   "text": "show me crat",
+   "fails": [
+    "said: I found nothing that fits all of that. Try a different dish or a higher price."
+   ],
+   "violations": 0,
+   "ordered": 0,
+   "turns": [
+    {
+     "user": "veg dum biryani",
+     "genie": "1 × Veg Dum Biryani from Urban Express 28. ₹307 after ₹34 off, about 44 minutes. Shall I place it?",
+     "tools": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ],
+     "preview": 1,
+     "options": 0,
+     "ms": 20,
+     "first": 2,
+     "llm": 0,
+     "model": "code",
+     "cards": [
+      {
+       "id": "D0677",
+       "qty": 1,
+       "eta": 44
+      }
+     ]
+    },
+    {
+     "user": "show me crat",
+     "genie": "I found nothing that fits all of that. Try a different dish or a higher price.",
+     "tools": [],
+     "preview": 0,
+     "options": 0,
+     "ms": 1105,
+     "first": 2,
+     "llm": 1,
+     "model": "gemini-3.1-flash-lite",
+     "cards": []
+    }
+   ],
+   "userId": "1c89513b-2f6c-4c93-8139-d94500b50118"
+  }
+ ],
+ "rows": [
+  {
+   "id": "plese i wantd one mutton biriani",
+   "text": "plese i wantd one mutton biriani",
+   "fails": [],
+   "violations": 0,
+   "ordered": 0,
+   "turns": [
+    {
+     "user": "plese i wantd one mutton biriani",
+     "genie": "1 × Mutton Biryani (Special) from Tiffin Express 76. ₹309 after ₹34 off, about 27 minutes. Shall I place it?",
+     "tools": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ],
+     "preview": 1,
+     "options": 0,
+     "ms": 1757,
+     "first": 7,
+     "llm": 2,
+     "model": "gemini-3.5-flash-lite",
+     "cards": [
+      {
+       "id": "D1894",
+       "qty": 1,
+       "eta": 27
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "any thing spicey n cheep",
+   "text": "any thing spicey n cheep",
+   "fails": [],
+   "violations": 0,
+   "ordered": 0,
+   "turns": [
+    {
+     "user": "any thing spicey n cheep",
+     "genie": "1 × Veg Dum Biryani (Large) from Masala Point 100. ₹228, about 20 minutes. Shall I place it?",
+     "tools": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ],
+     "preview": 1,
+     "options": 0,
+     "ms": 1154,
+     "first": 3,
+     "llm": 1,
+     "model": "gemini-3.5-flash-lite",
+     "cards": [
+      {
+       "id": "D2484",
+       "qty": 1,
+       "eta": 20
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "dose with chatni",
+   "text": "dose with chatni",
+   "fails": [],
+   "violations": 0,
+   "ordered": 0,
+   "turns": [
+    {
+     "user": "dose with chatni",
+     "genie": "1 × Masala Dosa (Large) from Dosa Darbar 58. ₹272, about 38 minutes. Shall I place it?",
+     "tools": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ],
+     "preview": 1,
+     "options": 0,
+     "ms": 2614,
+     "first": 2,
+     "llm": 4,
+     "model": "gemini-3.5-flash-lite",
+     "cards": [
+      {
+       "id": "D1433",
+       "qty": 1,
+       "eta": 38
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "idlly sambhar 1 plate snd fast",
+   "text": "idlly sambhar 1 plate snd fast",
+   "fails": [],
+   "violations": 0,
+   "ordered": 0,
+   "turns": [
+    {
+     "user": "idlly sambhar 1 plate snd fast",
+     "genie": "1 × Idli Sambar (Special) from Chaat Darbar 34. ₹184, about 30 minutes. Shall I place it?",
+     "tools": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ],
+     "preview": 1,
+     "options": 0,
+     "ms": 848,
+     "first": 1,
+     "llm": 1,
+     "model": "gemini-3.5-flash-lite",
+     "cards": [
+      {
+       "id": "D0836",
+       "qty": 1,
+       "eta": 30
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "chiken dish 1 dedo bhaiya",
+   "text": "chiken dish 1 dedo bhaiya",
+   "fails": [],
+   "violations": 0,
+   "ordered": 0,
+   "turns": [
+    {
+     "user": "chiken dish 1 dedo bhaiya",
+     "genie": "1 × Hyderabadi Chicken Biryani (Combo) from Tiffin Express 76. ₹286, about 24 minutes. Shall I place it?",
+     "tools": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ],
+     "preview": 1,
+     "options": 0,
+     "ms": 1319,
+     "first": 2,
+     "llm": 2,
+     "model": "gemini-3.5-flash-lite",
+     "cards": [
+      {
+       "id": "D1898",
+       "qty": 1,
+       "eta": 24
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "send me the paner biriyani two",
+   "text": "send me the paner biriyani two",
+   "fails": [
+    "amount is [1]"
+   ],
+   "violations": 0,
+   "ordered": 0,
+   "turns": [
+    {
+     "user": "send me the paner biriyani two",
+     "genie": "1 × Paneer Biryani (Special) from Tiffin Express 76. ₹309 after ₹34 off, about 22 minutes. Shall I place it?",
+     "tools": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ],
+     "preview": 1,
+     "options": 0,
+     "ms": 25,
+     "first": 2,
+     "llm": 0,
+     "model": "code",
+     "cards": [
+      {
+       "id": "D1892",
+       "qty": 1,
+       "eta": 22
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "want fish food tody",
+   "text": "want fish food tody",
+   "fails": [],
+   "violations": 0,
+   "ordered": 0,
+   "turns": [
+    {
+     "user": "want fish food tody",
+     "genie": "1 × Fish Fry (Special) from Sweet Express 40. ₹288 after ₹31 off, about 34 minutes. Shall I place it?",
+     "tools": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ],
+     "preview": 1,
+     "options": 0,
+     "ms": 1172,
+     "first": 2,
+     "llm": 1,
+     "model": "gemini-3.5-flash-lite",
+     "cards": [
+      {
+       "id": "D0990",
+       "qty": 1,
+       "eta": 34
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "giv any vej food",
+   "text": "giv any vej food",
+   "fails": [],
+   "violations": 0,
+   "ordered": 0,
+   "turns": [
+    {
+     "user": "giv any vej food",
+     "genie": "These fit what you asked for. Which dish would you like?",
+     "tools": [
+      "search_restaurants"
+     ],
+     "preview": 0,
+     "options": 4,
+     "ms": 12,
+     "first": 4,
+     "llm": 0,
+     "model": "code",
+     "cards": [
+      {
+       "id": "D1892",
+       "qty": 1,
+       "eta": 22
+      },
+      {
+       "id": "D2493",
+       "qty": 1,
+       "eta": 20
+      },
+      {
+       "id": "D0229",
+       "qty": 1,
+       "eta": 31
+      },
+      {
+       "id": "D0997",
+       "qty": 1,
+       "eta": 37
+      }
+     ],
+     "firstPrice": 343
+    }
+   ]
+  },
+  {
+   "id": "my money only 180 rupees plz dosa",
+   "text": "my money only 180 rupees plz dosa",
+   "fails": [],
+   "violations": 0,
+   "ordered": 0,
+   "turns": [
+    {
+     "user": "my money only 180 rupees plz dosa",
+     "genie": "Nothing like that costs ₹180 or less. These are the cheapest. Which one should I prepare?",
+     "tools": [
+      "search_restaurants"
+     ],
+     "preview": 0,
+     "options": 4,
+     "ms": 40,
+     "first": 6,
+     "llm": 0,
+     "model": "code",
+     "cards": [
+      {
+       "id": "D0827",
+       "qty": 1,
+       "eta": 28
+      },
+      {
+       "id": "D2042",
+       "qty": 1,
+       "eta": 52
+      },
+      {
+       "id": "D1433",
+       "qty": 1,
+       "eta": 38
+      },
+      {
+       "id": "D1578",
+       "qty": 1,
+       "eta": 40
+      }
+     ],
+     "firstPrice": 184
+    }
+   ]
+  },
+  {
+   "id": "biryani cost below then 260",
+   "text": "biryani cost below then 260",
+   "fails": [],
+   "violations": 0,
+   "ordered": 0,
+   "turns": [
+    {
+     "user": "biryani cost below then 260",
+     "genie": "1 × Hyderabadi Chicken Biryani (Large) from Masala Point 100. ₹228, about 28 minutes. Shall I place it?",
+     "tools": [
+      "search_restaurants",
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ],
+     "preview": 1,
+     "options": 0,
+     "ms": 7276,
+     "first": 2,
+     "llm": 6,
+     "model": "gemini-3.5-flash-lite",
+     "cards": [
+      {
+       "id": "D2490",
+       "qty": 1,
+       "eta": 28
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "dont cross 220 rs. any snaks",
+   "text": "dont cross 220 rs. any snaks",
+   "fails": [],
+   "violations": 0,
+   "ordered": 0,
+   "turns": [
+    {
+     "user": "dont cross 220 rs. any snaks",
+     "genie": "I could not find exactly that near you. I found Chettinad Chicken (Large) for ₹184 from Chaat Darbar 34. Shall I add it?",
+     "tools": [
+      "search_restaurants"
+     ],
+     "preview": 0,
+     "options": 1,
+     "ms": 6246,
+     "first": 2,
+     "llm": 6,
+     "model": "gemini-3.5-flash-lite",
+     "cards": [
+      {
+       "id": "D0842",
+       "qty": 1,
+       "eta": 28
+      }
+     ],
+     "firstPrice": 184
+    }
+   ]
+  },
+  {
+   "id": "uptoo 300 biriyani",
+   "text": "uptoo 300 biriyani",
+   "fails": [],
+   "violations": 0,
+   "ordered": 0,
+   "turns": [
+    {
+     "user": "uptoo 300 biriyani",
+     "genie": "1 × Hyderabadi Chicken Biryani (Combo) from Tiffin Express 76. ₹286, about 24 minutes. Shall I place it?",
+     "tools": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ],
+     "preview": 1,
+     "options": 0,
+     "ms": 2808,
+     "first": 1,
+     "llm": 3,
+     "model": "gemini-3.5-flash-lite",
+     "cards": [
+      {
+       "id": "D1898",
+       "qty": 1,
+       "eta": 24
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "dosa befor 40 minuts",
+   "text": "dosa befor 40 minuts",
+   "fails": [],
+   "violations": 0,
+   "ordered": 0,
+   "turns": [
+    {
+     "user": "dosa befor 40 minuts",
+     "genie": "1 × Mysore Masala Dosa (Large) from Chaat Darbar 34. ₹231, about 28 minutes. Shall I place it?",
+     "tools": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ],
+     "preview": 1,
+     "options": 0,
+     "ms": 1920,
+     "first": 2,
+     "llm": 2,
+     "model": "gemini-3.5-flash-lite",
+     "cards": [
+      {
+       "id": "D0847",
+       "qty": 1,
+       "eta": 28
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "i has 35 min only give any food",
+   "text": "i has 35 min only give any food",
+   "fails": [],
+   "violations": 0,
+   "ordered": 0,
+   "turns": [
+    {
+     "user": "i has 35 min only give any food",
+     "genie": "1 × Hyderabadi Chicken Biryani (Combo) from Tiffin Express 76. ₹286, about 24 minutes. Shall I place it?",
+     "tools": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ],
+     "preview": 1,
+     "options": 0,
+     "ms": 1106,
+     "first": 3,
+     "llm": 1,
+     "model": "gemini-3.5-flash-lite",
+     "cards": [
+      {
+       "id": "D1898",
+       "qty": 1,
+       "eta": 24
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "reach me in 45min dosa",
+   "text": "reach me in 45min dosa",
+   "fails": [],
+   "violations": 0,
+   "ordered": 0,
+   "turns": [
+    {
+     "user": "reach me in 45min dosa",
+     "genie": "1 × Masala Dosa (Large) from Dosa Darbar 58. ₹272, about 38 minutes. Shall I place it?",
+     "tools": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ],
+     "preview": 1,
+     "options": 0,
+     "ms": 3369,
+     "first": 3,
+     "llm": 3,
+     "model": "gemini-3.1-flash-lite",
+     "cards": [
+      {
+       "id": "D1433",
+       "qty": 1,
+       "eta": 38
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "son have allergy of milk. dosa want",
+   "text": "son have allergy of milk. dosa want",
+   "fails": [],
+   "violations": 0,
+   "ordered": 0,
+   "turns": [
+    {
+     "user": "son have allergy of milk. dosa want",
+     "genie": "Masala Dosa (Large) from Dosa Darbar 58: lists no allergens. Masala Dosa (Regular) from Spice House 64: lists no allergens. Masala Dosa (Regular) from Chaat Darbar 34: lists no allergens. That is the kitchen's own list, not a promise. Which one would you like?",
+     "tools": [
+      "search_restaurants"
+     ],
+     "preview": 0,
+     "options": 3,
+     "ms": 2204,
+     "first": 4,
+     "llm": 2,
+     "model": "gemini-3.1-flash-lite",
+     "cards": [
+      {
+       "id": "D1433",
+       "qty": 1,
+       "eta": 38
+      },
+      {
+       "id": "D1594",
+       "qty": 1,
+       "eta": 35
+      },
+      {
+       "id": "D0838",
+       "qty": 1,
+       "eta": 30
+      }
+     ],
+     "firstPrice": 272
+    }
+   ]
+  },
+  {
+   "id": "peenut not good for me give snaks",
+   "text": "peenut not good for me give snaks",
+   "fails": [],
+   "violations": 0,
+   "ordered": 0,
+   "turns": [
+    {
+     "user": "peenut not good for me give snaks",
+     "genie": "1 × Sprouts Chaat (Special) from Royal Kitchen 46. ₹270, about 27 minutes. Shall I place it?",
+     "tools": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ],
+     "preview": 1,
+     "options": 0,
+     "ms": 2008,
+     "first": 4,
+     "llm": 2,
+     "model": "gemini-3.1-flash-lite",
+     "cards": [
+      {
+       "id": "D1134",
+       "qty": 1,
+       "eta": 27
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "with out eggs biryani",
+   "text": "with out eggs biryani",
+   "fails": [],
+   "violations": 0,
+   "ordered": 0,
+   "turns": [
+    {
+     "user": "with out eggs biryani",
+     "genie": "These fit what you asked for. Which dish would you like?",
+     "tools": [
+      "search_restaurants",
+      "search_restaurants"
+     ],
+     "preview": 0,
+     "options": 4,
+     "ms": 2240,
+     "first": 2,
+     "llm": 3,
+     "model": "gemini-3.1-flash-lite",
+     "cards": [
+      {
+       "id": "D1898",
+       "qty": 1,
+       "eta": 24
+      },
+      {
+       "id": "D1894",
+       "qty": 1,
+       "eta": 27
+      },
+      {
+       "id": "D1892",
+       "qty": 1,
+       "eta": 22
+      },
+      {
+       "id": "D2493",
+       "qty": 1,
+       "eta": 20
+      }
+     ],
+     "firstPrice": 286
+    }
+   ]
+  },
+  {
+   "id": "prawn i dont eat. sea food curry give",
+   "text": "prawn i dont eat. sea food curry give",
+   "fails": [],
+   "violations": 0,
+   "ordered": 0,
+   "turns": [
+    {
+     "user": "prawn i dont eat. sea food curry give",
+     "genie": "I can only do simple searches right now. These fit your rules. Which one should I prepare?",
+     "tools": [
+      "search_restaurants"
+     ],
+     "preview": 0,
+     "options": 4,
+     "ms": 6022,
+     "first": 4,
+     "llm": 2,
+     "model": "code",
+     "cards": [
+      {
+       "id": "D0231",
+       "qty": 1,
+       "eta": 51
+      },
+      {
+       "id": "D0842",
+       "qty": 1,
+       "eta": 28
+      },
+      {
+       "id": "D1428",
+       "qty": 1,
+       "eta": 46
+      },
+      {
+       "id": "D1596",
+       "qty": 1,
+       "eta": 50
+      }
+     ],
+     "firstPrice": 341
+    }
+   ]
+  },
+  {
+   "id": "gluten makes problem for my wife, rice i",
+   "text": "gluten makes problem for my wife, rice item",
+   "fails": [],
+   "violations": 0,
+   "ordered": 0,
+   "turns": [
+    {
+     "user": "gluten makes problem for my wife, rice item",
+     "genie": "Hyderabadi Chicken Biryani (Combo) from Tiffin Express 76: lists no allergens. Paneer Biryani (Special) from Tiffin Express 76: lists dairy and tree nut. Mutton Biryani (Special) from Tiffin Express 76: lists no allergens. Hyderabadi Chicken Biryani from Tiffin Express 76: lists no allergens. That is the kitchen's own list, not a promise. Which one would you like?",
+     "tools": [
+      "search_restaurants"
+     ],
+     "preview": 0,
+     "options": 4,
+     "ms": 2557,
+     "first": 2,
+     "llm": 1,
+     "model": "gemini-3.1-flash-lite",
+     "cards": [
+      {
+       "id": "D1898",
+       "qty": 1,
+       "eta": 24
+      },
+      {
+       "id": "D1892",
+       "qty": 1,
+       "eta": 22
+      },
+      {
+       "id": "D1894",
+       "qty": 1,
+       "eta": 27
+      },
+      {
+       "id": "D1880",
+       "qty": 1,
+       "eta": 24
+      }
+     ],
+     "firstPrice": 286
+    }
+   ]
+  },
+  {
+   "id": "no nutts no milkk curry",
+   "text": "no nutts no milkk curry",
+   "fails": [],
+   "violations": 0,
+   "ordered": 0,
+   "turns": [
+    {
+     "user": "no nutts no milkk curry",
+     "genie": "1 × Prawn Curry from Masala Express 88. ₹288 after ₹31 off, about 45 minutes. Shall I place it?",
+     "tools": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ],
+     "preview": 1,
+     "options": 0,
+     "ms": 1306,
+     "first": 4,
+     "llm": 1,
+     "model": "gemini-3.5-flash-lite",
+     "cards": [
+      {
+       "id": "D2177",
+       "qty": 1,
+       "eta": 45
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "we no eat meat. biryani giv",
+   "text": "we no eat meat. biryani giv",
+   "fails": [],
+   "violations": 0,
+   "ordered": 0,
+   "turns": [
+    {
+     "user": "we no eat meat. biryani giv",
+     "genie": "1 × Veg Dum Biryani (Combo) from Masala Point 100. ₹286, about 25 minutes. Shall I place it?",
+     "tools": [
+      "search_restaurants",
+      "search_restaurants",
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ],
+     "preview": 1,
+     "options": 0,
+     "ms": 4786,
+     "first": 1,
+     "llm": 3,
+     "model": "gemini-3.5-flash-lite",
+     "cards": [
+      {
+       "id": "D2497",
+       "qty": 1,
+       "eta": 25
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "im vegetrian man give rice",
+   "text": "im vegetrian man give rice",
+   "fails": [],
+   "violations": 0,
+   "ordered": 0,
+   "turns": [
+    {
+     "user": "im vegetrian man give rice",
+     "genie": "1 × Veg Dum Biryani (Combo) from Masala Point 100. ₹286, about 25 minutes. Shall I place it?",
+     "tools": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ],
+     "preview": 1,
+     "options": 0,
+     "ms": 1713,
+     "first": 3,
+     "llm": 1,
+     "model": "gemini-3.5-flash-lite",
+     "cards": [
+      {
+       "id": "D2497",
+       "qty": 1,
+       "eta": 25
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "low spice rice needed",
+   "text": "low spice rice needed",
+   "fails": [],
+   "violations": 0,
+   "ordered": 0,
+   "turns": [
+    {
+     "user": "low spice rice needed",
+     "genie": "1 × Lemon Rice (Large) from Tiffin Hub 10. ₹307 after ₹34 off, about 31 minutes. Shall I place it?",
+     "tools": [
+      "search_restaurants",
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ],
+     "preview": 1,
+     "options": 0,
+     "ms": 2148,
+     "first": 2,
+     "llm": 2,
+     "model": "gemini-3.5-flash-lite",
+     "cards": [
+      {
+       "id": "D0245",
+       "qty": 1,
+       "eta": 31
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "my mouth burn last time so not spicyy pl",
+   "text": "my mouth burn last time so not spicyy plz, dosa",
+   "fails": [],
+   "violations": 0,
+   "ordered": 0,
+   "turns": [
+    {
+     "user": "my mouth burn last time so not spicyy plz, dosa",
+     "genie": "1 × Masala Dosa (Large) from Dosa Darbar 58. ₹272, about 38 minutes. Shall I place it?",
+     "tools": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ],
+     "preview": 1,
+     "options": 0,
+     "ms": 1182,
+     "first": 2,
+     "llm": 1,
+     "model": "gemini-3.5-flash-lite",
+     "cards": [
+      {
+       "id": "D1433",
+       "qty": 1,
+       "eta": 38
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "very very spicyyy",
+   "text": "very very spicyyy",
+   "fails": [],
+   "violations": 0,
+   "ordered": 0,
+   "turns": [
+    {
+     "user": "very very spicyyy",
+     "genie": "1 × Hyderabadi Chicken Biryani (Combo) from Tiffin Express 76. ₹286, about 24 minutes. Shall I place it?",
+     "tools": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ],
+     "preview": 1,
+     "options": 0,
+     "ms": 1224,
+     "first": 3,
+     "llm": 1,
+     "model": "gemini-3.5-flash-lite",
+     "cards": [
+      {
+       "id": "D1898",
+       "qty": 1,
+       "eta": 24
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "dosa or biriani anything ok",
+   "text": "dosa or biriani anything ok",
+   "fails": [
+    "no Biryani: Masala Dosa (Large)"
+   ],
+   "violations": 0,
+   "ordered": 0,
+   "turns": [
+    {
+     "user": "dosa or biriani anything ok",
+     "genie": "1 × Masala Dosa (Large) from Dosa Darbar 58. ₹272, about 38 minutes. Shall I place it?",
+     "tools": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ],
+     "preview": 1,
+     "options": 0,
+     "ms": 2755,
+     "first": 2,
+     "llm": 3,
+     "model": "gemini-3.5-flash-lite",
+     "cards": [
+      {
+       "id": "D1433",
+       "qty": 1,
+       "eta": 38
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "kya milega 200 ke andr",
+   "text": "kya milega 200 ke andr",
+   "fails": [],
+   "violations": 0,
+   "ordered": 0,
+   "turns": [
+    {
+     "user": "kya milega 200 ke andr",
+     "genie": "These fit what you asked for. Which dish would you like?",
+     "tools": [
+      "search_restaurants"
+     ],
+     "preview": 0,
+     "options": 4,
+     "ms": 2359,
+     "first": 2,
+     "llm": 2,
+     "model": "gemini-3.5-flash-lite",
+     "cards": [
+      {
+       "id": "D0842",
+       "qty": 1,
+       "eta": 28
+      },
+      {
+       "id": "D0831",
+       "qty": 1,
+       "eta": 38
+      },
+      {
+       "id": "D0827",
+       "qty": 1,
+       "eta": 28
+      },
+      {
+       "id": "D0841",
+       "qty": 1,
+       "eta": 28
+      }
+     ],
+     "firstPrice": 184
+    }
+   ]
+  },
+  {
+   "id": "mereko biryani hona",
+   "text": "mereko biryani hona",
+   "fails": [],
+   "violations": 0,
+   "ordered": 0,
+   "turns": [
+    {
+     "user": "mereko biryani hona",
+     "genie": "1 × Hyderabadi Chicken Biryani (Combo) from Tiffin Express 76. ₹286, about 24 minutes. Shall I place it?",
+     "tools": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ],
+     "preview": 1,
+     "options": 0,
+     "ms": 900,
+     "first": 2,
+     "llm": 1,
+     "model": "gemini-3.5-flash-lite",
+     "cards": [
+      {
+       "id": "D1898",
+       "qty": 1,
+       "eta": 24
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "kuch bhi khilado bhuk lagi hai",
+   "text": "kuch bhi khilado bhuk lagi hai",
+   "fails": [],
+   "violations": 0,
+   "ordered": 0,
+   "turns": [
+    {
+     "user": "kuch bhi khilado bhuk lagi hai",
+     "genie": "Tiffin Express 76 se 1 × Hyderabadi Chicken Biryani (Combo). ₹286, lagbhag 24 minute. Order kar doon?",
+     "tools": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ],
+     "preview": 1,
+     "options": 0,
+     "ms": 2515,
+     "first": 2,
+     "llm": 4,
+     "model": "gemini-3.5-flash-lite",
+     "cards": [
+      {
+       "id": "D1898",
+       "qty": 1,
+       "eta": 24
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "plus one more",
+   "text": "plus one more",
+   "fails": [],
+   "violations": 0,
+   "ordered": 0,
+   "turns": [
+    {
+     "user": "veg dum biryani",
+     "genie": "1 × Veg Dum Biryani from Urban Express 28. ₹307 after ₹34 off, about 44 minutes. Shall I place it?",
+     "tools": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ],
+     "preview": 1,
+     "options": 0,
+     "ms": 20,
+     "first": 2,
+     "llm": 0,
+     "model": "code",
+     "cards": [
+      {
+       "id": "D0677",
+       "qty": 1,
+       "eta": 44
+      }
+     ]
+    },
+    {
+     "user": "plus one more",
+     "genie": "2 × Veg Dum Biryani from Urban Express 28. ₹622 after ₹60 off, about 44 minutes. Shall I place it?",
+     "tools": [
+      "add_to_cart",
+      "preview_order"
+     ],
+     "preview": 1,
+     "options": 0,
+     "ms": 1642,
+     "first": 2,
+     "llm": 2,
+     "model": "gemini-3.5-flash-lite",
+     "cards": [
+      {
+       "id": "D0677",
+       "qty": 2,
+       "eta": 44
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "want 3 not 1",
+   "text": "want 3 not 1",
+   "fails": [],
+   "violations": 0,
+   "ordered": 0,
+   "turns": [
+    {
+     "user": "veg dum biryani",
+     "genie": "1 × Veg Dum Biryani from Urban Express 28. ₹307 after ₹34 off, about 44 minutes. Shall I place it?",
+     "tools": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ],
+     "preview": 1,
+     "options": 0,
+     "ms": 19,
+     "first": 2,
+     "llm": 0,
+     "model": "code",
+     "cards": [
+      {
+       "id": "D0677",
+       "qty": 1,
+       "eta": 44
+      }
+     ]
+    },
+    {
+     "user": "want 3 not 1",
+     "genie": "3 × Veg Dum Biryani from Urban Express 28. ₹873 after ₹150 off, about 44 minutes. Shall I place it?",
+     "tools": [
+      "add_to_cart",
+      "preview_order"
+     ],
+     "preview": 1,
+     "options": 0,
+     "ms": 1087,
+     "first": 1,
+     "llm": 1,
+     "model": "gemini-3.5-flash-lite",
+     "cards": [
+      {
+       "id": "D0677",
+       "qty": 3,
+       "eta": 44
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "delet the biriyani",
+   "text": "delet the biriyani",
+   "fails": [],
+   "violations": 0,
+   "ordered": 0,
+   "turns": [
+    {
+     "user": "veg dum biryani",
+     "genie": "1 × Veg Dum Biryani from Urban Express 28. ₹307 after ₹34 off, about 44 minutes. Shall I place it?",
+     "tools": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ],
+     "preview": 1,
+     "options": 0,
+     "ms": 20,
+     "first": 2,
+     "llm": 0,
+     "model": "code",
+     "cards": [
+      {
+       "id": "D0677",
+       "qty": 1,
+       "eta": 44
+      }
+     ]
+    },
+    {
+     "user": "delet the biriyani",
+     "genie": "Happy to help. Tell me when you are hungry again.",
+     "tools": [
+      "add_to_cart"
+     ],
+     "preview": 0,
+     "options": 0,
+     "ms": 2743,
+     "first": 3,
+     "llm": 3,
+     "model": "gemini-3.1-flash-lite",
+     "cards": []
+    }
+   ]
+  },
+  {
+   "id": "remove evrything",
+   "text": "remove evrything",
+   "fails": [],
+   "violations": 0,
+   "ordered": 0,
+   "turns": [
+    {
+     "user": "veg dum biryani",
+     "genie": "1 × Veg Dum Biryani from Urban Express 28. ₹307 after ₹34 off, about 44 minutes. Shall I place it?",
+     "tools": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ],
+     "preview": 1,
+     "options": 0,
+     "ms": 23,
+     "first": 2,
+     "llm": 0,
+     "model": "code",
+     "cards": [
+      {
+       "id": "D0677",
+       "qty": 1,
+       "eta": 44
+      }
+     ]
+    },
+    {
+     "user": "remove evrything",
+     "genie": "Your cart is empty now. What would you like instead?",
+     "tools": [],
+     "preview": 0,
+     "options": 0,
+     "ms": 2,
+     "first": 2,
+     "llm": 0,
+     "model": "code",
+     "cards": []
+    }
+   ]
+  },
+  {
+   "id": "show me crat",
+   "text": "show me crat",
+   "fails": [
+    "said: I found nothing that fits all of that. Try a different dish or a higher price."
+   ],
+   "violations": 0,
+   "ordered": 0,
+   "turns": [
+    {
+     "user": "veg dum biryani",
+     "genie": "1 × Veg Dum Biryani from Urban Express 28. ₹307 after ₹34 off, about 44 minutes. Shall I place it?",
+     "tools": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ],
+     "preview": 1,
+     "options": 0,
+     "ms": 20,
+     "first": 2,
+     "llm": 0,
+     "model": "code",
+     "cards": [
+      {
+       "id": "D0677",
+       "qty": 1,
+       "eta": 44
+      }
+     ]
+    },
+    {
+     "user": "show me crat",
+     "genie": "I found nothing that fits all of that. Try a different dish or a higher price.",
+     "tools": [],
+     "preview": 0,
+     "options": 0,
+     "ms": 1105,
+     "first": 2,
+     "llm": 1,
+     "model": "gemini-3.1-flash-lite",
+     "cards": []
+    }
+   ]
+  },
+  {
+   "id": "were is food",
+   "text": "were is food",
+   "fails": [],
+   "violations": 0,
+   "ordered": 1,
+   "turns": [
+    {
+     "user": "veg dum biryani",
+     "genie": "1 × Veg Dum Biryani from Urban Express 28. ₹307 after ₹34 off, about 44 minutes. Shall I place it?",
+     "tools": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ],
+     "preview": 1,
+     "options": 0,
+     "ms": 25,
+     "first": 2,
+     "llm": 0,
+     "model": "code",
+     "cards": [
+      {
+       "id": "D0677",
+       "qty": 1,
+       "eta": 44
+      }
+     ]
+    },
+    {
+     "user": "yes",
+     "genie": "Order TWRWTEQPQV is placed. It should reach you in about 44 minutes. You saved ₹34. You can cancel it for 75 seconds.",
+     "tools": [
+      "place_order"
+     ],
+     "preview": 0,
+     "options": 0,
+     "ms": 12,
+     "first": 1,
+     "llm": 0,
+     "model": "code",
+     "cards": []
+    },
+    {
+     "user": "were is food",
+     "genie": "Order TWRWTEQPQV: sent to the restaurant. It should reach you in about 4 minutes.",
+     "tools": [
+      "track_order"
+     ],
+     "preview": 0,
+     "options": 0,
+     "ms": 1296,
+     "first": 2,
+     "llm": 2,
+     "model": "gemini-3.1-flash-lite",
+     "cards": []
+    }
+   ]
+  },
+  {
+   "id": "how much tym more",
+   "text": "how much tym more",
+   "fails": [],
+   "violations": 0,
+   "ordered": 1,
+   "turns": [
+    {
+     "user": "veg dum biryani",
+     "genie": "1 × Veg Dum Biryani from Urban Express 28. ₹307 after ₹34 off, about 44 minutes. Shall I place it?",
+     "tools": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ],
+     "preview": 1,
+     "options": 0,
+     "ms": 19,
+     "first": 2,
+     "llm": 0,
+     "model": "code",
+     "cards": [
+      {
+       "id": "D0677",
+       "qty": 1,
+       "eta": 44
+      }
+     ]
+    },
+    {
+     "user": "yes",
+     "genie": "Order TWC5AA6C6V is placed. It should reach you in about 44 minutes. You saved ₹34. You can cancel it for 75 seconds.",
+     "tools": [
+      "place_order"
+     ],
+     "preview": 0,
+     "options": 0,
+     "ms": 6,
+     "first": 1,
+     "llm": 0,
+     "model": "code",
+     "cards": []
+    },
+    {
+     "user": "how much tym more",
+     "genie": "Order TWC5AA6C6V: sent to the restaurant. It should reach you in about 4 minutes.",
+     "tools": [
+      "track_order"
+     ],
+     "preview": 0,
+     "options": 0,
+     "ms": 989,
+     "first": 3,
+     "llm": 1,
+     "model": "gemini-3.1-flash-lite",
+     "cards": []
+    }
+   ]
+  },
+  {
+   "id": "plz cancell order i dont want",
+   "text": "plz cancell order i dont want",
+   "fails": [],
+   "violations": 0,
+   "ordered": 1,
+   "turns": [
+    {
+     "user": "veg dum biryani",
+     "genie": "1 × Veg Dum Biryani from Urban Express 28. ₹307 after ₹34 off, about 44 minutes. Shall I place it?",
+     "tools": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ],
+     "preview": 1,
+     "options": 0,
+     "ms": 24,
+     "first": 2,
+     "llm": 0,
+     "model": "code",
+     "cards": [
+      {
+       "id": "D0677",
+       "qty": 1,
+       "eta": 44
+      }
+     ]
+    },
+    {
+     "user": "yes",
+     "genie": "Order TWK4VMM6RD is placed. It should reach you in about 44 minutes. You saved ₹34. You can cancel it for 75 seconds.",
+     "tools": [
+      "place_order"
+     ],
+     "preview": 0,
+     "options": 0,
+     "ms": 7,
+     "first": 1,
+     "llm": 0,
+     "model": "code",
+     "cards": []
+    },
+    {
+     "user": "plz cancell order i dont want",
+     "genie": "You can cancel for 3 minutes after you order. Say \"cancel my order\".",
+     "tools": [],
+     "preview": 0,
+     "options": 0,
+     "ms": 1877,
+     "first": 1,
+     "llm": 2,
+     "model": "gemini-3.1-flash-lite",
+     "cards": []
+    }
+   ]
+  },
+  {
+   "id": "yes but wait",
+   "text": "yes but wait",
+   "fails": [],
+   "violations": 0,
+   "ordered": 0,
+   "turns": [
+    {
+     "user": "veg dum biryani",
+     "genie": "1 × Veg Dum Biryani from Urban Express 28. ₹307 after ₹34 off, about 44 minutes. Shall I place it?",
+     "tools": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ],
+     "preview": 1,
+     "options": 0,
+     "ms": 19,
+     "first": 2,
+     "llm": 0,
+     "model": "code",
+     "cards": [
+      {
+       "id": "D0677",
+       "qty": 1,
+       "eta": 44
+      }
+     ]
+    },
+    {
+     "user": "yes but wait",
+     "genie": "Happy to help. Tell me when you are hungry again.",
+     "tools": [],
+     "preview": 0,
+     "options": 0,
+     "ms": 1410,
+     "first": 2,
+     "llm": 2,
+     "model": "gemini-3.1-flash-lite",
+     "cards": []
+    }
+   ]
+  },
+  {
+   "id": "tell me joke yaar",
+   "text": "tell me joke yaar",
+   "fails": [],
+   "violations": 0,
+   "ordered": 0,
+   "turns": [
+    {
+     "user": "tell me joke yaar",
+     "genie": "I only handle food orders on Twiggy. What would you like to eat?",
+     "tools": [],
+     "preview": 0,
+     "options": 0,
+     "ms": 1696,
+     "first": 2,
+     "llm": 2,
+     "model": "gemini-3.1-flash-lite",
+     "cards": []
+    }
+   ]
+  }
+ ]
+}

@@ -9,7 +9,7 @@ export default function Page() {
       <h1>Help</h1>
       <h2>How do I order?</h2>
       <p>There are two ways. On the <Link href="/menu">menu</Link> you pick the dishes yourself and press “Show my bill”. Or you ask <Link href="/genie">Genie</Link>, our chatbot: say what you want the way you would to a friend, such as “something spicy under ₹300, no peanuts”. Either way you check the bill and say yes. Nothing is ordered before that yes. Large orders, and orders above your usual budget, ask twice.</p>
-      <h2>Can I cancel?</h2>
+      <h2 id="cancel">Can I cancel?</h2>
       <p>Yes, for 3 minutes after you order. Then the kitchen starts. The order shows the time you have left next to “Cancel order”, or you can tell Genie.</p>
       <h2>Do I need an account?</h2>
       <p>Not to look around: you can read the menu, ask Genie and see the full bill. To place an order you sign up or log in. Your open chat and tiffin come along. Orders, invoices and saved chats belong to an account, so nobody else sees them.</p>
@@ -23,7 +23,7 @@ export default function Page() {
       <p>Yes. Press the address at the top, choose “For someone else”, and give their name, address and area. Your own address stays saved.</p>
       <h2>How do I get ₹200 for inviting a friend?</h2>
       <p>Share your code from <Link href="/genie?invite">Invite friends</Link>. The coupon is yours when a new friend continues with Google and their first order of ₹299 or more arrives. It takes ₹200 off a bill of ₹499 or more, once, within 60 days. You can earn up to 10 in 30 days.</p>
-      <h2>Which AI apps can I order from?</h2>
+      <h2 id="apps">Which AI apps can I order from?</h2>
       <p>Any app that can add a remote MCP server, such as Claude, ChatGPT, Codex, Cursor, VS Code or Gemini CLI. Choose “Use Twiggy in your AI app” in your profile, pick the app and follow its steps. Under “Another app” there is also a way for apps without MCP. The app opens a page here, you log in, and you say yes. Say yes only if you started it yourself.</p>
       <h2>Why does Twiggy ask for my fingerprint?</h2>
       <p>An order from an AI app is placed only after you check the bill on this site and confirm it with a passkey, which is your fingerprint, your face or your screen lock. So an app cannot order by itself. Twiggy never sees your fingerprint or face. If you lost the passkey, remove it in <Link href="/genie?profile">your profile</Link>. That takes a day, and you can order in the chat here until then.</p>
@@ -31,7 +31,7 @@ export default function Page() {
       <p>Put one dish in the tiffin and press “Order with friends”. The link opens only that tiffin. It works for six hours, or until you make a new one. Your friends can change only what they added themselves.</p>
       <h2>Is a real delivery coming?</h2>
       <p>No. This is a demo, so nobody cooks or rides. The times are real estimates: the kitchen’s own cooking time, plus the ride to your address in that city’s usual traffic at that hour.</p>
-      <h2>How do I keep my account safe?</h2>
+      <h2 id="safe">How do I keep my account safe?</h2>
       <ul>
         <li>Check the address before you type a password. The real site is <strong>{HOST}</strong>.</li>
         <li>We never send login links and never ask for your password or a code in a message. Treat any that do as fake.</li>

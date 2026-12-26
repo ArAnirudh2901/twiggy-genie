@@ -13,7 +13,7 @@ interface Part { words: string[]; quantity?: number }
 const GIVE = 'mangwa|manga|bhej|kar|de|laga|dila|bana|khila|la', NUMBER = `\\d{1,3}|${Object.keys(COUNT).join('|')}`
 const LIMITS = /\b(?:(?:and |but )?(?:keep|make) (?:it|this|everything|the total) )?(?:under|below|less than|up ?to|max(?:imum)?|budget(?: of| is)?)\s*(?:₹|rs\.?)?\s*\d[\d,]*\s*(?:rs\b|rupees?|rupaye|bucks|min(?:ute)?s?\b)?|\b(?:in|within)\s*\d+\s*min(?:ute)?s?\b|(?:₹|rs\.?)?\s*\d[\d,]*\s*(?:rs|rupees?|rupaye|min(?:ute)?s?)?\s*(?:ke andar|se kam|tak)\b(?: mein)?/gi
 const NEXT = new RegExp(`(?<!\\b(?:${GIVE})) (?=(?:${NUMBER}) \\p{L})`, 'u'), JOINS = /\s*(?:[,;&+।]|\.(?!\d)|\b(?:and|aur|plus|then|phir)\b)\s*/
-const FILL = new Set('please pls ok okay bhai bhaiya yaar arre arey hi hey hello genie i we want need would d ll m like to wanna order get give bring send add also me us my for mujhe humko hume hamein a an the some of x plate plates portion portions piece pieces serving servings chahiye chaiye chahie mangwa mangwao mangwana mangwado manga bhej bhejo bhejna de dena dedo dijiye kar karo kardo karna karwa do jaldi fast quickly now abhi um umm uh uhh hmm hm ah er so thanks thank you can could may have let lets take will just ko ke liye laga lagao lao la dila bana bhi too hai hain mera mere'.split(' '))
+const FILL = new Set('any anything whatever either fine eat eating having wanting am is are bro sir only please pls ok okay bhai bhaiya yaar arre arey hi hey hello genie i we want need would d ll m like to wanna order get give bring send add also me us my for mujhe humko hume hamein a an the some of x plate plates portion portions piece pieces serving servings chahiye chaiye chahie mangwa mangwao mangwana mangwado manga bhej bhejo bhejna de dena dedo dijiye kar karo kardo karna karwa do jaldi fast quickly now abhi um umm uh uhh hmm hm ah er so thanks thank you can could may have let lets take will just ko ke liye laga lagao lao la dila bana bhi too hai hain mera mere'.split(' '))
 const wordsOf = (s: string) => s.match(/[a-z]+|\d+/g) ?? []
 const canon = (w: string) => foodTerms(w)[0] ?? w.replace(/s$/, '')
 const nameOf = new Map<string, Set<string>>()
@@ -37,7 +37,9 @@ function partsOf(text: string): Part[] | null {
   return out
 }
 // Only a dish or a taste, with nothing else in the sentence for a model to understand.
-export const plainAsk = (text: string) => { const p = partsOf(text); return p?.length === 1 && p[0]!.quantity === undefined && p[0]!.words.every(w => foodTerms(w).length > 0 || TASTE.has(w)) }
+export const plainAsk = (text: string) => { const p = partsOf(text); return p?.length === 1 && p[0]!.quantity === undefined && p[0]!.words.every(w => w === 'veg' || foodTerms(w).length > 0 || TASTE.has(w)) }
+// "A paneer biryani or ek masala dosa": only foods to choose from, one of each.
+export const plainEither = (text: string) => { const p = lessAllergies(text).replace(LIMITS, ' ').split(/\s*(?:[\/,]|\b(?:or|ya)\b)\s*/).filter(x => x.trim()).map(readPart); return p.length > 1 && p.every(x => (x.quantity ?? 1) === 1 && x.words.length > 0 && x.words.every(w => foodTerms(w).length > 0 || TASTE.has(w))) }
 const RULE = new Set('jain veg vegetarian vegan eggetarian pure only free food khana'.split(' '))
 // "Jain food, gluten free" names no dish, only rules that the search already applies.
 export const onlyRules = (text: string) => { const p = partsOf(text); return !!p?.length && (!/veg/i.test(text) || !!readUtterance(text).diet) && p.some(x => x.words.some(w => !/^(?:food|khana|only)$/.test(w))) && p.every(x => x.quantity === undefined && x.words.every(w => RULE.has(w) || !!lookupAllergen(w))) }

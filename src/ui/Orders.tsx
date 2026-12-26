@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import type { PastOrders } from '@/server/account'
 import type { OrderView } from '@/server/commerce'
+import { SmallPrint } from './SmallPrint'
 import { api, dishName, isLive, rupees, STAGES, type Me, type Verdict } from './api'
 import { HeartIcon, Katori, NeverIcon, Thinking } from './art'
 import { invoicePath } from './Invoice'
@@ -56,6 +57,7 @@ export function Orders({ me, onAgain, onTaste, onAsk, onMenu, onFollow, children
           : [...months].map(([name, all]) => <section key={name} className="month" aria-label={name}><h2>{name}</h2><ul>{all.map(row)}</ul></section>)}
         {more && <button className="btn quiet" disabled={!!busy} onClick={() => void load(list!.at(-1)!.order_id)}>Show older orders</button>}
         {list && <form className="setup find" onSubmit={e => void find(e)}><label className="field"><span>Incognito orders are never listed here. To see one, enter its number.</span><input name="number" required autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={14} placeholder="TW…" /></label><button className="btn quiet" disabled={!!busy}>Find the order</button>{lost && <p className="error" role="alert">{lost}</p>}</form>}
+        <SmallPrint />
       </div>
       <div className="dock">{children}</div>
     </main>

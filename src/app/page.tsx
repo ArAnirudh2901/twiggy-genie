@@ -5,9 +5,10 @@ import { CITIES } from '@/domain/types'
 import { examplePool } from '@/server/agent/suggest'
 import { hasGoogle } from '@/server/google'
 import { counts, deals, noMeat, proof, refusals, wall, week } from '@/server/landing'
-import { SOURCE } from '@/site'
 import { rupees } from '@/ui/api'
 import { Mark } from '@/ui/art'
+import { CookieNote } from '@/ui/CookieNote'
+import { Footer } from '@/ui/Footer'
 import { Command } from '@/ui/landing/Command'
 import { Door } from '@/ui/landing/Door'
 import { DealBill } from '@/ui/landing/Deal'
@@ -30,15 +31,15 @@ export default function Home() {
   return (
     <div className="landing">
       <header className="top night">
-        <Link href="/" className="brand"><Mark size={40} />Twiggy</Link>
+        <Link href="/" prefetch={false} className="brand"><Mark size={40} />Twiggy</Link>
         <nav aria-label="Main"><Link href="/menu">Browse menu</Link><a href="#price">Prices</a><a href="#rules">Food rules</a><Door google={hasGoogle()} /></nav>
       </header>
       <main>
         <Hero pool={pool} />
 
-        <section id="menu" className="part steel pick" aria-labelledby="menu-h">
+        <section id="menu" className="part steel choose" aria-labelledby="menu-h">
           <div><h2 id="menu-h">Or pick it yourself</h2><p>Every open kitchen in {CITIES.length} cities, with its dishes, prices and offers. No chat needed.</p><Link href="/menu" className="btn go">Browse the whole menu</Link></div>
-          <ul>{SHELVES.map(s => <li key={s.name}><Link href={shelfPath(s.name)}><Katori name={s.picture} size={120} />{s.name}</Link></li>)}</ul>
+          <ul>{SHELVES.map(s => <li key={s.name}><Link href={shelfPath(s.name)} prefetch={false}><Katori name={s.picture} size={120} />{s.name}</Link></li>)}</ul>
         </section>
 
         <section id="price" className="part sun" aria-labelledby="price-h">
@@ -57,7 +58,7 @@ export default function Home() {
           <ol className="board">{week.map((d, i) => <li key={d.name}><small>{DAYS[i]}</small><span>{d.name}</span><strong>{rupees(d.price)}</strong></li>)}</ol>
         </section>
 
-        <section className="part night never" aria-labelledby="never-h">
+        <section className="part night vows" aria-labelledby="never-h">
           <h2 id="never-h">It never orders without your yes</h2>
           {refusals.map((r, i) => <figure key={r.user}>{ASKED[i] && <figcaption>{ASKED[i]}</figcaption>}<blockquote className="you">{r.user}</blockquote><blockquote className="said">{r.genie}</blockquote></figure>)}
           <p className="fine">Real replies from our test run on {tested}. {proof.talks} conversations, {proof.broken} broken diet, allergy or budget rules.</p>
@@ -75,11 +76,7 @@ export default function Home() {
           <div className="road" aria-hidden="true"><span><Mark size={64} /></span></div>
         </section>
       </main>
-      <footer className="foot night">
-        <p className="brand"><Mark size={40} />Twiggy</p>
-        <nav aria-label="Footer"><Link href="/menu">Menu</Link><Link href="/genie">Genie</Link><a href="#price">Prices</a><a href="#rules">Food rules</a><a href="#developers">Developers</a><Link href="/help">Help</Link><Link href="/privacy">Privacy</Link><Link href="/terms">Terms</Link><a href={SOURCE} rel="noreferrer">Source code</a></nav>
-        <p className="fine">Twiggy is a demo in {listed(CITIES)}. Its {counts.restaurants} restaurants, {counts.dishes.toLocaleString('en-IN')} dishes, prices and deliveries are simulated, and no real money or food changes hands. If an allergy is serious, always check with the restaurant.</p>
-      </footer>
+      <Footer counts={counts} /><CookieNote />
     </div>
   )
 }

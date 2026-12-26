@@ -6,13 +6,15 @@ export default function Page() {
   return (
     <>
       <h1>Terms</h1>
-      <p>By using Twiggy you accept these terms. Last changed on 24 December 2026.</p>
+      <p>By using Twiggy you accept these terms. Last changed on 26 December 2026.</p>
       <h2>This is a demo</h2>
       <p>The restaurants, dishes, prices, discounts and deliveries are simulated. No money is taken and no food arrives.</p>
-      <h2>Allergies</h2>
+      <h2 id="allergies">Allergies</h2>
       <p>Genie hides dishes that list something you avoid, using the data it was given. That data can be wrong or incomplete. Never use Twiggy to decide whether real food is safe for you.</p>
       <h2>AI answers</h2>
-      <p>Genie’s sentences are written by AI and can be wrong. The bill is worked out by ordinary code, and an order is placed only after you say yes to it.</p>
+      <p>Genie uses AI to work out what you ask for, and it can misunderstand you. The bill is worked out by ordinary code, and an order is placed only after you say yes to it.</p>
+      <h2 id="cancel">Cancelling and refunds</h2>
+      <p>You can cancel an order for 3 minutes after you place it. After that the kitchen has started. No money is ever taken, so there is nothing to pay back.</p>
       <h2>Your account</h2>
       <ul>
         <li>Keep your password and any app token to yourself. Whoever has them can order as you.</li>
@@ -21,7 +23,7 @@ export default function Page() {
       </ul>
       <h2>No promise</h2>
       <p>The site is free and comes as it is. It can change, stop or lose data at any time.</p>
-      <p>What we keep about you is on the <Link href="/privacy">privacy page</Link>.</p>
+      <p>What we keep about you is on the <Link href="/privacy">privacy page</Link>, and what stays in your browser is on the <Link href="/cookies">cookies page</Link>.</p>
     </>
   )
 }

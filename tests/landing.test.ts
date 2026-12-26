@@ -58,3 +58,10 @@ describe('what the landing page claims', () => {
     for (const d of menu) { const w = wall.find(w => w.name === d.baseName)!; expect([w.vegType, w.jainFriendly, [...w.allergens].sort()]).toEqual([d.vegType, d.jainFriendly, [...d.allergens].sort()]) }
   })
 })
+
+test('no style of the landing page can reach the app, where it stays loaded after a click', async () => {
+  const css = (await Bun.file('src/app/landing.css').text()).replace(/\/\*[\s\S]*?\*\//g, ''), used = new Set<string>()
+  for (const f of new Bun.Glob('src/ui/*.tsx').scanSync('.')) for (const m of (await Bun.file(f).text()).matchAll(/className=(?:"([^"]*)"|\{([^}]*)\})/g)) for (const w of (m[1] ?? m[2] ?? '').match(/[a-z][\w-]*/gi) ?? []) used.add(w)
+  const loose = [...css.matchAll(/([^{}]+)\{/g)].flatMap(m => m[1]!.split(/,(?![^(]*\))/)).map(s => s.trim()).filter(s => s && !/^(?:@|from|to|\d+%|#|\.(?:landing|night)\b|html:has)/.test(s))
+  expect(used.has('pick')).toBe(true); expect(loose.filter(s => used.has(/\.([a-z][\w-]*)/i.exec(s)?.[1] ?? ''))).toEqual([])
+})
