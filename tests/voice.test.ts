@@ -44,10 +44,19 @@ describe('the right microphone', () => {
     const open: any[] = [], stream = (id: string) => { const s = { id, on: true, getTracks: () => [{ stop: () => { s.on = false } }], getAudioTracks: () => [{ label: list.find(d => d[0] === id)![1] }] }; open.push(s); return s as any }
     return { open, enumerateDevices: async () => list.map(([deviceId, label]) => ({ kind: 'audioinput', deviceId, label })) as any, getUserMedia: async (c: any) => { const id = c.audio.deviceId?.exact ?? given; if (broken.includes(id)) throw new DOMException('busy', 'NotReadableError'); return stream(id) } }
   }
+  const yes = async () => true, sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
   const left = (m: ReturnType<typeof media>) => m.open.filter(s => s.on).map(s => s.id)
-  test('a virtual cable is swapped for the built-in microphone, and is let go', async () => { for (const given of ['default', 'bh', 'eq', 'teams']) { const m = media(mac, given); expect(micName(await openMic([], m))).toBe('MacBook Air Microphone (Built-in)'); expect(left(m)).toEqual(['air']) } })
-  test('a real microphone that the browser chose is kept, and only that one is opened', async () => { const m = media(mac, 'usb'); expect(micName(await openMic([], m))).toBe('Blue Yeti (046d:0ab7)'); expect(m.open.length).toBe(1) })
+  test('a virtual cable is swapped for the built-in microphone, and is let go', async () => { for (const given of ['default', 'bh', 'eq', 'teams']) { const m = media(mac, given); expect(micName(await openMic([], m, yes, 50))).toBe('MacBook Air Microphone (Built-in)'); expect(left(m)).toEqual(['air']) } })
+  test('a real microphone that the browser chose is kept, and only that one is opened', async () => { const m = media(mac, 'usb'); expect(micName(await openMic([], m, yes, 50))).toBe('Blue Yeti (046d:0ab7)'); expect(m.open.length).toBe(1) })
   test('the system default comes first when it is real', () => { expect(realMics([{ kind: 'audioinput', deviceId: 'air', label: 'MacBook Air Microphone (Built-in)' }, { kind: 'audioinput', deviceId: 'default', label: 'Default - AirPods' }, { kind: 'audiooutput', deviceId: 'x', label: 'Speakers' }, { kind: 'audioinput', deviceId: '', label: '' }]).map(d => d.deviceId)).toEqual(['default', 'air']) })
-  test('one that is busy or was silent is passed over', async () => { expect(left(await (async () => { const m = media(mac, 'bh', ['air']); await openMic([], m); return m })())).toEqual(['usb']); const m = media(mac, 'air'); expect(micName(await openMic(['MacBook Air Microphone (Built-in)'], m))).toBe('Blue Yeti (046d:0ab7)') })
-  test('with nothing better the first one stays, and the message says what is wrong', async () => { const m = media(mac.slice(0, 4), 'bh'); expect(micName(await openMic([], m))).toBe('BlackHole 2ch (Virtual)'); expect(left(m)).toEqual(['bh']); expect(heardNothing('BlackHole 2ch (Virtual)')).toStartWith('BlackHole 2ch is a virtual device'); expect(heardNothing('MacBook Air Microphone (Built-in)')).toStartWith('I heard nothing from MacBook Air Microphone.') })
+  test('one that is busy or was silent is passed over', async () => { expect(left(await (async () => { const m = media(mac, 'bh', ['air']); await openMic([], m, yes, 50); return m })())).toEqual(['usb']); const m = media(mac, 'air'); expect(micName(await openMic(['MacBook Air Microphone (Built-in)'], m, yes, 50))).toBe('Blue Yeti (046d:0ab7)') })
+  test('with nothing better the first one stays, and the message says what is wrong', async () => { const m = media(mac.slice(0, 4), 'bh'); expect(micName(await openMic([], m, yes, 50))).toBe('BlackHole 2ch (Virtual)'); expect(left(m)).toEqual(['bh']); expect(heardNothing('BlackHole 2ch (Virtual)')).toStartWith('BlackHole 2ch is a virtual device'); expect(heardNothing('MacBook Air Microphone (Built-in)')).toStartWith('I heard nothing from MacBook Air Microphone.') })
+  test('a browser that never answers is given up on, and a late microphone is closed', async () => {
+    const m = media(mac, 'air'), slow = { ...m, getUserMedia: async (c: any) => { await sleep(90); return m.getUserMedia(c) } }
+    expect(await openMic([], slow, yes, 20).then(() => 'open', e => e.name)).toBe('TimeoutError'); await sleep(120); expect(m.open.length).toBe(1); expect(left(m)).toEqual([])
+  })
+  test('someone still reading the permission box is not hurried', async () => {
+    const m = media(mac, 'air'); let ok = false; const box = { ...m, getUserMedia: async (c: any) => { await sleep(90); ok = true; return m.getUserMedia(c) } }
+    expect(micName(await openMic([], box, async () => ok, 20))).toBe('MacBook Air Microphone (Built-in)'); await sleep(60); expect(left(m)).toEqual(['air'])
+  })
 })

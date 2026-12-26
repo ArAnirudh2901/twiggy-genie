@@ -8,7 +8,7 @@ import { canRecord, record, type Recording } from './recorder'
 interface Recogniser { lang: string; interimResults: boolean; continuous: boolean; start(): void; stop(): void; abort(): void; onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null; onerror: ((e: { error: string }) => void) | null; onend: (() => void) | null }
 const getCtor = () => { const w = window as unknown as Record<string, unknown>; return (w.SpeechRecognition ?? w.webkitSpeechRecognition) as (new () => Recogniser) | undefined }
 const BLOCKED = 'The microphone is blocked. Allow it for this site in your browser settings.', NO_MIC = 'No microphone was found.', FAILED = 'Voice input failed. Type instead.'
-const MIC_PROBLEM: Record<string, string> = { NotAllowedError: BLOCKED, SecurityError: BLOCKED, NotFoundError: NO_MIC, NotReadableError: 'Another app is using the microphone.' }
+const MIC_PROBLEM: Record<string, string> = { NotAllowedError: BLOCKED, SecurityError: BLOCKED, NotFoundError: NO_MIC, NotReadableError: 'Another app is using the microphone.', TimeoutError: 'Your browser did not open the microphone. Restart the browser and try again, or type your order.' }
 async function writeDown(wav: Uint8Array<ArrayBuffer>): Promise<string> {
   let res: Response
   try { res = await signed('/api/voice', { method: 'POST', headers: { 'content-type': 'audio/wav' }, body: wav }) } catch { throw new ApiError('No connection. Check your internet and try again.', 0) }
