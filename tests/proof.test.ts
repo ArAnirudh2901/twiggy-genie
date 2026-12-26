@@ -20,6 +20,11 @@ test('a wrong clock is put right by what the server says', async () => {
 test('the app asks for its first screen at once, signed, and an invitation code is kept', async () => {
   const { window, sent, kept, html } = boot('/genie?ref=ABCD1234', { 'twiggy-known': 'member', 'twiggy-chat': 'c1' }); await window.twiggyEarly.res; expect(sent[0]).toMatchObject({ url: '/api/me', headers: { 'x-twiggy-chat': 'c1' } }); expect(provenKey(signed(sent[0]!.headers['x-twiggy-proof']!, 'GET', '/api/me'))).not.toBeNull(); expect([kept['twiggy-ref'], html.dataset.known]).toEqual(['ABCD1234', 'member'])
 })
+test('the menu and the orders page ask early too, other pages do not', async () => {
+  const early = async (at: string) => { const b = boot(at, { 'twiggy-known': 'member' }); await b.window.twiggyEarly?.res; return b.sent.map(s => s.url).filter(u => u === '/api/me') }
+  for (const at of ['/menu', '/menu?for=Biryani', '/orders', '/genie']) expect([at, await early(at)]).toEqual([at, ['/api/me']])
+  for (const at of ['/help', '/menus', '/x/menu']) expect([at, await early(at)]).toEqual([at, []])
+})
 test('nothing is asked for while a Google login still has to finish', () => { expect(boot('/genie?google=finish#code=c&state=s').sent).toHaveLength(0) })
 test('a storage hiccup does not cost the browser its key', async () => {
   const kept = new Map<string, unknown>(); let opens = 0

@@ -16,7 +16,7 @@ const HOUR = 3_600_000, MOST_ASKS = 20, MOST_REFUSALS = 3
 export const approvePage = `${SITE}/genie?approve`
 export const isApp = ({ kind }: Pick<Session, 'kind'>) => kind !== 'session' && kind !== 'eval'
 export const mustAsk = (s: { kind: Session['kind']; user: Pick<User, 'passkeyAlways'> }) => isApp(s) || (s.kind === 'session' && s.user.passkeyAlways)
-const HERE = 'Twiggy Genie'
+const HERE = 'Twiggy'
 
 type Ask = { action: 'place'; confirmationId: string } | { action: 'cancel'; orderId: string }
 export interface Asked { status: 'waiting_for_user'; expiresAt: Date }

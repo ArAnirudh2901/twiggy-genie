@@ -3,6 +3,7 @@ import { and, desc, eq, getTableColumns, gt, inArray, isNull, or, sql, type SQL 
 import { getDish, getRestaurant, kitchenFits, twinsOf } from '@/domain/catalog'
 import { etaMinutes, travelMinutes } from '@/domain/geo'
 import { canCancel, schedule, STAGES, statusAt, type OrderEvent } from '@/domain/lifecycle'
+import { askTwice, overBudget, undeclared } from '@/domain/notes'
 import { bill, isReward, REFERRAL, smartAdds, withCode, type OfferContext, type AppliedOffer, type Bill, type Line, type SmartAdd } from '@/domain/offers'
 import { MAX_QTY, SECOND_CONFIRM_ABOVE, stepUpReasons, stricter, stricterKitchen, unverifiable, violations, type StepUpReason } from '@/domain/policy'
 import { riderKmph } from '@/domain/traffic'
@@ -54,8 +55,8 @@ export interface CartView {
 function warningsFor(user: User, cart: Cart, pay: number, subtotal: number): string[] {
   const unknown = unverifiable(rulesFor(user, cart).allergens)
   return [
-    ...(user.budget && pay > user.budget ? [`Total ₹${pay} is over this user's usual budget of ₹${user.budget}.`] : []), ...(subtotal > SECOND_CONFIRM_ABOVE ? [`Total ₹${subtotal} is above ₹${SECOND_CONFIRM_ABOVE}, so the user must confirm twice.`] : []),
-    ...(unknown.length ? [`Restaurants do not declare ${unknown.join(', ')}. The user should check with the restaurant.`] : []),
+    ...(user.budget && pay > user.budget ? [overBudget(pay, user.budget)] : []), ...(subtotal > SECOND_CONFIRM_ABOVE ? [askTwice(subtotal, SECOND_CONFIRM_ABOVE)] : []),
+    ...(unknown.length ? [undeclared(unknown)] : []),
   ]
 }
 export function cartLine(cart: Pick<Cart, 'restaurantId' | 'items'>, earned: Earned) {

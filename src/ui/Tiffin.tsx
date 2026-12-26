@@ -1,5 +1,6 @@
 'use client'
 import { useEffect, useState, type ReactNode } from 'react'
+import { forPerson } from '@/domain/notes'
 import type { CartView, OrderView } from '@/server/commerce'
 import { cancelUntil } from '@/domain/lifecycle'
 import type { BundlePrice } from '@/domain/offers'
@@ -71,7 +72,7 @@ export function Tiffin({ cart, order, others, incognito, busy, waiting, onSet, o
         {packed && order.items.map(i => <div key={i.name} className="tier word small">{i.quantity} × {i.name}</div>)}
         {!n && !packed && <div className="tier word faint">Your tiffin is empty</div>}
       </Carrier>
-      {n > 0 && <div className="tiffin-actions"><p>From {cart.restaurant?.name}</p>{cart.offer && <p className="saving"><b>You save {rupees(cart.offer.saves)}</b> {cart.offer.title}</p>}{cart.smart_adds.map(s => <SmartAdd key={s.dish_id} s={s} cart={cart} busy={busy} onSet={onSet} />)}{cart.warnings.map(w => <p key={w} className="warn">{w}</p>)}{!waiting && <button className="btn primary wide" disabled={busy} onClick={onCheckout}>{cart.eta_minutes === null ? 'Find these near me' : 'Show my bill'}</button>}{!incognito && <button className="btn quiet wide" onClick={share}><FriendsIcon />{link ? 'Share the link again' : 'Order with friends'}</button>}{note && <p className="fine" role="status">{note}</p>}{link && <input className="link" readOnly value={link} aria-label="Group order link" onFocus={e => e.currentTarget.select()} />}</div>}
+      {n > 0 && <div className="tiffin-actions"><p>From {cart.restaurant?.name}</p>{cart.offer && <p className="saving"><b>You save {rupees(cart.offer.saves)}</b> {cart.offer.title}</p>}{cart.smart_adds.map(s => <SmartAdd key={s.dish_id} s={s} cart={cart} busy={busy} onSet={onSet} />)}{cart.warnings.map(w => <p key={w} className="warn">{forPerson(w)}</p>)}{!waiting && <button className="btn primary wide" disabled={busy} onClick={onCheckout}>{cart.eta_minutes === null ? 'Find these near me' : 'Show my bill'}</button>}{!incognito && <button className="btn quiet wide" onClick={share}><FriendsIcon />{link ? 'Share the link again' : 'Order with friends'}</button>}{note && <p className="fine" role="status">{note}</p>}{link && <input className="link" readOnly value={link} aria-label="Group order link" onFocus={e => e.currentTarget.select()} />}</div>}
       {isLive(order) && <Track order={order} tell={!incognito} onCancel={onCancel} />}
       {others.length > 0 && <section className="others"><h3>{isLive(order) || n ? 'Your other orders' : 'Your open orders'}</h3><ul>{others.map(o => <Other key={o.order_id} order={o} onOpen={onOther(o)} />)}</ul></section>}
     </div>

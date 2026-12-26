@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { SOURCE } from '@/site'
 
-export const metadata: Metadata = { title: 'Privacy', description: 'What Twiggy Genie keeps, who sees it and how to delete it.', alternates: { canonical: '/privacy' } }
+export const metadata: Metadata = { title: 'Privacy', description: 'What Twiggy keeps, who sees it and how to delete it.', alternates: { canonical: '/privacy' } }
 export default function Page() {
   return (
     <>

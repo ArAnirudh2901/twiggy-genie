@@ -14,7 +14,7 @@ export interface Me {
   brought?: boolean
 }
 export type Verdict = 'loved' | 'disliked'
-export class ApiError extends Error { constructor(message: string, public status: number, public code = '') { super(message) } }
+export class ApiError extends Error { constructor(message: string, public status: number, public code = '', public details: Record<string, unknown> = {}) { super(message) } }
 export const scope: { chat: string | null; friend?: string } = { chat: null }
 function early(path: string, method: string, chat: string | null): Promise<Response> | null {
   const w = window as unknown as { twiggyEarly?: { chat: string | null; res: Promise<Response> } }, e = w.twiggyEarly
@@ -34,7 +34,7 @@ export async function signed(path: string, init: RequestInit = {}, first?: Promi
   if (!now) return res
   proof.clock(now); return go()
 }
-export async function toGoogle(o: { request?: string } = {}) { location.assign((await api<{ url: string }>('/api/auth/google/start', { request: o.request }, 'POST', null)).url) }
+export async function toGoogle(o: { request?: string } = {}) { try { sessionStorage.setItem('twiggy-from', location.pathname) } catch {} location.assign((await api<{ url: string }>('/api/auth/google/start', { request: o.request }, 'POST', null)).url) }
 let trip: Promise<void> | undefined
 export function fromGoogle(): Promise<void> {
   return (trip ??= (async () => {
@@ -49,7 +49,7 @@ export async function api<T = { ok: true }>(path: string, body?: unknown, method
   let res: Response
   try { res = await signed(path, { method, headers: { ...(chat ? { 'x-twiggy-chat': chat } : {}), ...(scope.friend ? { 'x-twiggy-guest': scope.friend } : {}), ...(body === undefined ? {} : { 'content-type': 'application/json' }) }, body: body === undefined ? undefined : JSON.stringify(body) }, early(path, method, chat)) } catch { throw new ApiError(OFFLINE, 0) }
   const data = await res.json().catch(() => null)
-  if (!res.ok) throw new ApiError(data?.error?.message ?? 'Something failed on our side. Try again.', res.status, data?.error?.code)
+  if (!res.ok) throw new ApiError(data?.error?.message ?? 'Something failed on our side. Try again.', res.status, data?.error?.code, data?.error)
   return data as T
 }
 export type StreamEvent = GenieEvent | { type: 'error'; message: string }

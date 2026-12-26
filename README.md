@@ -1,8 +1,8 @@
-# Twiggy Genie
+# Twiggy
 
 [![ci](https://github.com/ArAnirudh2901/twiggy-genie/actions/workflows/ci.yml/badge.svg)](https://github.com/ArAnirudh2901/twiggy-genie/actions/workflows/ci.yml)
 
-Tell Genie what you feel like eating, in English, Hinglish or Hindi. It finds a dish that fits your diet, allergies and budget, shows you the bill, and orders only when you say yes.
+Twiggy is a food ordering site for six Indian cities. Pick dishes yourself on the [menu](https://twiggy-genie-mu-mocha.vercel.app/menu), or tell Genie, its chatbot, what you feel like eating, in English, Hinglish or Hindi. Genie finds a dish that fits your diet, allergies and budget, shows you the bill, and orders only when you say yes.
 
 **Live:** https://twiggy-genie-mu-mocha.vercel.app · **MCP:** `https://twiggy-genie-mu-mocha.vercel.app/mcp` · **Design:** [ARCHITECTURE.md](ARCHITECTURE.md)
 
@@ -12,7 +12,7 @@ Three pieces in one Next.js app, on the given dataset of 120 restaurants and 3,0
 
 - **Twiggy Commerce API**: accounts, restaurants, carts, orders and a simulated delivery.
 - **Twiggy MCP server**: eight ordering tools for Claude, ChatGPT, Codex, Cursor or any other MCP client.
-- **Genie**: a chat app that uses the same MCP tools, with live tool calls, a live cart and live tracking.
+- **The Twiggy website**: a menu to shop by hand, and **Genie**, a chat that uses the same MCP tools, with live tool calls, a live cart and live tracking.
 
 The idea behind all of it: **the language model is an untrusted client.** It may search and suggest. It cannot write a sentence you see, see a confirmation id, place an order or loosen a limit you typed. Every rule that matters is code below the model, so it holds the same for Genie, for Claude and for a plain HTTP call.
 
@@ -45,7 +45,7 @@ curl $URL/mcp -H "Authorization: Bearer $TOKEN" \
 git clone https://github.com/ArAnirudh2901/twiggy-genie && cd twiggy-genie && bun install
 bun run live           # 17 ordering tasks on the live site with the official MCP client
 bun run eval --no-ai   # all 59 conversations with every AI model switched off
-bun run test           # 723 tests, about a minute
+bun run test           # 734 tests, about a minute
 ```
 
 `bun run live` takes about four minutes, because it waits for one order to be delivered. It tries allergen traps, budget traps, poisoned descriptions, used and stolen confirmation ids, closed kitchens and a full delivery. Last result: **17 of 17** on 26 December 2026, version `4190ccb` ([raw results](evals/results/live.json)).
@@ -63,7 +63,7 @@ bun run test           # 723 tests, about a minute
 | Good to have | Streaming with a tool trace, memory of tastes and "my usual", live tracking | [`turn.ts`](src/server/agent/turn.ts), [`quick.ts`](src/server/agent/quick.ts), [`lifecycle.ts`](src/domain/lifecycle.ts) | [`chats`](tests/chats.test.ts), [`suggest`](tests/suggest.test.ts) |
 | Bonus | Voice in and out, Hinglish and Hindi, group orders, ideas by time of day. Weather is not used | [`voice.ts`](src/server/agent/voice.ts), [`speak.ts`](src/server/agent/speak.ts), [`utterance.ts`](src/domain/utterance.ts) | [`voice`](tests/voice.test.ts), [`speech`](tests/speech.test.ts), [`access`](tests/access.test.ts) |
 
-Beyond the brief: final prices with offers before you order, several orders at once, incognito orders, a week plan, passkeys for orders from connected apps, and settings by chat with an old and new comparison. All of it is in [docs/FEATURES.md](docs/FEATURES.md).
+Beyond the brief: a menu page to order without the chat, final prices with offers before you order, several orders at once, incognito orders, a week plan, passkeys for orders from connected apps, and settings by chat with an old and new comparison. All of it is in [docs/FEATURES.md](docs/FEATURES.md).
 
 ## How one order works
 

@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import { shelfPath, SHELVES } from '@/domain/shelves'
 import { CITIES } from '@/domain/types'
 import { examplePool } from '@/server/agent/suggest'
 import { hasGoogle } from '@/server/google'
@@ -15,7 +16,7 @@ import { Hero } from '@/ui/landing/Hero'
 import { Wall } from '@/ui/landing/Wall'
 import './landing.css'
 
-export const metadata: Metadata = { title: { absolute: 'Twiggy Genie: order food in one sentence' }, alternates: { canonical: '/' } }
+export const metadata: Metadata = { title: { absolute: 'Twiggy: order food in one sentence' }, alternates: { canonical: '/' } }
 
 const pool = examplePool()
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
@@ -29,11 +30,16 @@ export default function Home() {
   return (
     <div className="landing">
       <header className="top night">
-        <Link href="/" className="brand"><Mark size={40} />Twiggy Genie</Link>
-        <nav aria-label="Main"><a href="#price">Prices</a><a href="#rules">Food rules</a><Door google={hasGoogle()} /></nav>
+        <Link href="/" className="brand"><Mark size={40} />Twiggy</Link>
+        <nav aria-label="Main"><Link href="/menu">Browse menu</Link><a href="#price">Prices</a><a href="#rules">Food rules</a><Door google={hasGoogle()} /></nav>
       </header>
       <main>
         <Hero pool={pool} />
+
+        <section id="menu" className="part steel pick" aria-labelledby="menu-h">
+          <div><h2 id="menu-h">Or pick it yourself</h2><p>Every open kitchen in {CITIES.length} cities, with its dishes, prices and offers. No chat needed.</p><Link href="/menu" className="btn go">Browse the whole menu</Link></div>
+          <ul>{SHELVES.map(s => <li key={s.name}><Link href={shelfPath(s.name)}><Katori name={s.picture} size={120} />{s.name}</Link></li>)}</ul>
+        </section>
 
         <section id="price" className="part sun" aria-labelledby="price-h">
           <h2 id="price-h">The final price, first</h2>
@@ -59,19 +65,19 @@ export default function Home() {
 
         <section id="developers" className="part dev" aria-labelledby="dev-h">
           <h2 id="dev-h">Or order from Claude and Cursor</h2>
-          <div><p>Twiggy is an MCP server too. Same rules, same bill. Your token is in your Genie profile.</p><Command /><p className="tools">{TOOLS.map(t => <code key={t}>{t}</code>)}</p></div>
+          <div><p>Twiggy is an MCP server too. Same rules, same bill. Your token is in your profile.</p><Command /><p className="tools">{TOOLS.map(t => <code key={t}>{t}</code>)}</p></div>
         </section>
 
         <section className="sun last" aria-labelledby="last-h">
           <div className="feast" aria-hidden="true">{FEAST.map(name => <span key={name}><Katori name={name} size={300} /></span>)}</div>
           <h2 id="last-h" lang="hi">भूख लगी है?</h2>
-          <Link href="/genie" className="btn go">Find my meal</Link>
+          <div className="ways-in"><Link href="/menu" className="btn go">See the menu</Link><Link href="/genie">or ask Genie</Link></div>
           <div className="road" aria-hidden="true"><span><Mark size={64} /></span></div>
         </section>
       </main>
       <footer className="foot night">
-        <p className="brand"><Mark size={40} />Twiggy Genie</p>
-        <nav aria-label="Footer"><a href="#price">Prices</a><a href="#rules">Food rules</a><a href="#developers">Developers</a><Link href="/help">Help</Link><Link href="/privacy">Privacy</Link><Link href="/terms">Terms</Link><a href={SOURCE} rel="noreferrer">Source code</a></nav>
+        <p className="brand"><Mark size={40} />Twiggy</p>
+        <nav aria-label="Footer"><Link href="/menu">Menu</Link><Link href="/genie">Genie</Link><a href="#price">Prices</a><a href="#rules">Food rules</a><a href="#developers">Developers</a><Link href="/help">Help</Link><Link href="/privacy">Privacy</Link><Link href="/terms">Terms</Link><a href={SOURCE} rel="noreferrer">Source code</a></nav>
         <p className="fine">Twiggy is a demo in {listed(CITIES)}. Its {counts.restaurants} restaurants, {counts.dishes.toLocaleString('en-IN')} dishes, prices and deliveries are simulated, and no real money or food changes hands. If an allergy is serious, always check with the restaurant.</p>
       </footer>
     </div>

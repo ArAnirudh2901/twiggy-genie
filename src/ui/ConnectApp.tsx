@@ -33,7 +33,7 @@ export function ConnectApp({ google }: { google: boolean }) {
   const inside = () => { known('member'); keep(HERE, null); keep(SECRET, null); history.replaceState(null, '', `/connect?request=${id}`); setNote(''); setStage('wait'); void read(id, 'done') }
   const error = note && <p className="error" role="alert">{note}</p>
   if (stage === 'wait') return <main className="gate"><Thinking label="Opening your account" /></main>
-  if (stage === 'dead') return <Frame title="This cannot be connected">{error}<Link className="btn quiet" href="/genie">Open Twiggy Genie</Link></Frame>
+  if (stage === 'dead') return <Frame title="This cannot be connected">{error}<Link className="btn quiet" href="/genie">Open Twiggy</Link></Frame>
   if (stage === 'rules') return <main className="gate"><Setup mode="google" onMode={() => setStage('login')} onDone={inside} /></main>
   if (stage === 'done') return <Frame title={`Back to ${ask?.app.name ?? 'your app'}`}><p>If nothing happened, go back to the app yourself. You can close this page.</p></Frame>
   const guest = !!ask && !ask.user.email, app = ask?.app.name ?? 'the app'

@@ -11,7 +11,7 @@ export function Invite() {
   if (!d) return error ? <p className="error" role="alert">{error}</p> : <Thinking label="Getting your code" />
   const { rules } = d
   const share = async () => {
-    if (navigator.share && matchMedia('(pointer: coarse)').matches) return void navigator.share({ title: 'Twiggy Genie', text: `Order food in one sentence. My code is ${d.code}.`, url: d.link }).catch(() => {})
+    if (navigator.share && matchMedia('(pointer: coarse)').matches) return void navigator.share({ title: 'Twiggy', text: `Order food in one sentence. My code is ${d.code}.`, url: d.link }).catch(() => {})
     try { await navigator.clipboard.writeText(d.link); setNote('Link copied.') } catch { setNote('Copy the link below.') }
   }
   return (

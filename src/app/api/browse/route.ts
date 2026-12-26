@@ -1,21 +1,5 @@
-import { kitchenFits, kitchenOf, menuOf, openKitchens, restaurantsIn } from '@/domain/catalog'
-import { distanceKm } from '@/domain/geo'
-import { bundleFor, bundlePrice } from '@/domain/offers'
-import { violations } from '@/domain/policy'
-import { rideTo, rulesFor } from '@/server/commerce'
+import { paceOf, rulesFor } from '@/server/commerce'
 import { signedIn } from '@/server/http'
+import { menuFor } from '@/server/menu'
 
-export const GET = signedIn('read', async ({ session }) => {
-    const { user } = session, rules = rulesFor(user, session.cart)
-    let hidden = 0
-    const kitchens = restaurantsIn(user.city).filter(r => r.isOpen && kitchenFits(r.id, rules.kitchen)).map(r => {
-      const travel = rideTo(user, r), menu = menuOf(r.id), ok = menu.filter(d => !violations(d, rules).length)
-      const once = new Map(ok.toSorted((a, b) => a.rating - b.rating).map(d => [[d.name, d.price, d.spiceLevel, d.prepMinutes].join('|'), d]))
-      hidden += menu.length - ok.length
-      return {
-        id: r.id, name: r.name, cuisine: r.cuisine, rating: r.rating, km: Math.round(distanceKm(r, user) * 10) / 10, kitchen: kitchenOf(r.id), offer: bundleFor(r.id).title,
-        dishes: [...once.values()].sort((a, b) => b.rating - a.rating || a.price - b.price).map(d => ({ id: d.id, name: d.name, price: d.price, veg_type: d.vegType, spice: d.spiceLevel, eta: d.prepMinutes + travel, rating: d.rating, course: d.course, light: d.light, bundle: bundlePrice(d) })),
-      }
-    }).filter(k => k.dishes.length).sort((a, b) => b.rating - a.rating || a.km - b.km)
-    return Response.json({ kitchens, hidden, no_meat: openKitchens(user.city, 'no_meat'), pure_veg: openKitchens(user.city, 'pure_veg') }, { headers: { 'Cache-Control': 'no-store' } })
-})
+export const GET = signedIn('read', async ({ session: { user, cart } }) => Response.json(menuFor(user.city, user, rulesFor(user, cart), paceOf(user)), { headers: { 'Cache-Control': 'no-store' } }))

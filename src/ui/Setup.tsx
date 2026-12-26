@@ -7,7 +7,7 @@ import { FoodMark, GoogleMark, Mark } from './art'
 import { whereAmI } from './Spot'
 
 export type Mode = 'guest' | 'google' | 'signup' | 'login' | 'keep' | 'edit'
-const TITLE = { guest: 'What should Genie know about you?', google: 'What should Genie know about you?', signup: 'Sign up', login: 'Log in' }
+const TITLE = { guest: 'What should Twiggy know about you?', google: 'What should Twiggy know about you?', signup: 'Sign up', login: 'Log in' }
 const ACTION: Record<Mode, string> = { guest: 'Look around', google: 'Start ordering', signup: 'Sign up', login: 'Log in', keep: 'Sign up', edit: 'Save changes' }
 const DIET_MARK: Record<string, string> = { veg: 'veg', jain: 'veg', eggetarian: 'egg', nonveg: 'nonveg' }
 const Field = ({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) => <label className="field"><span>{label}</span>{children}{hint && <small>{hint}</small>}</label>
@@ -39,7 +39,7 @@ const KITCHEN_CHOICES: [Kitchen, string][] = [['any', 'Any kitchen'], ['no_meat'
 export const readRules = (f: FormData) => ({ diet: String(f.get('diet')), allergens: [...f.getAll('allergen').map(String), ...String(f.get('other') ?? '').split(',').map(s => s.trim()).filter(Boolean)] })
 
 const pickedCity = () => { try { const c = sessionStorage.getItem('twiggy-city'); return CITIES.find(x => x === c) ?? null } catch { return null } }
-export function Setup({ mode, me, bare = false, google = false, problem = '', request, choices, onMode, onDone }: { mode: Mode; me?: Me; bare?: boolean; google?: boolean; problem?: string; request?: string; choices?: readonly Mode[]; onMode?: (m: Mode) => void; onDone: (first?: Me) => void }) {
+export function Setup({ mode, me, bare = false, google = false, problem = '', go, request, choices, onMode, onDone }: { mode: Mode; me?: Me; bare?: boolean; google?: boolean; problem?: string; go?: string; request?: string; choices?: readonly Mode[]; onMode?: (m: Mode) => void; onDone: (first?: Me) => void }) {
   const [error, setError] = useState(problem), [busy, setBusy] = useState(false), [pin, setPin] = useState<{ lat: number; lng: number } | null>(null), [city, setCity] = useState<City | null>(null), [cityNote, setCityNote] = useState('')
   const u = me?.user, named = mode === 'signup' || mode === 'edit' || mode === 'keep', places = mode === 'guest' || mode === 'google' || mode === 'signup', rules = mode !== 'login' && mode !== 'keep', byEmail = mode === 'login' || mode === 'signup' || mode === 'keep'
   const others: Mode[] = mode === 'edit' ? [] : mode === 'google' ? ['guest'] : me ? [mode === 'keep' ? 'login' : 'keep'] : (choices ?? (['login', 'signup', 'guest'] as const)).filter(m => m !== mode)
@@ -68,19 +68,19 @@ export function Setup({ mode, me, bare = false, google = false, problem = '', re
   }
   return (
     <form className="setup" onSubmit={submit}>
-      {mode !== 'edit' && mode !== 'keep' && !me && !bare && <div className="setup-head"><Mark size={52} /><h1>{TITLE[mode]}</h1>{mode === 'google' && <p>Google knows your name and email, but not what you eat. This is the last step.</p>}{mode === 'google' && <p>Genie follows these on every order. You can change them later.</p>}{mode === 'guest' && <p>Without an account you can browse, ask Genie and see the full bill. To place an order, sign up or log in.</p>}</div>}
-      {mode === 'keep' && <p>This chat and its tiffin stay with you, and you can log in on any device.</p>}
-      {me && mode === 'login' && <p>This chat and its tiffin come with you. The food rules and address of your account then apply.</p>}
+      {mode !== 'edit' && mode !== 'keep' && !me && !bare && <div className="setup-head"><Mark size={52} /><h1>{TITLE[mode]}</h1>{mode === 'google' && <p>Google knows your name and email, but not what you eat. This is the last step.</p>}{mode === 'google' && <p>Twiggy follows these on every order. You can change them later.</p>}{mode === 'guest' && <p>Without an account you can browse, ask Genie and see the full bill. To place an order, sign up or log in.</p>}</div>}
+      {mode === 'keep' && <p>Your tiffin and this chat stay with you, and you can log in on any device.</p>}
+      {me && mode === 'login' && <p>Your tiffin and this chat come with you. The food rules and address of your account then apply.</p>}
       {others.length > 0 && <p className="switch">{others.map(m => <button key={m} type="button" onClick={() => onMode?.(m)}>{m === 'login' ? 'Log in' : m === 'guest' ? 'Look around first' : 'Sign up'}</button>)}</p>}
       {google && invited && <p className="warn">A friend invited you. Continue with Google, because an invitation counts only for a Google account.</p>}
       {google && byEmail && <><button type="button" className="google" disabled={busy} onClick={() => { setBusy(true); setError(''); void toGoogle({ request }).catch(x => { setError((x as Error).message); setBusy(false) }) }}><GoogleMark />Continue with Google</button>{error && problem === error && <p className="error" role="alert">{error}</p>}<p className="or">or use your email</p></>}
       {rules && <FoodRulesFields diet={u?.diet} allergens={u?.allergens} />}
       {rules && <fieldset className="field"><legend>Which kitchens are fine?</legend><div className="picks">{KITCHEN_CHOICES.map(([k, label]) => <label key={k} className="pick"><input type="radio" name="kitchen" value={k} defaultChecked={k === (u?.kitchen ?? 'any')} /><span>{label}</span></label>)}</div><small>Judged from each kitchen’s whole menu. Very few cook no meat, and some cities have none.</small></fieldset>}
-      {rules && <div className={places ? 'pair' : ''}>{places && <Field label="City" hint={cityNote}><select name="city" value={city ?? CITIES[0]} onChange={e => { setCity(e.target.value as City); setCityNote('') }}>{CITIES.map(c => <option key={c}>{c}</option>)}</select></Field>}<Field label="Usual budget (₹)" hint="Optional. Genie asks twice above it."><input name="budget" type="number" inputMode="numeric" min={1} max={100000} defaultValue={u?.budget ?? ''} /></Field></div>}
+      {rules && <div className={places ? 'pair' : ''}>{places && <Field label="City" hint={cityNote}><select name="city" value={city ?? CITIES[0]} onChange={e => { setCity(e.target.value as City); setCityNote('') }}>{CITIES.map(c => <option key={c}>{c}</option>)}</select></Field>}<Field label="Usual budget (₹)" hint="Optional. Twiggy asks twice above it."><input name="budget" type="number" inputMode="numeric" min={1} max={100000} defaultValue={u?.budget ?? ''} /></Field></div>}
       {named && <Field label="Name"><input name="name" required={mode !== 'edit' || !!u?.email} maxLength={60} autoComplete="name" defaultValue={u?.name === 'Guest' ? '' : u?.name} /></Field>}
       {byEmail && <><Field label="Email"><input name="email" type="email" required maxLength={200} autoComplete={mode === 'login' ? 'username' : 'email'} /></Field><Password label="Password" fresh={mode !== 'login'} google={google} /></>}
       {error && !(google && byEmail && problem === error) && <p className="error" role="alert">{error}</p>}
-      <button className="btn primary wide" disabled={busy}>{ACTION[mode]}</button>
+      <button className="btn primary wide" disabled={busy}>{(mode === 'guest' && go) || ACTION[mode]}</button>
     </form>
   )
 }

@@ -1,13 +1,13 @@
-import type { BundlePrice } from '@/domain/offers'
+import type { menuFor } from '@/server/menu'
 import { api } from './api'
 
-export interface Item { id: string; name: string; price: number; veg_type: string; spice: number; eta: number; rating: number; course: string; light: boolean; bundle: BundlePrice | null }
-export interface Kitchen { id: string; name: string; cuisine: string; rating: number; km: number; kitchen: 'any' | 'no_meat' | 'pure_veg'; offer: string; dishes: Item[] }
-export interface Menu { kitchens: Kitchen[]; hidden: number; no_meat: number; pure_veg: number }
+export type Menu = ReturnType<typeof menuFor>
+export type Kitchen = Menu['kitchens'][number]
+export type Item = Kitchen['dishes'][number]
 let held: { key: string; menu: Promise<Menu> } | null = null
-export function fetchMenu(key: string): Promise<Menu> {
+export function fetchMenu(key: string, path = '/api/browse'): Promise<Menu> {
   if (held?.key === key) return held.menu
-  const menu = api<Menu>('/api/browse'), mine = { key, menu }
+  const menu = api<Menu>(path), mine = { key, menu }
   held = mine; menu.catch(() => { if (held === mine) held = null })
   return menu
 }

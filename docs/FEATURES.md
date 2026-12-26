@@ -27,13 +27,13 @@ The dataset has no offers, so these are Twiggy's own, defined in [`src/domain/of
 - **The order then runs on that clock**, minute by minute.
 - **Invitations**: every person has their own code, unique in the database. The coupon comes when a new Google account made with it receives a first order of ₹299 or more, at most 10 in 30 days. Google accounts are not proof of a new person, so the cap is what bounds abuse.
 
-![A placed order with its steps and the time left to cancel](images/tracking.jpg)
+![A placed order, followed step by step](images/tracking.jpg)
 
 ## Several orders at once
 
 - **One order per chat.** Every chat has its own tiffin, because one order comes from one kitchen. Start a new chat for dessert from somewhere else, and Genie keeps answering in the first one.
 - **Order a whole list at once.** "Ek masala dosa, do idli aur teen vada" is read by code, without an AI call. The kitchen that has the most of it fills this tiffin. The rest is offered as separate orders, one for each kitchen, and a dish that nobody sells is named.
-- **A dish from a second kitchen is never swapped in silently.** Genie and Browse offer to order it separately, in a chat of its own.
+- **A dish from a second kitchen is never swapped in silently.** Genie offers to order it separately, in a chat of its own. The menu page asks whether to empty the tiffin or keep it.
 - **All live orders are tracked together.** The chat you are in shows its own order in full and the others in one line each. News about an order is posted in the chat that placed it.
 - Deleting a chat deletes its messages and its tiffin. Orders you placed stay.
 
@@ -52,15 +52,18 @@ What stays visible in both cases:
 - The order record is kept, because refunds need it. Anyone logged in to your account who has the exact order id can open it.
 - Incognito orders do not count towards the ₹75 off every fifth order or an invitation, and they cannot use a reward you earned.
 
-## Browse, plan and reorder
+## Menu, plan and reorder
 
-- **Browse**: every open kitchen near you, with only the dishes you may have. Search, or filter by price, time, spice and kitchen.
-- **Pure veg kitchens**: choose "No meat cooked there" or "Fully vegetarian only" in your profile, in Browse or in chat. The server judges a kitchen by its whole menu and refuses the others. No kitchen in the dataset is fully vegetarian, so that choice finds nothing today. The app says so and offers the kitchens that cook no meat.
+![The menu page, where you pick dishes yourself](images/menu.jpg)
+
+- **Menu**: `/menu` is a shopping page of its own, with no chat. It lists every open kitchen near you, with only the dishes you may have. Pick a kind of food, search, sort, or filter by price, time, spice and kitchen, and set the quantity on the dish itself. The bill, the second question above ₹2,000 and the live order open on the same page. They are the same calls and the same rules as in the chat.
+- **Menu without an account**: a visitor sees the whole menu of any of the six cities at once. The first dish they add asks what they eat, and only placing the order needs an account.
+- **Pure veg kitchens**: choose "No meat cooked there" or "Fully vegetarian only" in your profile, on the menu page or in chat. The server judges a kitchen by its whole menu and refuses the others. No kitchen in the dataset is fully vegetarian, so that choice finds nothing today. The app says so and offers the kitchens that cook no meat.
 - **Your week**: seven dinners inside your food rules and price. Swap any of them. Nothing is ordered until you ask.
 - **Your orders**: every past order with its receipt, and what you spent this month.
 - **Invoices**: open any past order and press "Open invoice" to print it or save it as PDF. Or ask Genie: "show my last invoice", "purane bills dikhao", "invoice from" a kitchen or for an order number. A connected app can read them with `get_invoices`. Only the person who ordered can open an invoice.
 - **Order again**: one tap, from your orders or from the landing page. Dishes that no longer fit your rules are left out.
-- **Loved it, Not again**: mark a dish and Genie, Browse and the week plan follow. A disliked dish is offered only when nothing else fits.
+- **Loved it, Not again**: mark a dish and Genie, the menu page and the week plan follow. A disliked dish is offered only when nothing else fits.
 
 ## Extras
 

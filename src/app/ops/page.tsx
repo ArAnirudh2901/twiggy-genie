@@ -28,7 +28,7 @@ export default async function Ops() {
   const List = ({ title, items, none }: { title: string; items: Record<string, unknown>[]; none: string }) => <section><h2>{title}</h2>{items.length ? <table><tbody>{items.map(r => <tr key={String(r.name)}><td>{String(r.name)}</td><td>{String(r.n)}</td></tr>)}</tbody></table> : <p>{none}</p>}</section>
   return (
     <main className="ops">
-      <Link href="/" className="brand"><Mark size={34} />Twiggy Genie</Link>
+      <Link href="/" className="brand"><Mark size={34} />Twiggy</Link>
       <div><h1>How Genie is doing</h1><p>Last 7 days. Current prompt {PROMPT_VERSION}. AI use would have cost ${cost.toFixed(4)} at list price; it runs on the free tier.</p></div>
       <section><h2>Speed by model</h2><table className="models"><thead><tr><th>Model</th><th>Prompt</th><th>Turns</th><th>AI calls</th><th>Median</th><th>95th percentile</th></tr></thead><tbody>{models.map(m => <tr key={`${m.model}${m.prompt}`}><td>{m.model === 'code' ? 'No AI needed' : String(m.model)}</td><td>{String(m.prompt)}</td><td>{String(m.turns)}</td><td>{String(m.calls)}</td><td>{secs(m.p50)}</td><td>{secs(m.p95)}</td></tr>)}</tbody></table></section>
       <List title="How turns ended" items={outcomes} none="No conversations yet." />

@@ -58,7 +58,7 @@ describe('several chats, several orders', () => {
     for (const e of [new AppError('CHAT_GONE', 'gone'), new z.ZodError([])]) expect(problem(e).headers.get('cache-control')).toBe('no-store')
     expect(problem(new AppError('CHAT_GONE', 'gone')).status).toBe(410)
   })
-  test('a chat started from Browse is named after its dish, also once Genie is asked for the bill', async () => {
+  test('a chat started from the menu page is named after its dish, also once Genie is asked for the bill', async () => {
     const p = await person(), a = await p.open(), title = async () => (await listChats(db, await p.at())).find(c => c.id === a)!.title
     expect(await title()).toBeNull(); await p.add(a, two.id); expect(await title()).toBe(two.baseName); await p.talk(a, 'show my cart'); expect(await title()).toBe(two.baseName)
   })

@@ -11,7 +11,7 @@ type Past = PastOrders['orders'][number]
 const monthOf = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' }), dayOf = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })
 const state = (o: Past) => (o.status === 'DELIVERED' ? '' : o.status === 'CANCELLED' ? 'Cancelled' : (STAGES.find(([s]) => s === o.status)?.[1] ?? ''))
 
-export function Orders({ me, onAgain, onTaste, onAsk, onFollow, children }: { onFollow: (o: OrderView) => void; me: Me; onAgain: (id: string) => Promise<string>; onTaste: (dish: string, verdict: Verdict | null) => Promise<void>; onAsk: () => void; children: ReactNode }) {
+export function Orders({ me, onAgain, onTaste, onAsk, onMenu, onFollow, children }: { onMenu: () => void; onFollow: (o: OrderView) => void; me: Me; onAgain: (id: string) => Promise<string>; onTaste: (dish: string, verdict: Verdict | null) => Promise<void>; onAsk: () => void; children: ReactNode }) {
   const [list, setList] = useState<Past[] | null>(null), [month, setMonth] = useState<PastOrders['month'] | null>(null), [more, setMore] = useState(false), [open, setOpen] = useState(''), [busy, setBusy] = useState(''), [error, setError] = useState(''), [note, setNote] = useState(''), [lost, setLost] = useState('')
   const newest = me.chat.incognito ? '' : me.orders.map(o => `${o.order_id}${o.status === 'CANCELLED'}`).join()
   const load = useCallback(async (before?: string) => {
@@ -52,7 +52,7 @@ export function Orders({ me, onAgain, onTaste, onAsk, onFollow, children }: { on
         <div className="hello"><h1>Your orders</h1>{month && month.count > 0 && <p>This month: {month.count} {month.count === 1 ? 'order' : 'orders'}, <b>{rupees(month.spent)}</b> paid{month.saved > 0 && <>, <b>{rupees(month.saved)}</b> saved</>}.</p>}</div>
         <p className="sr" role="status">{note}</p>
         {error && <div className="none"><p className="error" role="alert">{error}</p>{!list && <button className="btn quiet" onClick={() => void load()}>Try again</button>}</div>}
-        {!list ? !error && <Thinking label="Finding your orders" /> : !list.length ? <div className="none"><h2>Nothing ordered yet</h2><p>Your receipts will be here, ready to order again.</p><button className="btn primary" onClick={onAsk}>Ask Genie</button></div>
+        {!list ? !error && <Thinking label="Finding your orders" /> : !list.length ? <div className="none"><h2>Nothing ordered yet</h2><p>Your receipts will be here, ready to order again.</p><div className="chips"><button className="btn primary" onClick={onMenu}>See the menu</button><button className="btn quiet" onClick={onAsk}>Ask Genie</button></div></div>
           : [...months].map(([name, all]) => <section key={name} className="month" aria-label={name}><h2>{name}</h2><ul>{all.map(row)}</ul></section>)}
         {more && <button className="btn quiet" disabled={!!busy} onClick={() => void load(list!.at(-1)!.order_id)}>Show older orders</button>}
         {list && <form className="setup find" onSubmit={e => void find(e)}><label className="field"><span>Incognito orders are never listed here. To see one, enter its number.</span><input name="number" required autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={14} placeholder="TW…" /></label><button className="btn quiet" disabled={!!busy}>Find the order</button>{lost && <p className="error" role="alert">{lost}</p>}</form>}

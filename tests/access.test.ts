@@ -22,7 +22,7 @@ const PUBLIC: Record<string, string> = {
   'api/auth/google/start': 'starts a login', 'api/auth/google': 'ends a login, only in the browser that started it', 'api/auth/google/callback': 'only passes on what Google said', 'api/auth/google/finish': 'ends a login, only in the browser that started it', 'api/auth/guest': 'makes a new account', 'api/auth/login': 'checks a password', 'api/auth/logout': 'ends the login it is sent', 'api/auth/signup': 'makes a new account',
   '.well-known/oauth-protected-resource': 'says how apps sign in', '.well-known/oauth-protected-resource/mcp': 'says how apps sign in', '.well-known/oauth-authorization-server': 'says how apps sign in',
   'oauth/authorize': 'only asks, a person decides on the next page', 'oauth/register': 'stores nothing', 'oauth/token': 'needs a one-time code and its verifier', 'oauth/revoke': 'needs the token it ends', 'api/area': 'names public places',
-  'api/cron/sweep': 'needs CRON_SECRET', 'api/eval/token': 'makes a new test user', 'api/group/[token]': 'needs the link', 'api/health': 'says only whether the app is up', 'api/try': 'searches the public menus',
+  'api/cron/sweep': 'needs CRON_SECRET', 'api/eval/token': 'makes a new test user', 'api/group/[token]': 'needs the link', 'api/health': 'says only whether the app is up', 'api/menu/[city]': 'the same public menu for everybody', 'api/try': 'searches the public menus',
   'api/v1/[...path]': 'checks its token itself', 'api/chat': 'checks the login itself', mcp: 'checks its token itself',
 }
 describe('every way in', () => {

@@ -1,12 +1,12 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 
-export const metadata: Metadata = { title: 'Terms', description: 'The rules for using Twiggy Genie, a simulated food ordering demo.', alternates: { canonical: '/terms' } }
+export const metadata: Metadata = { title: 'Terms', description: 'The rules for using Twiggy, a simulated food ordering demo.', alternates: { canonical: '/terms' } }
 export default function Page() {
   return (
     <>
       <h1>Terms</h1>
-      <p>By using Twiggy Genie you accept these terms. Last changed on 24 December 2026.</p>
+      <p>By using Twiggy you accept these terms. Last changed on 24 December 2026.</p>
       <h2>This is a demo</h2>
       <p>The restaurants, dishes, prices, discounts and deliveries are simulated. No money is taken and no food arrives.</p>
       <h2>Allergies</h2>

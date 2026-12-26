@@ -115,7 +115,7 @@ The model acts without asking permission because adding to a cart is reversible 
 
 ## How prices work
 
-`src/domain/offers.ts` is the only place that knows an offer. The cart, the bill, Browse, the planner, MCP and REST all call the same `bill()`.
+`src/domain/offers.ts` is the only place that knows an offer. The cart, the bill, the menu page, the planner, MCP and REST all call the same `bill()`.
 
 - The saving is part of the snapshot behind the confirmation id. `place_order` works it out again inside the transaction and refuses if the result differs, so the price shown is the price charged.
 - "Add 2 more for ₹148 instead of ₹296" is found by running the real bill with the extra dish and taking the difference. It cannot promise something the bill does not give.
@@ -235,7 +235,7 @@ Functions and the database share a region (Singapore), but each trip still costs
 - **Queries that do not depend on each other are sent together** over one connection (`together` in `src/server/db/client.ts`). It uses the driver's pipeline mode, and Postgres still runs them one after the other.
 - **A transaction sends BEGIN with its first query and COMMIT with its last writes** (`atomic`). If a write fails, that COMMIT rolls back. Placing an order takes two trips after sign-in: lock and check, then write. Locks are still taken in the same order.
 - **Sign-in and the rate limit are one trip** (`admit`). The limit finds the person by the same token, so a wrong token counts for nobody.
-- **The browser asks once.** Starting a chat or logging in answers with the whole first screen. The Browse menu is fetched when the pointer reaches the tab.
+- **The browser asks once.** Starting a chat or logging in answers with the whole first screen. Your own menu is fetched when the pointer reaches its tab. A visitor's menu, `/api/menu/<city>`, is the same for everybody, so it is built ahead of time, refreshed every 15 minutes and served without touching the database.
 
 ### When something goes wrong
 

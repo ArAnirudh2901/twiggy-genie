@@ -1,4 +1,5 @@
 'use client'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import type { Pool } from '@/server/agent/suggest'
@@ -34,6 +35,7 @@ export function Hero({ pool }: { pool: Pool }) {
         <textarea id="hunger" rows={2} maxLength={300} value={text} onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); go() } }} enterKeyHint="go" />
         <div className="ask-row"><ul aria-label="Limits Genie read in your sentence">{limits.map(l => <li key={l}>{l}</li>)}</ul><button className="btn go" type="submit">Find my meal</button></div>
       </form>
+      <p className="by-hand">Rather look around? <Link href="/menu">Browse the menu</Link></p>
       <div className="found">
         <div className="found-in"><label htmlFor="city">{total}</label><select id="city" value={city} onChange={e => { setCity(e.target.value); try { sessionStorage.setItem('twiggy-city', e.target.value) } catch { /* private mode */ } }}>{CITIES.map(c => <option key={c}>{c}</option>)}</select><button type="button" className="another" onClick={() => setText(pickExamples(pool, [text])[0] ?? text)}>Try another</button></div>
         <ul>{sold && <li className="note">{sold}</li>}{dishes.map(d => <li key={d.id}><FoodMark type={d.veg_type} size={14} /><p><b>{d.quantity > 1 && `${d.quantity} × `}{dishName(d.name)}</b><small>{d.restaurant}, {d.eta_minutes} min</small></p>{d.to_pay < d.price && <s><span className="sr">Menu price </span>{rupees(d.price)}</s>}<strong>{rupees(d.to_pay)}</strong></li>)}{!dishes.length && !sold && <li className="note">{note}</li>}</ul>

@@ -35,7 +35,7 @@ export function InvoicePage({ id }: { id: string }) {
   const [i, setI] = useState<Invoice | null>(null), [note, setNote] = useState(''), [login, setLogin] = useState(false)
   useEffect(() => { let on = true; api<Invoice>(`/api/invoice/${encodeURIComponent(id)}`, undefined, 'GET', null).then(x => { if (on) { setI(x); document.title = `Invoice ${x.order_id}` } }, e => { if (!on) return; setLogin(e instanceof ApiError && (e.status === 401 || e.code === 'LOGIN_NEEDED')); setNote(e instanceof ApiError && e.status === 400 ? 'That is not an order number. It starts with TW and has 10 characters.' : (e as Error).message) }); return () => { on = false } }, [id])
   if (!i && !note) return <main className="gate"><Thinking label="Finding your invoice" /></main>
-  if (!i) return <main className="gate"><div className="setup"><div className="setup-head"><Mark size={52} /><h1>{login ? 'Log in to see this invoice' : 'No invoice here'}</h1></div><p role="alert">{login ? 'Only the person who ordered can open it. Log in, then open this link again.' : note}</p><Link className="btn primary" href={login ? '/genie?login' : '/genie'}>{login ? 'Log in' : 'Open Twiggy Genie'}</Link></div></main>
+  if (!i) return <main className="gate"><div className="setup"><div className="setup-head"><Mark size={52} /><h1>{login ? 'Log in to see this invoice' : 'No invoice here'}</h1></div><p role="alert">{login ? 'Only the person who ordered can open it. Log in, then open this link again.' : note}</p><Link className="btn primary" href={login ? '/genie?login' : '/genie'}>{login ? 'Log in' : 'Open Twiggy'}</Link></div></main>
   return (
     <main className="gate sheet-page"><div className="setup">
       <div className="setup-head"><Mark size={52} /><h1>Invoice</h1></div>

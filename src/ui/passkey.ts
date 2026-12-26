@@ -21,7 +21,7 @@ export async function signWith(c: Ceremony): Promise<SignedAnswer> {
 export async function makeWith(c: Ceremony): Promise<MadeAnswer> {
   let k: PublicKeyCredential
   try {
-    k = (await navigator.credentials.create({ publicKey: { challenge: bytes(c.challenge), rp: { id: c.rp, name: 'Twiggy Genie' }, user: { id: bytes(c.user.id), name: c.user.name, displayName: c.user.name }, pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }], excludeCredentials: c.keys.map(id => ({ type: 'public-key', id: bytes(id) })), authenticatorSelection: { residentKey: 'preferred', userVerification: 'required' }, attestation: 'none', timeout: wait } })) as PublicKeyCredential
+    k = (await navigator.credentials.create({ publicKey: { challenge: bytes(c.challenge), rp: { id: c.rp, name: 'Twiggy' }, user: { id: bytes(c.user.id), name: c.user.name, displayName: c.user.name }, pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }], excludeCredentials: c.keys.map(id => ({ type: 'public-key', id: bytes(id) })), authenticatorSelection: { residentKey: 'preferred', userVerification: 'required' }, attestation: 'none', timeout: wait } })) as PublicKeyCredential
   } catch (e) { throw plain(e) }
   const r = k.response as AuthenticatorAttestationResponse, key = r.getPublicKey?.(), data = r.getAuthenticatorData?.()
   if (!key || !data) throw new Error('This browser is too old for passkeys. Update it, or use another one.')
