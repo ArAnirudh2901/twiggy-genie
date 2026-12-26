@@ -45,10 +45,10 @@ curl $URL/mcp -H "Authorization: Bearer $TOKEN" \
 git clone https://github.com/ArAnirudh2901/twiggy-genie && cd twiggy-genie && bun install
 bun run live           # 17 ordering tasks on the live site with the official MCP client
 bun run eval --no-ai   # all 59 conversations with every AI model switched off
-bun run test           # 735 tests, about a minute
+bun run test           # 751 tests, about a minute
 ```
 
-`bun run live` takes about four minutes, because it waits for one order to be delivered. It tries allergen traps, budget traps, poisoned descriptions, used and stolen confirmation ids, closed kitchens and a full delivery. Last result: **17 of 17** on 26 December 2026, version `4190ccb` ([raw results](evals/results/live.json)).
+`bun run live` takes about four minutes, because it waits for one order to be delivered. It tries allergen traps, budget traps, poisoned descriptions, used and stolen confirmation ids, closed kitchens and a full delivery. Last result: **17 of 17** on 26 December 2026, version `6dc599e` ([raw results](evals/results/live.json)).
 
 ## The brief, and where to find it
 
@@ -130,15 +130,15 @@ Last full run, 26 December 2026 ([raw results](evals/results/all.json)):
 | Measure | Result |
 | --- | --- |
 | Sample intents passed | 40 of 40 |
-| Harder conversations passed | 19 of 19 |
+| Harder conversations passed | 18 of 19 |
 | Constraint violations (allergen, diet, limit, order without a yes, injection) | 0 |
-| Tool calls per task, average | 3.1 |
-| Model calls per task, average | 0.8 |
-| Turn time with a model call | median 0.9 s, 95th percentile 3.7 s |
+| Tool calls per task, average | 3.0 |
+| Model calls per task, average | 0.7 |
+| Turn time with a model call | median 1.0 s, 95th percentile 6.0 s |
 | Turn time handled by code alone | median 9 ms |
-| Cost per task at list price | $0.0006 |
+| Cost per task at list price | $0.0004 |
 
-Prompt version `ed937aed`, the one that is live. A run two hours earlier passed the same 40 and 19 with a median of 2.1 s. That difference is how busy Gemini is: when the first model is slow, a second one is asked too. An earlier run that day passed 39 and 18 and found two faults in new code, which are fixed and tested.
+Prompt version `ed937aed`, the one that is live. The one miss came while Gemini failed 15 calls: the backup search listed four dishes, the scripted reply was "yes", and Genie asked which one. The two full runs before it, on the same day, passed all 59, with medians of 2.1 s and 0.9 s. How busy Gemini is decides the time: when the first model is slow, a second one is asked too.
 
 **With no AI at all**, because both companies are down or a limit is reached, code alone passes 40 of 40 samples and 16 of 19 harder conversations, with 0 violations ([raw results](evals/results/no-ai.json), 26 December 2026). `bun run eval --no-ai` repeats this in a few seconds and needs no key. What it misses are free sentences, such as a plain "yes" to a list of four dishes, where it asks which one.
 

@@ -60,6 +60,21 @@ describe('the conversation from the recording', () => {
     const c = await chat({}, DOOLAPALLY); await c.say('dosa in 45 minutes'); for (const kind of ['nothing', 'ask']) { const r = await c.say('get me food that matches my mood today', [['search_restaurants', { query: 'millet khichdi', max_price: 100 }]], reply(kind)); expect([kind, r.dishes.length > 0]).toEqual([kind, true]) }
   })
 })
+describe('an answer to "Raise the limit?" in any words', () => {
+  const asked = async () => { const c = await chat({}, DOOLAPALLY), list = await c.say('Idli Sambar under ₹300'), one = await c.say('the first one'), two = await c.say('make it two'); expect(list.dishes.length).toBeGreaterThan(0); expect([!!one.bill, two.chips, two.bill]).toEqual([true, ['Yes', 'No'], undefined]); return c }
+  const count = (r: { bill?: { cart: { items: { quantity: number }[] } } }) => r.bill?.cart.items.map(i => i.quantity)
+  test.each([['ok 600 tak chalega', 600], ['600', 600], ['600 is fine', 600], ['make it 600', 600], ['raise it to ₹600', 600], ['ok but under 590', 590], ['my budget is 600 for this order', 600], ['no limit', null], ['koi limit nahi', null]] as const)('%p gives the bill for two', async (words, max) => {
+    const c = await asked(), r = await c.say(words, reply('help')); expect([words, count(r), r.calls, await c.placed()]).toEqual([words, [2], 0, 0]); expect((await c.cart()).maxTotal).toBe(max)
+  })
+  test.each(['only one then', 'ek hi rakho', 'just 1'])('%p keeps one', async words => { const c = await asked(), r = await c.say(words, reply('help')); expect([count(r), r.calls, (await c.cart()).maxTotal]).toEqual([[1], 0, 300]) })
+  test('an amount that is still too low asks again with that amount', async () => { const c = await asked(), r = await c.say('310 tak'); expect([r.bill, r.chips, r.calls]).toEqual([undefined, ['Yes', 'No'], 0]); expect(r.text).toContain('₹310') })
+  test('words nobody understands repeat the question', async () => { const c = await asked(), r = await c.say('hmm thoda zyada', reply('help')); expect([r.bill, r.chips]).toEqual([undefined, ['Yes', 'No']]); expect(count(await c.say('yes'))).toEqual([2]) })
+  test('a new dish is still a new dish, and an order still needs a yes', async () => { const c = await asked(), r = await c.say('masala dosa under 600', reply('nothing')); expect(count(r)).not.toEqual([2]); expect(await c.placed()).toBe(0) })
+  test('a time answers the question about time', async () => {
+    const c = await chat({}, DOOLAPALLY); await c.say('dosa within 41 minutes'); const slow = search({ city: 'Hyderabad', diet: 'veg', allergens: [], location: DOOLAPALLY }, { limit: 200, dishesPerRestaurant: 50 }).hits.flatMap(h => h.dishes).find(d => d.eta > 70 && d.eta < 100)!
+    for (const words of ['120 min chalega', '120']) { await c.say('empty the cart'); await c.say('dosa within 41 minutes'); await c.say({ action: 'add', dishId: slow.dish.id }); const r = await c.say(words, reply('help')); expect([words, r.bill?.cart.items[0]!.dish_id, r.calls, (await c.cart()).maxEta]).toEqual([words, slow.dish.id, 0, 120]) }
+  })
+})
 describe('nearest', () => {
   const cities = Object.keys(CITY_CENTRES) as Eater['city'][], names = [...new Set(dishes.map(d => d.baseName))]
   test('never breaks a food rule, and always misses at least one limit', () => {

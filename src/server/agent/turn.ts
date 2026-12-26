@@ -5,7 +5,7 @@ import { getDish, getRestaurant, menuOf, openKitchens } from '@/domain/catalog'
 import { cancelTime } from '@/domain/lifecycle'
 import { stricter, violations } from '@/domain/policy'
 import { foodTerms, nearest, search, standIns } from '@/domain/search'
-import { readUtterance, type Utterance } from '@/domain/utterance'
+import { readUtterance, romanise, type Utterance } from '@/domain/utterance'
 import { isGuest, type Session } from '../auth'
 import type { Talk } from '../chats'
 import { clearCart, eaterFor, mayOrder, refill, rideTo, rulesFor, setLimits, usuals, viewCart, type CartView, type OrderView } from '../commerce'
@@ -223,6 +223,11 @@ export async function* runTurn(ctx: TurnContext, input: TurnInput): AsyncGenerat
     if (noTime || noPrice) session.cart = await setLimits(db, session, { ...(noTime ? { maxEta: null } : {}), ...(noPrice ? { maxTotal: null } : {}) })
     if (u.avoidAllergens.length || u.diet || u.kitchen || u.maxEta || (u.maxTotal && !itemCap)) session.cart = await setLimits(db, session, { avoidAllergens: u.avoidAllergens, diet: u.diet, kitchen: u.kitchen, ...(u.maxEta ? { maxEta: u.maxEta } : {}), ...(u.maxTotal && !itemCap ? { maxTotal: u.maxTotal } : {}) })
 
+    if (pending?.kind === 'raise' && !foodTerms(romanise(text)).length) {
+      if (ONLY_ONE.test(text)) { yield* setQuantity(pending.dishId, 1); return }
+      const said = newLimits(text, u, pending)
+      if (said) { session.cart = await setLimits(db, session, said); yield* setQuantity(pending.dishId, pending.quantity); return }
+    }
     const q = quickIntent(text, u)
     if (isGuest(user) && (q?.kind === 'track' || q?.kind === 'cancel' || q?.kind === 'last' || q?.kind === 'usual')) { yield* door(say.logIn('orders'), 'login'); return }
     if (q?.kind === 'track' || q?.kind === 'cancel') {
@@ -403,6 +408,8 @@ export async function* runTurn(ctx: TurnContext, input: TurnInput): AsyncGenerat
         if (empty && !found.length && !why && (chosen?.kind === 'nothing' || chosen?.kind === 'ask') && (yield* nearby(empty))) return
         const gone = chosen?.kind === 'nothing' && !last.length && state.options[0]
         if (gone) why ??= violations(getDish(gone.dish_id)!, rules).map(v => forUser(v.message))[0] ?? null
+        const open = state.pending
+        if (open?.kind === 'raise' && (!chosen || ['help', 'ask', 'nothing'].includes(chosen.kind))) { yield* setQuantity(open.dishId, open.quantity); return }
         const a = answer(chosen, { known, found, searched, closest, why, kitchens, inCart: session.cart.items.map(i => i.dishId), part: partOfDay(now()) })
         if (!chosen) guards.push(calls.length ? 'output:bad reply' : 'output:text')
         if (a.offTopic) { guards.push('output:off topic'); yield* offTopic(); return }
@@ -459,6 +466,14 @@ export async function* runTurn(ctx: TurnContext, input: TurnInput): AsyncGenerat
 
 const ORDERS = /\b(?:order|get|give|bring|send|want|need|add|have|please|chahiye|mangwa\w*|bhej\w*|de ?do)\b|^\W*(?:\d{1,2}|one|two|three|four|five|ek|do|teen)\b/i
 const NO_TIME = /\b(?:no|any|remove|drop|forget|ignore) (?:the |my )?(?:time|rush|hurry)(?: limit)?\b/i, NO_PRICE = /\b(?:no|any|remove|drop|forget|ignore) (?:the |my )?(?:price|budget)(?: limit)?\b/i
+const NO_LIMIT = /\b(?:no|any|koi|without) limit\b/i, ONLY_ONE = /\b(?:only|just|sirf|bas|keep|leave it at) (?:one|1|ek)\b(?!\s*\d)|\bek hi\b/i
+function newLimits(text: string, u: Utterance, p: { eta?: number; quantity: number }): { maxTotal?: number | null; maxEta?: number | null } | null {
+  const forTime = !!p.eta, plain = /^\D*(\d[\d,]*)\D*$/.exec(text)?.[1], n = plain ? Number(plain.replace(/,/g, '')) : 0, bare = n > 20 && n < 1e6 ? n : undefined
+  const total = u.maxTotal ? u.maxTotal * (u.perItem ? p.quantity : 1) : u.maxEta || forTime ? undefined : bare, eta = u.maxEta ?? (forTime && !u.maxTotal ? bare : undefined)
+  if (total || eta) return { ...(total ? { maxTotal: total } : {}), ...(eta ? { maxEta: eta } : {}) }
+  if (NO_LIMIT.test(text)) return forTime ? { maxEta: null } : { maxTotal: null }
+  return NO_TIME.test(text) || NO_PRICE.test(text) ? {} : null
+}
 const WORTH_SAYING = new Set(['ALLERGEN', 'DIET', 'KITCHEN', 'RESTAURANT_CLOSED', 'OUT_OF_DELIVERY_AREA', 'OVER_LIMIT'])
 const forUser = (message: string) => message.replace(/ Ask the user\b.*$/, '').replace('this user must avoid', 'you avoid')
 

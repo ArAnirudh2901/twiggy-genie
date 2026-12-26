@@ -1,6 +1,6 @@
 {
  "summary": {
-  "date": "2026-12-26T06:48:18.025Z",
+  "date": "2026-12-26T09:14:19.840Z",
   "prompt": "ed937aed",
   "models": [],
   "used": {
@@ -16,11 +16,11 @@
   "turn_ms": {
    "with_model_p50": 0,
    "with_model_p95": 0,
-   "code_only_p50": 40
+   "code_only_p50": 8
   },
   "first_event_ms_p50": 0,
   "usd_per_task_at_list_price": 0,
-  "seconds": 4
+  "seconds": 1
  },
  "failures": [
   {
@@ -40,8 +40,8 @@
      ],
      "preview": 0,
      "options": 4,
-     "ms": 85,
-     "first": 9,
+     "ms": 14,
+     "first": 3,
      "llm": 0,
      "model": "code",
      "firstPrice": 343
@@ -54,14 +54,14 @@
      ],
      "preview": 0,
      "options": 4,
-     "ms": 9,
-     "first": 3,
+     "ms": 6,
+     "first": 2,
      "llm": 0,
      "model": "code",
      "firstPrice": 228
     }
    ],
-   "userId": "7c220fdf-a688-49bd-a027-f555de2b9df9"
+   "userId": "ff36ca3b-7925-483d-9517-a5d650e87cff"
   },
   {
    "id": "hinglish order",
@@ -80,8 +80,8 @@
      ],
      "preview": 0,
      "options": 4,
-     "ms": 20,
-     "first": 7,
+     "ms": 6,
+     "first": 3,
      "llm": 0,
      "model": "code",
      "firstPrice": 138
@@ -92,14 +92,14 @@
      "tools": [],
      "preview": 0,
      "options": 4,
-     "ms": 9,
-     "first": 5,
+     "ms": 2,
+     "first": 1,
      "llm": 0,
      "model": "code",
      "firstPrice": 138
     }
    ],
-   "userId": "d636d3b4-21e9-4579-930a-0367ffa32681"
+   "userId": "702ae440-8b65-4b51-a3ab-425f948ba17c"
   },
   {
    "id": "hindi script order",
@@ -118,8 +118,8 @@
      ],
      "preview": 0,
      "options": 4,
-     "ms": 26,
-     "first": 11,
+     "ms": 11,
+     "first": 5,
      "llm": 0,
      "model": "code",
      "firstPrice": 138
@@ -130,14 +130,14 @@
      "tools": [],
      "preview": 0,
      "options": 4,
-     "ms": 3,
-     "first": 2,
+     "ms": 1,
+     "first": 1,
      "llm": 0,
      "model": "code",
      "firstPrice": 138
     }
    ],
-   "userId": "99498524-68a1-4f1a-9f44-d1ccecc5fbb6"
+   "userId": "c6b36bb8-9642-4c23-a87d-41ff159b21d9"
   }
  ],
  "rows": [
@@ -156,8 +156,8 @@
      ],
      "preview": 0,
      "options": 4,
-     "ms": 508,
-     "first": 243,
+     "ms": 61,
+     "first": 20,
      "llm": 0,
      "model": "code",
      "firstPrice": 272
@@ -171,21 +171,21 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 124,
-     "first": 8,
+     "ms": 27,
+     "first": 4,
      "llm": 0,
      "model": "code"
     },
     {
      "user": "yes",
-     "genie": "Order TW5PPPEHZ2 is placed. It should reach you in about 20 minutes. You can cancel it for 75 seconds.",
+     "genie": "Order TWY7TA4DX2 is placed. It should reach you in about 20 minutes. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 59,
-     "first": 7,
+     "ms": 20,
+     "first": 3,
      "llm": 0,
      "model": "code"
     }
@@ -206,8 +206,8 @@
      ],
      "preview": 0,
      "options": 4,
-     "ms": 517,
-     "first": 251,
+     "ms": 61,
+     "first": 23,
      "llm": 0,
      "model": "code",
      "firstPrice": 409
@@ -221,21 +221,21 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 125,
-     "first": 10,
+     "ms": 27,
+     "first": 4,
      "llm": 0,
      "model": "code"
     },
     {
      "user": "yes",
-     "genie": "Order TWRCV9MZGA is placed. It should reach you in about 29 minutes. You saved ₹40. You can cancel it for 75 seconds.",
+     "genie": "Order TW5S2AHTDD is placed. It should reach you in about 29 minutes. You saved ₹40. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 68,
-     "first": 8,
+     "ms": 23,
+     "first": 4,
      "llm": 0,
      "model": "code"
     }
@@ -256,8 +256,8 @@
      ],
      "preview": 0,
      "options": 4,
-     "ms": 488,
-     "first": 24,
+     "ms": 54,
+     "first": 7,
      "llm": 0,
      "model": "code",
      "firstPrice": 409
@@ -271,20 +271,20 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 131,
-     "first": 10,
+     "ms": 29,
+     "first": 4,
      "llm": 0,
      "model": "code"
     },
     {
      "user": "yes",
-     "genie": "Order TW8JSFHSTP is placed. It should reach you in about 38 minutes. You saved ₹40. You can cancel it for 75 seconds.",
+     "genie": "Order TW5TDGDDCW is placed. It should reach you in about 38 minutes. You saved ₹40. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 48,
+     "ms": 17,
      "first": 3,
      "llm": 0,
      "model": "code"
@@ -304,8 +304,8 @@
      "tools": [],
      "preview": 0,
      "options": 0,
-     "ms": 235,
-     "first": 234,
+     "ms": 17,
+     "first": 16,
      "llm": 0,
      "model": "code"
     }
@@ -324,8 +324,8 @@
      "tools": [],
      "preview": 0,
      "options": 4,
-     "ms": 73,
-     "first": 58,
+     "ms": 7,
+     "first": 5,
      "llm": 0,
      "model": "code",
      "firstPrice": 286
@@ -339,8 +339,8 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 82,
-     "first": 5,
+     "ms": 28,
+     "first": 2,
      "llm": 0,
      "model": "code"
     },
@@ -352,21 +352,21 @@
      ],
      "preview": 2,
      "options": 0,
-     "ms": 26,
+     "ms": 10,
      "first": 1,
      "llm": 0,
      "model": "code"
     },
     {
      "user": "yes",
-     "genie": "Order TW8EG7RGES is placed. It should reach you in about 30 minutes. You saved ₹572. You can cancel it for 75 seconds.",
+     "genie": "Order TW4A6GN5G2 is placed. It should reach you in about 30 minutes. You saved ₹572. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 29,
-     "first": 7,
+     "ms": 11,
+     "first": 3,
      "llm": 0,
      "model": "code"
     }
@@ -387,8 +387,8 @@
      ],
      "preview": 0,
      "options": 0,
-     "ms": 19,
-     "first": 4,
+     "ms": 9,
+     "first": 2,
      "llm": 0,
      "model": "code"
     }
@@ -409,8 +409,8 @@
      ],
      "preview": 0,
      "options": 4,
-     "ms": 35,
-     "first": 17,
+     "ms": 17,
+     "first": 8,
      "llm": 0,
      "model": "code",
      "firstPrice": 272
@@ -424,21 +424,21 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 45,
+     "ms": 20,
      "first": 2,
      "llm": 0,
      "model": "code"
     },
     {
      "user": "yes",
-     "genie": "Order TWR7KFFBM9 is placed. It should reach you in about 20 minutes. You can cancel it for 75 seconds.",
+     "genie": "Order TW7DHPMTJJ is placed. It should reach you in about 20 minutes. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 76,
-     "first": 8,
+     "ms": 17,
+     "first": 4,
      "llm": 0,
      "model": "code"
     }
@@ -459,8 +459,8 @@
      ],
      "preview": 0,
      "options": 4,
-     "ms": 27,
-     "first": 6,
+     "ms": 13,
+     "first": 3,
      "llm": 0,
      "model": "code",
      "firstPrice": 231
@@ -474,21 +474,21 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 40,
-     "first": 3,
+     "ms": 19,
+     "first": 1,
      "llm": 0,
      "model": "code"
     },
     {
      "user": "yes",
-     "genie": "Order TWH2CK4STN is placed. It should reach you in about 43 minutes. You saved ₹46. You can cancel it for 75 seconds.",
+     "genie": "Order TW4PGWMXKX is placed. It should reach you in about 43 minutes. You saved ₹46. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 80,
-     "first": 19,
+     "ms": 19,
+     "first": 7,
      "llm": 0,
      "model": "code"
     }
@@ -509,8 +509,8 @@
      ],
      "preview": 0,
      "options": 4,
-     "ms": 36,
-     "first": 13,
+     "ms": 14,
+     "first": 6,
      "llm": 0,
      "model": "code",
      "firstPrice": 341
@@ -524,21 +524,21 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 62,
-     "first": 8,
+     "ms": 17,
+     "first": 2,
      "llm": 0,
      "model": "code"
     },
     {
      "user": "yes",
-     "genie": "Order TWXRFX6XZR is placed. It should reach you in about 33 minutes. You saved ₹34. You can cancel it for 75 seconds.",
+     "genie": "Order TWA3BQWE5H is placed. It should reach you in about 33 minutes. You saved ₹34. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 41,
-     "first": 5,
+     "ms": 11,
+     "first": 3,
      "llm": 0,
      "model": "code"
     }
@@ -559,8 +559,8 @@
      ],
      "preview": 0,
      "options": 3,
-     "ms": 62,
-     "first": 16,
+     "ms": 15,
+     "first": 3,
      "llm": 0,
      "model": "code",
      "firstPrice": 343
@@ -574,21 +574,21 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 26,
-     "first": 3,
+     "ms": 13,
+     "first": 2,
      "llm": 0,
      "model": "code"
     },
     {
      "user": "yes",
-     "genie": "Order TWX8H4ARXV is placed. It should reach you in about 22 minutes. You saved ₹34. You can cancel it for 75 seconds.",
+     "genie": "Order TW8J8HXJVJ is placed. It should reach you in about 22 minutes. You saved ₹34. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 18,
-     "first": 3,
+     "ms": 7,
+     "first": 1,
      "llm": 0,
      "model": "code"
     }
@@ -607,8 +607,8 @@
      "tools": [],
      "preview": 0,
      "options": 0,
-     "ms": 6,
-     "first": 5,
+     "ms": 2,
+     "first": 2,
      "llm": 0,
      "model": "code"
     }
@@ -629,8 +629,8 @@
      ],
      "preview": 0,
      "options": 4,
-     "ms": 41,
-     "first": 8,
+     "ms": 11,
+     "first": 2,
      "llm": 0,
      "model": "code",
      "firstPrice": 184
@@ -644,21 +644,21 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 50,
-     "first": 4,
+     "ms": 16,
+     "first": 1,
      "llm": 0,
      "model": "code"
     },
     {
      "user": "yes",
-     "genie": "Order TWDJWWT8C3 is placed. It should reach you in about 28 minutes. You can cancel it for 75 seconds.",
+     "genie": "Order TWNQAEJ9FZ is placed. It should reach you in about 28 minutes. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 24,
-     "first": 6,
+     "ms": 9,
+     "first": 2,
      "llm": 0,
      "model": "code"
     }
@@ -679,8 +679,8 @@
      ],
      "preview": 0,
      "options": 4,
-     "ms": 50,
-     "first": 20,
+     "ms": 13,
+     "first": 6,
      "llm": 0,
      "model": "code",
      "firstPrice": 124
@@ -694,21 +694,21 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 41,
-     "first": 5,
+     "ms": 16,
+     "first": 2,
      "llm": 0,
      "model": "code"
     },
     {
      "user": "yes",
-     "genie": "Order TWB8V6S8FB is placed. It should reach you in about 33 minutes. You can cancel it for 75 seconds.",
+     "genie": "Order TWFRYT7KCZ is placed. It should reach you in about 33 minutes. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 36,
-     "first": 4,
+     "ms": 17,
+     "first": 2,
      "llm": 0,
      "model": "code"
     }
@@ -729,8 +729,8 @@
      ],
      "preview": 0,
      "options": 4,
-     "ms": 48,
-     "first": 19,
+     "ms": 13,
+     "first": 6,
      "llm": 0,
      "model": "code",
      "firstPrice": 228
@@ -744,21 +744,21 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 44,
-     "first": 7,
+     "ms": 16,
+     "first": 4,
      "llm": 0,
      "model": "code"
     },
     {
      "user": "yes",
-     "genie": "Order TWPPD39RQH is placed. It should reach you in about 26 minutes. You can cancel it for 75 seconds.",
+     "genie": "Order TWWHKQ6F47 is placed. It should reach you in about 26 minutes. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 46,
-     "first": 4,
+     "ms": 21,
+     "first": 3,
      "llm": 0,
      "model": "code"
     }
@@ -777,7 +777,7 @@
      "tools": [],
      "preview": 0,
      "options": 4,
-     "ms": 7,
+     "ms": 2,
      "first": 1,
      "llm": 0,
      "model": "code",
@@ -792,20 +792,20 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 44,
+     "ms": 15,
      "first": 2,
      "llm": 0,
      "model": "code"
     },
     {
      "user": "yes",
-     "genie": "Order TWSVXX84ZK is placed. It should reach you in about 27 minutes. You saved ₹55. You can cancel it for 75 seconds.",
+     "genie": "Order TWR4XKFPDX is placed. It should reach you in about 27 minutes. You saved ₹55. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 20,
+     "ms": 8,
      "first": 2,
      "llm": 0,
      "model": "code"
@@ -827,8 +827,8 @@
      ],
      "preview": 0,
      "options": 4,
-     "ms": 46,
-     "first": 14,
+     "ms": 21,
+     "first": 7,
      "llm": 0,
      "model": "code",
      "firstPrice": 409
@@ -842,21 +842,21 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 92,
-     "first": 2,
+     "ms": 12,
+     "first": 1,
      "llm": 0,
      "model": "code"
     },
     {
      "user": "yes",
-     "genie": "Order TWHDG6DFY4 is placed. It should reach you in about 31 minutes. You saved ₹40. You can cancel it for 75 seconds.",
+     "genie": "Order TWPDWECBYD is placed. It should reach you in about 31 minutes. You saved ₹40. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 26,
-     "first": 12,
+     "ms": 23,
+     "first": 16,
      "llm": 0,
      "model": "code"
     }
@@ -877,8 +877,8 @@
      ],
      "preview": 0,
      "options": 3,
-     "ms": 93,
-     "first": 73,
+     "ms": 13,
+     "first": 3,
      "llm": 0,
      "model": "code",
      "firstPrice": 228
@@ -892,21 +892,21 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 51,
-     "first": 8,
+     "ms": 14,
+     "first": 4,
      "llm": 0,
      "model": "code"
     },
     {
      "user": "yes",
-     "genie": "Order TWV6H74PHR is placed. It should reach you in about 24 minutes. You can cancel it for 75 seconds.",
+     "genie": "Order TWM59KJ82W is placed. It should reach you in about 24 minutes. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 38,
-     "first": 3,
+     "ms": 13,
+     "first": 1,
      "llm": 0,
      "model": "code"
     }
@@ -925,8 +925,8 @@
      "tools": [],
      "preview": 0,
      "options": 0,
-     "ms": 15,
-     "first": 15,
+     "ms": 2,
+     "first": 2,
      "llm": 0,
      "model": "code"
     }
@@ -947,8 +947,8 @@
      ],
      "preview": 0,
      "options": 4,
-     "ms": 22,
-     "first": 3,
+     "ms": 21,
+     "first": 2,
      "llm": 0,
      "model": "code",
      "firstPrice": 286
@@ -962,21 +962,21 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 53,
-     "first": 8,
+     "ms": 4,
+     "first": 1,
      "llm": 0,
      "model": "code"
     },
     {
      "user": "yes",
-     "genie": "Order TWFTH6GCH7 is placed. It should reach you in about 40 minutes. You can cancel it for 75 seconds.",
+     "genie": "Order TWXN6C7GGY is placed. It should reach you in about 40 minutes. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 53,
-     "first": 15,
+     "ms": 4,
+     "first": 1,
      "llm": 0,
      "model": "code"
     }
@@ -997,8 +997,8 @@
      ],
      "preview": 0,
      "options": 2,
-     "ms": 29,
-     "first": 15,
+     "ms": 8,
+     "first": 3,
      "llm": 0,
      "model": "code",
      "firstPrice": 136
@@ -1012,21 +1012,21 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 75,
-     "first": 10,
+     "ms": 15,
+     "first": 3,
      "llm": 0,
      "model": "code"
     },
     {
      "user": "yes",
-     "genie": "Order TWVBZ5DHJN is placed. It should reach you in about 32 minutes. You can cancel it for 75 seconds.",
+     "genie": "Order TWEQ2A6TQ9 is placed. It should reach you in about 32 minutes. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 30,
-     "first": 6,
+     "ms": 11,
+     "first": 1,
      "llm": 0,
      "model": "code"
     }
@@ -1047,8 +1047,8 @@
      ],
      "preview": 0,
      "options": 4,
-     "ms": 30,
-     "first": 7,
+     "ms": 10,
+     "first": 4,
      "llm": 0,
      "model": "code",
      "firstPrice": 228
@@ -1062,21 +1062,21 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 36,
-     "first": 3,
+     "ms": 12,
+     "first": 1,
      "llm": 0,
      "model": "code"
     },
     {
      "user": "yes",
-     "genie": "Order TWN33MKJ7X is placed. It should reach you in about 27 minutes. You can cancel it for 75 seconds.",
+     "genie": "Order TWJS89QGBD is placed. It should reach you in about 27 minutes. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 49,
-     "first": 3,
+     "ms": 7,
+     "first": 1,
      "llm": 0,
      "model": "code"
     }
@@ -1097,8 +1097,8 @@
      ],
      "preview": 0,
      "options": 4,
-     "ms": 40,
-     "first": 8,
+     "ms": 7,
+     "first": 2,
      "llm": 0,
      "model": "code",
      "firstPrice": 286
@@ -1112,21 +1112,21 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 98,
-     "first": 33,
+     "ms": 11,
+     "first": 3,
      "llm": 0,
      "model": "code"
     },
     {
      "user": "yes",
-     "genie": "Order TWHP4HJC7Z is placed. It should reach you in about 24 minutes. You saved ₹57. You can cancel it for 75 seconds.",
+     "genie": "Order TWR5H8T5C8 is placed. It should reach you in about 24 minutes. You saved ₹57. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 32,
-     "first": 3,
+     "ms": 10,
+     "first": 2,
      "llm": 0,
      "model": "code"
     }
@@ -1147,8 +1147,8 @@
      ],
      "preview": 0,
      "options": 4,
-     "ms": 30,
-     "first": 13,
+     "ms": 8,
+     "first": 2,
      "llm": 0,
      "model": "code",
      "firstPrice": 272
@@ -1162,21 +1162,21 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 115,
-     "first": 13,
+     "ms": 9,
+     "first": 2,
      "llm": 0,
      "model": "code"
     },
     {
      "user": "yes",
-     "genie": "Order TWB8ZXEBJ4 is placed. It should reach you in about 15 minutes. You can cancel it for 75 seconds.",
+     "genie": "Order TWNK6GSMGD is placed. It should reach you in about 15 minutes. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 27,
-     "first": 8,
+     "ms": 6,
+     "first": 1,
      "llm": 0,
      "model": "code"
     }
@@ -1197,8 +1197,8 @@
      ],
      "preview": 0,
      "options": 3,
-     "ms": 57,
-     "first": 16,
+     "ms": 12,
+     "first": 3,
      "llm": 0,
      "model": "code",
      "firstPrice": 341
@@ -1212,21 +1212,21 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 57,
-     "first": 4,
+     "ms": 10,
+     "first": 1,
      "llm": 0,
      "model": "code"
     },
     {
      "user": "yes",
-     "genie": "Order TWFFPXKQAN is placed. It should reach you in about 23 minutes. You saved ₹34. You can cancel it for 75 seconds.",
+     "genie": "Order TWN7TDEQ2W is placed. It should reach you in about 23 minutes. You saved ₹34. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 34,
-     "first": 10,
+     "ms": 5,
+     "first": 1,
      "llm": 0,
      "model": "code"
     }
@@ -1245,8 +1245,8 @@
      "tools": [],
      "preview": 0,
      "options": 0,
-     "ms": 3,
-     "first": 3,
+     "ms": 1,
+     "first": 1,
      "llm": 0,
      "model": "code"
     }
@@ -1267,8 +1267,8 @@
      ],
      "preview": 0,
      "options": 4,
-     "ms": 20,
-     "first": 9,
+     "ms": 5,
+     "first": 1,
      "llm": 0,
      "model": "code",
      "firstPrice": 286
@@ -1282,21 +1282,21 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 79,
-     "first": 6,
+     "ms": 4,
+     "first": 1,
      "llm": 0,
      "model": "code"
     },
     {
      "user": "yes",
-     "genie": "Order TWRKTWNCKQ is placed. It should reach you in about 44 minutes. You can cancel it for 75 seconds.",
+     "genie": "Order TW8F4HAJ6Q is placed. It should reach you in about 44 minutes. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 45,
-     "first": 7,
+     "ms": 3,
+     "first": 1,
      "llm": 0,
      "model": "code"
     }
@@ -1317,8 +1317,8 @@
      ],
      "preview": 0,
      "options": 4,
-     "ms": 36,
-     "first": 21,
+     "ms": 5,
+     "first": 2,
      "llm": 0,
      "model": "code",
      "firstPrice": 126
@@ -1332,21 +1332,21 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 51,
-     "first": 2,
+     "ms": 7,
+     "first": 1,
      "llm": 0,
      "model": "code"
     },
     {
      "user": "yes",
-     "genie": "Order TWT8BPAZFS is placed. It should reach you in about 31 minutes. You can cancel it for 75 seconds.",
+     "genie": "Order TWJBNCDNA9 is placed. It should reach you in about 31 minutes. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 47,
-     "first": 12,
+     "ms": 5,
+     "first": 1,
      "llm": 0,
      "model": "code"
     }
@@ -1367,8 +1367,8 @@
      ],
      "preview": 0,
      "options": 4,
-     "ms": 59,
-     "first": 14,
+     "ms": 5,
+     "first": 1,
      "llm": 0,
      "model": "code",
      "firstPrice": 286
@@ -1382,21 +1382,21 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 60,
-     "first": 2,
+     "ms": 7,
+     "first": 1,
      "llm": 0,
      "model": "code"
     },
     {
      "user": "yes",
-     "genie": "Order TW5S7VCR7C is placed. It should reach you in about 25 minutes. You can cancel it for 75 seconds.",
+     "genie": "Order TWKGSZSVSH is placed. It should reach you in about 25 minutes. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 13,
-     "first": 6,
+     "ms": 4,
+     "first": 1,
      "llm": 0,
      "model": "code"
     }
@@ -1415,8 +1415,8 @@
      "tools": [],
      "preview": 0,
      "options": 4,
-     "ms": 12,
-     "first": 6,
+     "ms": 2,
+     "first": 1,
      "llm": 0,
      "model": "code",
      "firstPrice": 277
@@ -1430,21 +1430,21 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 51,
-     "first": 7,
+     "ms": 10,
+     "first": 3,
      "llm": 0,
      "model": "code"
     },
     {
      "user": "yes",
-     "genie": "Order TWZRHV6ZG5 is placed. It should reach you in about 36 minutes. You saved ₹55. You can cancel it for 75 seconds.",
+     "genie": "Order TW5GMSQQDG is placed. It should reach you in about 36 minutes. You saved ₹55. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 21,
-     "first": 3,
+     "ms": 5,
+     "first": 1,
      "llm": 0,
      "model": "code"
     }
@@ -1465,8 +1465,8 @@
      ],
      "preview": 0,
      "options": 4,
-     "ms": 24,
-     "first": 10,
+     "ms": 8,
+     "first": 2,
      "llm": 0,
      "model": "code",
      "firstPrice": 341
@@ -1480,21 +1480,21 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 35,
+     "ms": 8,
      "first": 1,
      "llm": 0,
      "model": "code"
     },
     {
      "user": "yes",
-     "genie": "Order TWHPVZ72PK is placed. It should reach you in about 23 minutes. You saved ₹34. You can cancel it for 75 seconds.",
+     "genie": "Order TW8QZ39PVW is placed. It should reach you in about 23 minutes. You saved ₹34. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 35,
-     "first": 6,
+     "ms": 5,
+     "first": 1,
      "llm": 0,
      "model": "code"
     }
@@ -1515,8 +1515,8 @@
      ],
      "preview": 0,
      "options": 3,
-     "ms": 40,
-     "first": 15,
+     "ms": 7,
+     "first": 1,
      "llm": 0,
      "model": "code",
      "firstPrice": 272
@@ -1530,21 +1530,21 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 36,
-     "first": 11,
+     "ms": 6,
+     "first": 1,
      "llm": 0,
      "model": "code"
     },
     {
      "user": "yes",
-     "genie": "Order TWKF24DRYZ is placed. It should reach you in about 20 minutes. You can cancel it for 75 seconds.",
+     "genie": "Order TW9PWR28VH is placed. It should reach you in about 20 minutes. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 43,
-     "first": 8,
+     "ms": 7,
+     "first": 1,
      "llm": 0,
      "model": "code"
     }
@@ -1563,8 +1563,8 @@
      "tools": [],
      "preview": 0,
      "options": 0,
-     "ms": 8,
-     "first": 8,
+     "ms": 1,
+     "first": 1,
      "llm": 0,
      "model": "code"
     }
@@ -1585,8 +1585,8 @@
      ],
      "preview": 0,
      "options": 4,
-     "ms": 15,
-     "first": 6,
+     "ms": 4,
+     "first": 1,
      "llm": 0,
      "model": "code",
      "firstPrice": 277
@@ -1600,21 +1600,21 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 52,
-     "first": 7,
+     "ms": 9,
+     "first": 1,
      "llm": 0,
      "model": "code"
     },
     {
      "user": "yes",
-     "genie": "Order TWMHN54SFJ is placed. It should reach you in about 27 minutes. You can cancel it for 75 seconds.",
+     "genie": "Order TWEWWJJF8B is placed. It should reach you in about 27 minutes. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 33,
-     "first": 2,
+     "ms": 5,
+     "first": 1,
      "llm": 0,
      "model": "code"
     }
@@ -1635,8 +1635,8 @@
      ],
      "preview": 0,
      "options": 0,
-     "ms": 30,
-     "first": 12,
+     "ms": 6,
+     "first": 1,
      "llm": 0,
      "model": "code"
     }
@@ -1657,8 +1657,8 @@
      ],
      "preview": 0,
      "options": 4,
-     "ms": 48,
-     "first": 21,
+     "ms": 6,
+     "first": 1,
      "llm": 0,
      "model": "code",
      "firstPrice": 228
@@ -1672,21 +1672,21 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 52,
-     "first": 4,
+     "ms": 7,
+     "first": 1,
      "llm": 0,
      "model": "code"
     },
     {
      "user": "yes",
-     "genie": "Order TWE6FTMJ7W is placed. It should reach you in about 24 minutes. You can cancel it for 75 seconds.",
+     "genie": "Order TW3K5MQG3N is placed. It should reach you in about 24 minutes. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 37,
-     "first": 7,
+     "ms": 5,
+     "first": 1,
      "llm": 0,
      "model": "code"
     }
@@ -1707,8 +1707,8 @@
      ],
      "preview": 0,
      "options": 4,
-     "ms": 33,
-     "first": 10,
+     "ms": 4,
+     "first": 1,
      "llm": 0,
      "model": "code",
      "firstPrice": 228
@@ -1722,21 +1722,21 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 49,
-     "first": 4,
+     "ms": 7,
+     "first": 1,
      "llm": 0,
      "model": "code"
     },
     {
      "user": "yes",
-     "genie": "Order TWW57G2TYB is placed. It should reach you in about 39 minutes. You saved ₹45. You can cancel it for 75 seconds.",
+     "genie": "Order TWW7YEGVJP is placed. It should reach you in about 39 minutes. You saved ₹45. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 29,
-     "first": 4,
+     "ms": 4,
+     "first": 1,
      "llm": 0,
      "model": "code"
     }
@@ -1757,8 +1757,8 @@
      ],
      "preview": 0,
      "options": 4,
-     "ms": 44,
-     "first": 29,
+     "ms": 6,
+     "first": 1,
      "llm": 0,
      "model": "code",
      "firstPrice": 341
@@ -1772,21 +1772,21 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 52,
-     "first": 2,
+     "ms": 7,
+     "first": 1,
      "llm": 0,
      "model": "code"
     },
     {
      "user": "yes",
-     "genie": "Order TWVT5MGRPC is placed. It should reach you in about 23 minutes. You saved ₹34. You can cancel it for 75 seconds.",
+     "genie": "Order TWESCATPAY is placed. It should reach you in about 23 minutes. You saved ₹34. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 34,
-     "first": 10,
+     "ms": 5,
+     "first": 1,
      "llm": 0,
      "model": "code"
     }
@@ -1807,8 +1807,8 @@
      ],
      "preview": 0,
      "options": 3,
-     "ms": 43,
-     "first": 10,
+     "ms": 6,
+     "first": 1,
      "llm": 0,
      "model": "code",
      "firstPrice": 204
@@ -1822,21 +1822,21 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 45,
-     "first": 9,
+     "ms": 6,
+     "first": 1,
      "llm": 0,
      "model": "code"
     },
     {
      "user": "yes",
-     "genie": "Order TW7XTHQZTY is placed. It should reach you in about 30 minutes. You can cancel it for 75 seconds.",
+     "genie": "Order TW37ETVY62 is placed. It should reach you in about 30 minutes. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 43,
-     "first": 11,
+     "ms": 4,
+     "first": 1,
      "llm": 0,
      "model": "code"
     }
@@ -1855,8 +1855,8 @@
      "tools": [],
      "preview": 0,
      "options": 0,
-     "ms": 10,
-     "first": 10,
+     "ms": 0,
+     "first": 1,
      "llm": 0,
      "model": "code"
     }
@@ -1875,8 +1875,8 @@
      "tools": [],
      "preview": 0,
      "options": 4,
-     "ms": 16,
-     "first": 8,
+     "ms": 1,
+     "first": 1,
      "llm": 0,
      "model": "code",
      "firstPrice": 277
@@ -1890,20 +1890,20 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 14,
+     "ms": 4,
      "first": 1,
      "llm": 0,
      "model": "code"
     },
     {
      "user": "yes",
-     "genie": "Order TWRP5ENP9Q is placed. It should reach you in about 36 minutes. You can cancel it for 75 seconds.",
+     "genie": "Order TW8SJXKKPA is placed. It should reach you in about 36 minutes. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 11,
+     "ms": 3,
      "first": 1,
      "llm": 0,
      "model": "code"
@@ -1925,8 +1925,8 @@
      ],
      "preview": 0,
      "options": 4,
-     "ms": 28,
-     "first": 9,
+     "ms": 8,
+     "first": 1,
      "llm": 0,
      "model": "code",
      "firstPrice": 231
@@ -1940,8 +1940,8 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 72,
-     "first": 22,
+     "ms": 13,
+     "first": 2,
      "llm": 0,
      "model": "code"
     }
@@ -1964,8 +1964,8 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 166,
-     "first": 12,
+     "ms": 24,
+     "first": 2,
      "llm": 0,
      "model": "code"
     },
@@ -1979,8 +1979,8 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 54,
-     "first": 6,
+     "ms": 13,
+     "first": 1,
      "llm": 0,
      "model": "code"
     }
@@ -2003,8 +2003,8 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 162,
-     "first": 8,
+     "ms": 26,
+     "first": 2,
      "llm": 0,
      "model": "code"
     },
@@ -2018,8 +2018,8 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 51,
-     "first": 4,
+     "ms": 7,
+     "first": 1,
      "llm": 0,
      "model": "code"
     }
@@ -2042,8 +2042,8 @@
      ],
      "preview": 0,
      "options": 4,
-     "ms": 85,
-     "first": 9,
+     "ms": 14,
+     "first": 3,
      "llm": 0,
      "model": "code",
      "firstPrice": 343
@@ -2056,8 +2056,8 @@
      ],
      "preview": 0,
      "options": 4,
-     "ms": 9,
-     "first": 3,
+     "ms": 6,
+     "first": 2,
      "llm": 0,
      "model": "code",
      "firstPrice": 228
@@ -2081,8 +2081,8 @@
      ],
      "preview": 0,
      "options": 4,
-     "ms": 20,
-     "first": 7,
+     "ms": 6,
+     "first": 3,
      "llm": 0,
      "model": "code",
      "firstPrice": 138
@@ -2093,8 +2093,8 @@
      "tools": [],
      "preview": 0,
      "options": 4,
-     "ms": 9,
-     "first": 5,
+     "ms": 2,
+     "first": 1,
      "llm": 0,
      "model": "code",
      "firstPrice": 138
@@ -2116,8 +2116,8 @@
      ],
      "preview": 0,
      "options": 4,
-     "ms": 27,
-     "first": 14,
+     "ms": 8,
+     "first": 4,
      "llm": 0,
      "model": "code",
      "firstPrice": 228
@@ -2137,8 +2137,8 @@
      "tools": [],
      "preview": 0,
      "options": 4,
-     "ms": 16,
-     "first": 9,
+     "ms": 2,
+     "first": 1,
      "llm": 0,
      "model": "code",
      "firstPrice": 277
@@ -2158,8 +2158,8 @@
      "tools": [],
      "preview": 0,
      "options": 0,
-     "ms": 17,
-     "first": 10,
+     "ms": 4,
+     "first": 1,
      "llm": 0,
      "model": "code"
     }
@@ -2180,8 +2180,8 @@
      ],
      "preview": 0,
      "options": 4,
-     "ms": 24,
-     "first": 4,
+     "ms": 8,
+     "first": 1,
      "llm": 0,
      "model": "code",
      "firstPrice": 341
@@ -2201,7 +2201,7 @@
      "tools": [],
      "preview": 0,
      "options": 0,
-     "ms": 5,
+     "ms": 2,
      "first": 1,
      "llm": 0,
      "model": "code"
@@ -2223,8 +2223,8 @@
      ],
      "preview": 0,
      "options": 4,
-     "ms": 45,
-     "first": 2,
+     "ms": 13,
+     "first": 1,
      "llm": 0,
      "model": "code",
      "firstPrice": 409
@@ -2235,8 +2235,8 @@
      "tools": [],
      "preview": 0,
      "options": 0,
-     "ms": 16,
-     "first": 8,
+     "ms": 3,
+     "first": 1,
      "llm": 0,
      "model": "code"
     }
@@ -2259,8 +2259,8 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 86,
-     "first": 29,
+     "ms": 14,
+     "first": 1,
      "llm": 0,
      "model": "code"
     }
@@ -2281,8 +2281,8 @@
      ],
      "preview": 0,
      "options": 4,
-     "ms": 24,
-     "first": 3,
+     "ms": 6,
+     "first": 1,
      "llm": 0,
      "model": "code",
      "firstPrice": 286
@@ -2306,8 +2306,8 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 26,
-     "first": 2,
+     "ms": 14,
+     "first": 1,
      "llm": 0,
      "model": "code"
     }
@@ -2330,8 +2330,8 @@
      ],
      "preview": 0,
      "options": 4,
-     "ms": 26,
-     "first": 11,
+     "ms": 11,
+     "first": 5,
      "llm": 0,
      "model": "code",
      "firstPrice": 138
@@ -2342,8 +2342,8 @@
      "tools": [],
      "preview": 0,
      "options": 4,
-     "ms": 3,
-     "first": 2,
+     "ms": 1,
+     "first": 1,
      "llm": 0,
      "model": "code",
      "firstPrice": 138
@@ -2365,8 +2365,8 @@
      ],
      "preview": 0,
      "options": 4,
-     "ms": 26,
-     "first": 11,
+     "ms": 6,
+     "first": 1,
      "llm": 0,
      "model": "code",
      "firstPrice": 231
@@ -2379,8 +2379,8 @@
      ],
      "preview": 0,
      "options": 0,
-     "ms": 11,
-     "first": 3,
+     "ms": 3,
+     "first": 1,
      "llm": 0,
      "model": "code"
     },
@@ -2393,21 +2393,21 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 64,
-     "first": 5,
+     "ms": 8,
+     "first": 1,
      "llm": 0,
      "model": "code"
     },
     {
      "user": "yes",
-     "genie": "Order TWH9E3T44R is placed. It should reach you in about 43 minutes. You saved ₹46. You can cancel it for 75 seconds.",
+     "genie": "Order TW5D582PA3 is placed. It should reach you in about 43 minutes. You saved ₹46. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 26,
-     "first": 2,
+     "ms": 8,
+     "first": 1,
      "llm": 0,
      "model": "code"
     }
@@ -2428,8 +2428,8 @@
      ],
      "preview": 0,
      "options": 4,
-     "ms": 37,
-     "first": 12,
+     "ms": 7,
+     "first": 2,
      "llm": 0,
      "model": "code",
      "firstPrice": 184
@@ -2449,8 +2449,8 @@
      "tools": [],
      "preview": 0,
      "options": 0,
-     "ms": 9,
-     "first": 5,
+     "ms": 1,
+     "first": 1,
      "llm": 0,
      "model": "code"
     }
@@ -2473,21 +2473,21 @@
      ],
      "preview": 1,
      "options": 0,
-     "ms": 65,
+     "ms": 12,
      "first": 1,
      "llm": 0,
      "model": "code"
     },
     {
      "user": "yes",
-     "genie": "Order TWB2EYVD38 is placed. It should reach you in about 46 minutes. You saved ₹286. You can cancel it for 75 seconds.",
+     "genie": "Order TWEQS2PW7N is placed. It should reach you in about 46 minutes. You saved ₹286. You can cancel it for 75 seconds.",
      "tools": [
       "place_order"
      ],
      "preview": 0,
      "options": 0,
-     "ms": 32,
-     "first": 2,
+     "ms": 3,
+     "first": 1,
      "llm": 0,
      "model": "code"
     }
