@@ -17,7 +17,7 @@ flowchart LR
     chat["/api/chat (streaming)"]
     agent[Agent loop and guards]
     oauth["/oauth and /connect (sign-in for apps)"]
-    mcp["/mcp (8 ordering tools, 2 for settings)"]
+    mcp["/mcp (8 ordering tools, 4 more for people with an account)"]
     v1["/api/v1 (REST)"]
     sweep[Clean-up]
     core[Commerce core]
@@ -154,9 +154,88 @@ The price: Genie sounds plainer, and answers a question written in Hindi script 
 
 Eight restaurants in the dataset carry instructions in their descriptions. `sanitiseMerchantText` removes instruction-like sentences before any tool returns them. Genie's model never receives descriptions at all, only names and numbers. Even a perfect injection would gain nothing, because the tools it would need are not there.
 
-## Data
+## Data model
 
 Restaurants and dishes are read-only, so they live in memory in every instance. Postgres holds users, hashed tokens, carts, orders, order events, confirmations, weekly plans, conversations, traces and rate limits. Cart edits use a version number, so two devices cannot overwrite each other silently.
+
+```mermaid
+erDiagram
+  users ||--o{ tokens : "logs in with"
+  users ||--o{ carts : fills
+  users ||--o{ orders : places
+  users ||--o{ conversations : "chats in"
+  users ||--o{ coupons : earns
+  users ||--o{ passkeys : approves_with
+  users ||--o{ plans : "plans a week with"
+  carts ||--o| conversations : "belongs to"
+  carts ||--o{ confirmations : "is billed as"
+  confirmations |o--o| orders : becomes
+  confirmations ||--o{ approvals : "waits for"
+  orders ||--|{ order_items : contains
+  orders ||--|{ order_events : "moves through"
+  users {
+    uuid id PK
+    text email UK "empty for a guest"
+    text diet
+    text[] allergens
+    text city
+    int budget
+    bool is_eval "made by a test token"
+  }
+  tokens {
+    text hash PK "SHA-256, never the token"
+    uuid user_id FK
+    text kind "session, mcp, eval, group, oauth"
+    text device_key "ties a login to one browser"
+    timestamp expires_at
+  }
+  carts {
+    uuid id PK
+    uuid user_id FK
+    text restaurant_id "one kitchen per cart"
+    jsonb items
+    int version "rises at every change"
+    int max_total "limit typed in the chat"
+  }
+  confirmations {
+    text id PK "the confirmation_id"
+    uuid cart_id FK
+    int cart_version "must still match"
+    jsonb snapshot "the exact bill"
+    int step "2 for a second yes"
+    timestamp expires_at
+    timestamp used_at
+  }
+  orders {
+    text id PK
+    uuid user_id FK
+    text restaurant_id
+    int total
+    int discount
+    text address
+    timestamp placed_at
+  }
+  order_items {
+    text order_id PK
+    int line PK
+    text dish_id
+    int qty
+    int unit_price "price on that day"
+  }
+  order_events {
+    text order_id PK
+    text status PK
+    timestamp at "planned when the order is placed"
+  }
+  approvals {
+    uuid id PK
+    text action "place or cancel"
+    timestamp decided_at
+    bool approved
+  }
+```
+
+The diagram shows the tables behind an order and their main columns. The others hold app connections (`oauth_requests`, `oauth_grants`, `oauth_codes`, `oauth_refresh`), profile changes that wait for a yes (`changes`), passkey challenges, invitations (`referrals`), one line per AI turn (`traces`) and `rate_limits`. All of them are in [`schema.ts`](src/server/db/schema.ts). Restaurant and dish ids have no table to point to, because the dataset is a file.
 
 Every link between tables has an index on both sides. A test with 100,000 people and 500,000 orders showed three that did not: deleting five people took 203 ms, and 3 ms once they were added.
 

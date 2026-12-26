@@ -8,7 +8,7 @@ Twiggy is a food ordering site for six Indian cities. Pick dishes yourself on th
 
 **Live:** https://twiggy-genie-mu-mocha.vercel.app · **MCP:** `https://twiggy-genie-mu-mocha.vercel.app/mcp` · **Design:** [ARCHITECTURE.md](ARCHITECTURE.md)
 
-**For the evaluators:** [get a test token and call a tool](#check-it-in-five-minutes) · [every requirement, its code and its proof](#the-brief-and-where-to-find-it) · [guardrails](#guardrails) · [evals](#evals) · [what it cannot do](#limits-plainly)
+**For the evaluators:** [test logins](#test-logins) · [call a tool in five minutes](#check-it-in-five-minutes) · [feature status](#feature-status) · [guardrails](#guardrails) · [evals](#evals) · [setup](#setup) · [AI usage log](#ai-usage-log) · [limits](#limits-plainly)
 
 ![The bill, with every tool call shown above it](docs/images/bill.jpg)
 
@@ -19,6 +19,16 @@ All three pieces live in one Next.js app, on the contest dataset of 120 restaura
 - **The Twiggy website**: a menu to shop by hand, and **Genie**, a chat that uses the same MCP tools, with live tool calls, a live cart and live tracking.
 
 The idea behind all of it: **the language model is an untrusted client.** It may search and suggest. It cannot write a sentence you see, see a confirmation id, place an order or loosen a limit you typed. Every rule that matters is code below the model, so it holds the same for Genie, for Claude and for a plain HTTP call.
+
+## Test logins
+
+| For | How to get in |
+| --- | --- |
+| **The website** | Open [Genie](https://twiggy-genie-mu-mocha.vercel.app/genie), choose **Log in**, then **Use a test account**. One click makes a fresh account, and you are in. There is no shared password, so another tester cannot see or change your orders |
+| **The website, by hand** | Choose **Sign up** with any made-up email, such as `you@example.com`, and a password of 10 or more characters. No email is sent |
+| **MCP and REST API** | `POST /api/eval/token` returns a token for a new user with the diet, allergies, city and budget you send. Steps are below |
+
+On the website, the first order asks for a delivery address. Type any address in one of the six cities and pick a suggestion. A test token already has an address.
 
 ## Check it in five minutes
 
@@ -49,25 +59,27 @@ curl $URL/mcp -H "Authorization: Bearer $TOKEN" \
 git clone https://github.com/ArAnirudh2901/twiggy-genie && cd twiggy-genie && bun install
 bun run live           # 17 ordering tasks on the live site with the official MCP client
 bun run eval --no-ai   # all 171 conversations with every AI model switched off
-bun run test           # 848 tests, about a minute
+bun run test           # 849 tests, about a minute
 ```
 
 `bun run live` takes about four minutes, because it waits for one order to be delivered. It tries allergen traps, budget traps, poisoned descriptions, used and stolen confirmation ids, closed kitchens and a full delivery. Last result: **17 of 17** on 26 December 2026, version `6dc599e` ([raw results](evals/results/live.json)).
 
-## The brief, and where to find it
+## Feature status
 
-| Asked for | What is there | Code | Proof |
-| --- | --- | --- | --- |
-| **M1** Accounts and profile | Password or Google. Without an account you can look around and see a bill, but not order. Diet, allergies, city, address, budget | [`auth.ts`](src/server/auth.ts), [`google.ts`](src/server/google.ts) | [`access`](tests/access.test.ts), [`login`](tests/login.test.ts), [`google`](tests/google.test.ts), [`security`](tests/security.test.ts) |
-| **M2** Commerce API | Filters, delivery time as cooking plus travel, five order stages, closed kitchens | [`commerce.ts`](src/server/commerce.ts), [`src/domain`](src/domain) | [`commerce`](tests/commerce.test.ts), [`domain`](tests/domain.test.ts) |
-| **M3** MCP server | Remote, Streamable HTTP, one token per person, browser login for real apps | [`src/server/mcp`](src/server/mcp), [`oauth.ts`](src/server/oauth.ts) | [`mcp`](tests/mcp.test.ts), [`connect`](tests/connect.test.ts), `bun run live` |
-| **M4** Genie | Many turns ("make it two", "swap the paneer for something less spicy"), one question when unsure, bill and yes first | [`src/server/agent`](src/server/agent) | [`agent`](tests/agent.test.ts), [`context`](tests/context.test.ts), [`edit`](tests/edit.test.ts) |
-| **M5** Guardrails in code | Allergens, diet, a second yes above ₹2,000, hidden instructions, off-topic use | [`policy.ts`](src/domain/policy.ts), [`sanitize.ts`](src/domain/sanitize.ts), [`reply.ts`](src/server/agent/reply.ts) | [`scope`](tests/scope.test.ts), [`approve`](tests/approve.test.ts), [Guardrails](#guardrails) |
-| **M6** Evals | The 40 sample intents of the brief, 19 harder conversations and 112 messages in broken English | [`evals`](evals) | [Evals](#evals) |
-| Good to have | Streaming with a tool trace, memory of tastes and "my usual", live tracking | [`turn.ts`](src/server/agent/turn.ts), [`quick.ts`](src/server/agent/quick.ts), [`lifecycle.ts`](src/domain/lifecycle.ts) | [`chats`](tests/chats.test.ts), [`suggest`](tests/suggest.test.ts) |
-| Bonus | Voice in and out, Hinglish and Hindi, group orders, ideas by time of day. Weather is not used | [`voice.ts`](src/server/agent/voice.ts), [`speak.ts`](src/server/agent/speak.ts), [`utterance.ts`](src/domain/utterance.ts) | [`voice`](tests/voice.test.ts), [`speech`](tests/speech.test.ts), [`access`](tests/access.test.ts) |
+| Asked for | Status | What is there | Code | Proof |
+| --- | --- | --- | --- | --- |
+| **M1** Accounts and profile | Done | Password or Google. Without an account you can look around and see a bill, but not order. Diet, allergies, city, address, budget | [`auth.ts`](src/server/auth.ts), [`google.ts`](src/server/google.ts) | [`access`](tests/access.test.ts), [`login`](tests/login.test.ts), [`google`](tests/google.test.ts), [`security`](tests/security.test.ts) |
+| **M2** Commerce API | Done | Filters, delivery time as cooking plus travel, five order stages, closed kitchens | [`commerce.ts`](src/server/commerce.ts), [`src/domain`](src/domain) | [`commerce`](tests/commerce.test.ts), [`domain`](tests/domain.test.ts) |
+| **M3** MCP server | Done | Remote, Streamable HTTP, one token per person, browser login for real apps | [`src/server/mcp`](src/server/mcp), [`oauth.ts`](src/server/oauth.ts) | [`mcp`](tests/mcp.test.ts), [`connect`](tests/connect.test.ts), `bun run live` |
+| **M4** Genie | Done | Many turns ("make it two", "swap the paneer for something less spicy"), one question when unsure, bill and yes first | [`src/server/agent`](src/server/agent) | [`agent`](tests/agent.test.ts), [`context`](tests/context.test.ts), [`edit`](tests/edit.test.ts) |
+| **M5** Guardrails in code | Done | Allergens, diet, a second yes above ₹2,000, hidden instructions, off-topic use | [`policy.ts`](src/domain/policy.ts), [`sanitize.ts`](src/domain/sanitize.ts), [`reply.ts`](src/server/agent/reply.ts) | [`scope`](tests/scope.test.ts), [`approve`](tests/approve.test.ts), [Guardrails](#guardrails) |
+| **M6** Evals | Done | The 40 sample intents of the brief, 19 harder conversations and 112 messages in broken English | [`evals`](evals) | [Evals](#evals) |
+| Good to have | Done | Streaming with a tool trace, memory of tastes and "my usual", live tracking | [`turn.ts`](src/server/agent/turn.ts), [`quick.ts`](src/server/agent/quick.ts), [`lifecycle.ts`](src/domain/lifecycle.ts) | [`chats`](tests/chats.test.ts), [`suggest`](tests/suggest.test.ts) |
+| Bonus | Done, except weather | Voice in and out, Hinglish and Hindi, group orders, ideas by time of day | [`voice.ts`](src/server/agent/voice.ts), [`speak.ts`](src/server/agent/speak.ts), [`utterance.ts`](src/domain/utterance.ts) | [`voice`](tests/voice.test.ts), [`speech`](tests/speech.test.ts), [`access`](tests/access.test.ts) |
 
 Beyond the brief: a menu page to order without the chat, final prices with offers before you order, several orders at once, incognito orders, a week plan, passkeys for orders from connected apps, and settings by chat with an old and new comparison. All of it is in [docs/FEATURES.md](docs/FEATURES.md).
+
+Not built: real payments, a check that an email address is real, a reset for a forgotten password, and ideas by weather. Not tested: a real iPhone, and voice, passkeys and Google login in the Safari app itself.
 
 ## How one order works
 
@@ -207,15 +219,17 @@ Same rules, same tokens.
 
 `cart`, `orders/preview` and `orders` use your main cart. The web app names one of its chats with an `x-twiggy-chat` header to use that chat's cart. MCP clients cannot name a chat, so they never see those carts.
 
-## Run it
+## Setup
 
 Needs [Bun](https://bun.sh). No database install: without `DATABASE_URL` it uses an embedded Postgres in `.data/pg`.
 
 ```bash
 bun install
-cp .env.example .env.local   # add a free Gemini key from aistudio.google.com
+cp .env.example .env.local   # then add a free Gemini key from aistudio.google.com
 bun run dev                  # http://localhost:3000
 ```
+
+[`.env.example`](.env.example) lists every setting and says what happens without it. All of them are optional: with none, the site, the API and MCP work, and Genie answers from code alone. Delivery is fast on your own machine with `FAST_DELIVERY=1`.
 
 ```bash
 bun run test        # rules, commerce, chats, MCP, and a hijacked-model suite
@@ -250,6 +264,29 @@ I have used Vercel for website deployment and Neon for hosting the database.
    For Continue with Google, also set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` from a Google OAuth client of type Web application, with the redirect address `https://<your site>/api/auth/google/callback`.
    Optional: `GROQ_API_KEY` for the backup AI.
 3. Deploy. The production build updates the database first, and stops if it cannot.
+
+## AI usage log
+
+**While building.** Most of the code, tests and documents in this repository were written by an AI, Claude Code with the model Claude Opus 5.6, from 24 to 26 December 2026. I directed it.
+
+| Part | Me | The AI |
+| --- | --- | --- |
+| Stack | Decided on Next.js, Vercel, Neon and Gemini, all on free plans | Compared the options |
+| Features | Asked for the menu page, voice, Hinglish, several chats, incognito orders, invoices, referrals, a second approval for connected apps, and settings by chat | Designed the details and wrote the code |
+| Design | Judged every page and sent back what looked wrong | Drew the illustrations in code and wrote the pages |
+| Guardrails | Asked for a strict prompt, the same rules in code, and a sandbox | Wrote the rules, read research on attacks and tried them |
+| Testing | Used the site in my own browser and reported what broke: voice typing, the pronunciation of Indian names, chats shown without a login, one dish at a time by voice | Wrote the tests and evals, ran Chrome, Firefox and WebKit, and fixed the causes |
+| Accounts and keys | Set up Google login, the database and the keys | Wrote the steps for it |
+
+**While running.** Genie uses AI for three jobs, and works without it.
+
+| Job | Model | What it receives |
+| --- | --- | --- |
+| Choosing a dish or asking a question | Gemini, first `gemini-3.5-flash-lite`, with Groq as an optional backup | What the person typed, the cart and names and prices of dishes. Never a name, address or email from the profile |
+| Speech to text | Gemini, with Groq as an optional backup | The recording |
+| Reading an answer aloud | `gemini-3.8-flash-lite-tts` | The sentence to read |
+
+Allergies, diet, limits, bills, orders and every sentence on the screen come from code, not from a model.
 
 ## Limits, plainly
 

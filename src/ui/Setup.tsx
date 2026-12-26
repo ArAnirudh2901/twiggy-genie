@@ -52,6 +52,11 @@ export function Setup({ mode, me, bare = false, google = false, problem = '', go
     nearMe(!!picked).then(at => { const found = cityAt(at); if (!here) return; if (!found) return setCityNote('Twiggy does not deliver where you are yet, so choose a city.'); setPin(at); if (!picked) { setCity(found); setCityNote('Set from your location.') } }, () => {})
     return () => { here = false }
   }, [places])
+  const tryOut = async () => {
+    setError(''); setBusy(true)
+    const id = crypto.randomUUID(), rules = u ? { diet: u.diet, allergens: u.allergens, city: u.city, kitchen: u.kitchen, budget: u.budget } : { diet: 'nonveg', allergens: [], city: pickedCity() ?? CITIES[0], kitchen: 'any', budget: null }
+    try { const m = await api<Me>('/api/auth/signup', { ...rules, name: 'Test user', email: `test-${id.slice(0, 8)}@example.com`, password: id }); onDone(m.chat ? m : undefined) } catch (x) { setError((x as Error).message); setBusy(false) }
+  }
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault(); setError(''); setBusy(true)
     const f = new FormData(e.currentTarget), s = (k: string) => String(f.get(k) ?? '').trim()
@@ -83,6 +88,7 @@ export function Setup({ mode, me, bare = false, google = false, problem = '', go
       {error && !(google && byEmail && problem === error) && <p className="error" role="alert">{error}</p>}
       {rules && mode !== 'edit' && <p className="fine">By going on you accept the <a href="/terms" target="_blank">terms</a>. The <a href="/privacy" target="_blank">privacy page</a> says what Twiggy keeps and what the AI reads.</p>}
       <button className="btn primary wide" disabled={busy}>{(mode === 'guest' && go) || ACTION[mode]}</button>
+      {byEmail && <div className="test-login"><button type="button" className="btn quiet wide" disabled={busy} onClick={() => void tryOut()}>Use a test account</button><p className="fine">Only testing? One click makes a new account for you. It works in this browser until you log out.</p></div>}
     </form>
   )
 }

@@ -22,6 +22,7 @@ svg { flex: none; display: block; } .sr { position: absolute; width: 1px; height
 .fine { font-size: .875rem; color: var(--soft); } .small-print { display: flex; flex-wrap: wrap; gap: 0 1.25rem; margin-top: 1rem; } .small-print a { display: inline-flex; align-items: center; min-height: 44px; font-size: .9375rem; color: var(--soft); text-underline-offset: 3px; } .warn { color: var(--ink); background: color-mix(in srgb, var(--haldi) 22%, transparent); border-radius: 8px; padding: .5rem .75rem; font-size: .9375rem; } .error { color: var(--lal); font-weight: 500; }
 
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 38px; padding: .25rem .875rem; border: 2px solid transparent; border-radius: 9px; background: none; font-size: .9375rem; font-weight: 600; text-decoration: none; color: inherit; transition: transform .12s; }
+.test-login { display: grid; gap: .375rem; } .test-login .fine { margin: 0; text-align: center; }
 .btn:active:not(:disabled) { transform: translateY(2px); } .btn.wide { width: 100%; min-height: 44px; }
 .btn.primary { background: var(--neel); color: var(--on-neel); } .btn.quiet { border-color: var(--line); } .btn.danger { background: var(--lal); color: var(--plate); }
 .icon { display: grid; place-items: center; width: 46px; height: 46px; border: 0; border-radius: 50%; background: none; flex: none; }

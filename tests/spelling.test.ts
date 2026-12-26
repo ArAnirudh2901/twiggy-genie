@@ -83,6 +83,11 @@ describe('in the chat', () => {
     await c.say('one more add same'); expect((await c.cart()).items[0]!.qty).toBe(2)
     await c.say('all remove from tifin'); expect((await c.cart()).items).toHaveLength(0)
   })
+  test('the bill comes from code, however it is asked for', async () => {
+    const c = await chat({ city: 'Hyderabad', diet: 'nonveg' }); await c.say('veg dum biryani')
+    for (const s of ['show me the bill', 'show my bill', 'bill please', 'shw me teh bil', 'mera bill dikhao', 'total kitna hua', 'checkout']) { const r = await c.say(s); expect([s, r.calls, !!r.bill]).toEqual([s, 0, true]) }
+    expect(await c.placed()).toBe(0)
+  })
   test('"veg biryani" shows no meat to someone who eats it', async () => { const c = await chat({ city: 'Hyderabad', diet: 'nonveg' }), r = await c.say('vegg biryani plz'); const named = [...r.dishes.map((d: any) => d.name), ...(await c.cart()).items.map(i => dishes.find(d => d.id === i.dishId)!.name)]; expect(named.length).toBeGreaterThan(0); expect(named.filter(n => /chicken|mutton|egg/i.test(n))).toEqual([]) })
   test('a kind of food that the city does not have is said plainly', async () => { const c = await chat({ city: 'Hyderabad', diet: 'nonveg' }), r = await c.say('smthing sweeet plz'); expect(r.text).toStartWith('No kitchen in Hyderabad has dessert. You can get it in'); expect(r.calls).toBe(0) })
 })

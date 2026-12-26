@@ -3,7 +3,7 @@ import { menuWord } from './search'
 
 const set = (s: string) => new Set(s.split(' '))
 const SHORT: Record<string, string> = Object.fromEntries(Object.entries({
-  please: 'plz pls plss plzz pleez plese pliz', want: 'wnt wanna wana waant', you: 'u', your: 'ur yor yur', what: 'wat wut wht', give: 'giv gimme gve', send: 'snd sned', something: 'smth smthing smthng sumthing somthing sumting', with: 'wid wth', without: 'widout wo witout wihout withot', and: 'nd', cart: 'crt kart carrt crat catr', tiffin: 'tifin tiffen tifen',
+  please: 'plz pls plss plzz pleez plese pliz', want: 'wnt wanna wana waant', you: 'u', show: 'shw sho shwo', bill: 'bil bll biil', the: 'teh', your: 'ur yor yur', what: 'wat wut wht', give: 'giv gimme gve', send: 'snd sned', something: 'smth smthing smthng sumthing somthing sumting', with: 'wid wth', without: 'widout wo witout wihout withot', and: 'nd', cart: 'crt kart carrt crat catr', tiffin: 'tifin tiffen tifen',
   veg: 'vegg vej vegi veggi', nonveg: 'nonvegg nonvej', nut: 'nutt', nuts: 'nutz', egg: 'eg egge', milk: 'mlk milkk', order: 'odr ordr', cancel: 'cncl cancle cansel', where: 'whr wer', when: 'wen whn', chahiye: 'chaiye chahie chaie chaye chiye chahye', mujhe: 'muje mje mujh mujhko', jaldi: 'jldi jaldii', bhook: 'bhuk bhukh', lagi: 'lgi', andar: 'andr ander', nahi: 'nhi nai nahii', kuch: 'kch kuchh', karo: 'kro', teekha: 'tikhaa teekhaa',
 }).flatMap(([right, wrong]) => wrong.split(' ').map(w => [w, right])))
 // Only words that code reads. "Yes" and "confirm" are left out on purpose: a yes that spends money is never guessed.

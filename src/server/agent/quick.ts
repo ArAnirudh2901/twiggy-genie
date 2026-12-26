@@ -12,6 +12,7 @@ const WAITING = new RegExp(`${ASKS}.{0,40}${MINE}|${MINE}.{0,30}(?:${ASKS}|\\b(?
 const LAST = /\b(?:my|the|that|same|mera|meri|repeat|re-?order)\b.{0,12}\b(?:last|previous|earlier|recent|pichh?l[aei])\s+(?:order|meal|food|khana|dinner|lunch|time)\b|\bre-?order\b|\b(?:same|order) (?:thing |order |food )?again\b/i, AGAIN = /\b(?:again|repeat|re-?order|same|dobara|phir se)\b/i
 const CANCEL = /^(?:please |i want to |can you )?cancel (?:my |the |this |last |previous )?(?:latest |last |previous )?order(?: please)?[?.! ]*$|^order cancel (?:karo|kar do|kardo)[.! ]*$|^(?:(?:please|ok|sorry|bhai|i|we|do|don'?t|not|no|now|need|want|to|can|you|it|that|this|my|the|last|latest|order|food|any ?more)\s+)+cancel(?:\s+(?:it|this|that|my|the|order|food|now|please|karo|kar|do|kardo|i|don'?t|not|want|need|any ?more))*[.! ]*$/i
 const BOX = '(?:cart|tiffin|basket|dabba|bag)', CART = new RegExp(`^(?:show|view|see|open|what(?:'s| is)?(?: all)?(?: (?:i|we) have)?(?: there)? in)(?: me)? (?:my |the )?(?:${BOX}|order so far)(?: please)?[?.! ]*$|^(?:my )?${BOX}(?: (?:dikhao|show|open)(?: me)?)?[?.! ]*$`, 'i')
+const BILL = /^(?:(?:please|ok|okay|now|so|bhai|genie|can you|could you|let me|i want to|i want)[, ]+)*(?:(?:show|see|view|give|get|check|tell|send|make|calculate|what(?:'?s| is| will be)?)(?: me| us)?\s+)?(?:(?:the|my|our|a|full|final|whole|mera|meri)\s+)*(?:total |order )?(?:bill|total|check ?out|amount to pay)(?:\s+(?:amount|price|cost|please|now|so far|dikhao|dikha do|batao|bata do|do|de do|bhejo|kitna|hai|hua|hoga))*[?.! ]*$|^(?:total )?kitna (?:hua|hoga|lagega)[?.! ]*$|^how much (?:do i (?:have to )?pay|(?:is it |will it be )?in total)[?.! ]*$/i
 const CLEAR = new RegExp(`^(?:please )?(?:(?:empty|clear|reset) (?:out )?(?:my |the |this )?${BOX}|(?:remove|delete|take out) (?:everything|all(?: (?:the )?(?:dishes|items|food))?)(?: (?:from|in) (?:my |the |this )?${BOX})?|(?:all|everything) (?:remove|delete|clear)(?: (?:from|in) (?:my |the |this )?${BOX})?|(?:make )?(?:my |the )?${BOX} (?:empty|clear)(?: (?:it|do|please|karo|kar do))?|start over|(?:mera |meri |pura |poora )?${BOX} (?:khaali|khali) (?:karo|kar do|kar dijiye)|sab(?: kuch)? (?:hatao|hata do|nikalo|nikal do))(?: please)?[.! ]*$`, 'i')
 const USUAL = /\b(?:my|the) usual\b(?:.*?\bfrom ([\w' ]{2,40}))?|\bsame as last time\b|\bhamesha wala\b/i
 const QUANTITY = /^(?:please |ok |okay |actually )*(?:make (?:it|that|them)|change (?:it|that|quantity) to|(?:ek|do|teen|chaa?r|paanch) kar ?do|(?:i )?(?:want|need) \d{1,2} not \d{1,2})\b(?: (?:to )?(?:\d{1,2}|[a-z]+))?(?: (?:plates?|portions?|of (?:them|those|it)|instead|please))*[.! ]*$/i
@@ -34,7 +35,7 @@ export function quickIntent(text: string, u: Utterance): Quick | null {
   if (CANCEL.test(text)) return { kind: 'cancel' }
   const dish = foodTerms(text).length > 0
   if (TRACK.test(text) || (!dish && WAITING.test(text))) return { kind: 'track' }
-  if (CART.test(text)) return { kind: 'cart' }
+  if (CART.test(text) || BILL.test(text)) return { kind: 'cart' }
   if (CLEAR.test(romanise(text).trim())) return { kind: 'clear' }
   const usual = USUAL.exec(text)
   if (usual) return { kind: 'usual', at: usual[1]?.trim() }
