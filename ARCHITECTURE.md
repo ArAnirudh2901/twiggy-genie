@@ -155,7 +155,7 @@ erDiagram
   users ||--o{ orders : places
   users ||--o{ conversations : "chats in"
   users ||--o{ coupons : earns
-  users ||--o{ passkeys : approves_with
+  users ||--o{ passkeys : "approves with"
   users ||--o{ plans : "plans a week with"
   carts ||--o| conversations : "belongs to"
   carts ||--o{ confirmations : "is billed as"
