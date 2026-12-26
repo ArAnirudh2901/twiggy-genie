@@ -130,7 +130,7 @@ describe('MCP', () => {
     const walk = (file: string) => { if (seen.has(file) || file.endsWith('.json')) return; seen.add(file); for (const m of readFileSync(file, 'utf8').replace(/^import type .*$/gm, '').matchAll(/(?:from|import)\s*\(?\s*'([^']+)'/g)) if (/^(?:@\/|\.)/.test(m[1]!)) walk(resolve(file, m[1]!)); else outside.add(m[1]!) }
     for (const f of ['src/server/mcp/handler.ts', 'src/app/mcp/route.ts']) walk(join(root, f)); expect(seen.size).toBeGreaterThan(20); expect([...outside].filter(m => /^ai$|^@ai-sdk/.test(m))).toEqual([]); expect([...seen].filter(f => /agent\/(?:turn|models|voice|reply)\./.test(f))).toEqual([])
   })
-  test.each([['1 chole bature aur 2 meethi lassi order kar do', 1], ['hai 3 chole bhature aur 2 meethi lassi order kar do', 3], ['order one chole bhature and 2 lassis', 1], ['2 lassi aur ek chole bhature order kar do', 1]])('%p: the dish that exists is added by code and the other is named', async (t, quantity) => {
+  test.each([['1 chole bature aur 2 meethi lassi order kar do', 1], ['hai 3 chole bhature aur 2 meethi lassi order kar do', 3], ['order one chole bhature and 2 lassis', 1], ['2 lassi aur ek chole bhature order kar do', 1], ['Hi, 1 chole bhature aur 2 meethi lassi order kar do.', 1]])('%p: the dish that exists is added by code and the other is named', async (t, quantity) => {
     const c = await chat(), r = await c.say(t, reply('options', { dish_ids: [] })); expect(r.text).toMatch(/^(?:Yeh nahi daal paya|I could not add this): lassi\. /); expect(c.sent).toHaveLength(0)
     expect(r.ev.findLast(e => e.type === 'preview')).toMatchObject({ preview: { cart: { items: [{ name: expect.stringContaining('Chole Bhature'), quantity }] } } })
   })

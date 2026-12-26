@@ -53,7 +53,7 @@ const unlisted = (part: string) => (TAKES_AWAY.test(part) ? [] : FOODS.filter(f 
 // Splits a list of foods into what some kitchen sells and what none does.
 export function notSold(text: string): { rest: string; missing: string[] } {
   const parts = partsOf(text), missing = parts.length > 1 ? [...new Set(parts.flatMap(unlisted))].slice(0, 3) : []
-  return { missing, rest: missing.length ? parts.filter(p => !unlisted(p).length).join(' aur ') : text }
+  return { missing, rest: missing.length ? parts.filter(p => !unlisted(p).length).join(' ') : text }
 }
 // Foods the person asked for that did not reach the cart. The names come from the menu or the list above, never from the model.
 export function leftOut(text: string, items: readonly Dish[]): string[] {
