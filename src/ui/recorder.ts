@@ -1,22 +1,23 @@
 import { encodeWav, isLoud, RATE } from '@/domain/wav'
+import { micName, openMic } from './mics'
 
-const TICK = 100, QUIET_AFTER = 1_500, GIVE_UP = 7_000, LONGEST = 15_000
-export interface Recording { mic: string; stop(): void; cancel(): void; wav: Promise<Uint8Array<ArrayBuffer> | null> }
+const TICK = 100, QUIET_AFTER = 1_500, GIVE_UP = 7_000, LONGEST = 15_000, DEAD_AFTER = 2_000
+export interface Recording { mic: string; dead(): boolean; stop(): void; cancel(): void; wav: Promise<Uint8Array<ArrayBuffer> | null> }
 export const canRecord = () => typeof MediaRecorder !== 'undefined' && !!navigator.mediaDevices?.getUserMedia
 
 export function listener() {
-  let floor = Infinity, heard = false, quiet = 0, total = 0
-  return { get heard() { return heard }, hear(level: number): boolean {
-    total += TICK; floor = Math.min(floor, Math.max(level, .001))
+  let floor = Infinity, heard = false, quiet = 0, total = 0, alive = false
+  return { get heard() { return heard }, get dead() { return !alive && total >= DEAD_AFTER }, hear(level: number): boolean {
+    total += TICK; alive ||= level > 0; floor = Math.min(floor, Math.max(level, .001))
     if (isLoud(level, floor)) { heard = true; quiet = 0 } else quiet += TICK
     return total >= LONGEST || (heard ? quiet >= QUIET_AFTER : total >= GIVE_UP)
   } }
 }
 
-export async function record(onLevel: (level: number, heard: boolean) => void = () => {}): Promise<Recording> {
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
+export async function record(onLevel: (level: number, heard: boolean) => void, silent: string[] = []): Promise<Recording> {
+  const stream = await openMic(silent)
   const ctx = new AudioContext(), meter = ctx.createAnalyser(), rec = new MediaRecorder(stream), parts: Blob[] = [], ear = listener(), frame = new Float32Array(meter.fftSize)
-  let cancelled = false, measured = false
+  let cancelled = false, measured = false, dead = false
   ctx.createMediaStreamSource(stream).connect(meter); void ctx.resume()
   const stop = () => { if (rec.state !== 'inactive') rec.stop() }
   const timer = setInterval(() => {
@@ -24,7 +25,8 @@ export async function record(onLevel: (level: number, heard: boolean) => void = 
     if (ctx.state === 'running') { measured = true; meter.getFloatTimeDomainData(frame); level = Math.sqrt(frame.reduce((s, x) => s + x * x, 0) / frame.length) }
     const over = ear.hear(level)
     if (measured) onLevel(level, ear.heard)
-    if (over) stop()
+    if (ear.dead) dead = true
+    if (over || dead) stop()
   }, TICK)
   const wav = new Promise<Uint8Array<ArrayBuffer> | null>((resolve, reject) => {
     rec.ondataavailable = e => { if (e.data.size) parts.push(e.data) }
@@ -40,5 +42,5 @@ export async function record(onLevel: (level: number, heard: boolean) => void = 
     }
   })
   rec.start()
-  return { mic: stream.getAudioTracks()[0]?.label.replace(/^Default - /, '') ?? '', stop, cancel: () => { cancelled = true; stop() }, wav }
+  return { mic: micName(stream), dead: () => dead, stop, cancel: () => { cancelled = true; stop() }, wav }
 }

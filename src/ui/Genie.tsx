@@ -273,7 +273,7 @@ export function Genie({ google }: { google: boolean }) {
           {peek}
           {(voice.problem || trouble) && <p className="error" role="alert">{voice.problem || trouble}</p>}
           {talk.check && talk.draft && !voice.listening && <p className="fine" role="status">Check what I heard, then send it.</p>}
-          {voice.listening && <p className="fine" role="status">{voice.state === 'writing' ? 'Writing down what you said…' : voice.heard ? 'I can hear you. Pause when you are done.' : 'Listening. Your voice goes to an AI company to be turned into text.'}</p>}
+          {voice.listening && <p className="fine" role="status">{voice.state === 'writing' ? 'Writing down what you said…' : voice.heard ? 'I can hear you. Pause when you are done.' : voice.using ? `Listening on ${voice.using}. Your voice goes to an AI company to be turned into text.` : 'Opening the microphone…'}</p>}
           <form className="composer" onSubmit={submit}>
             <label htmlFor="say" className="sr">Message Genie</label>
             <textarea id="say" ref={field} rows={1} maxLength={600} value={talk.draft} placeholder={voice.state === 'writing' ? 'One moment…' : voice.listening ? 'Listening…' : waiting ? 'Yes, or change it' : voice.supported ? 'Type or speak' : 'Type your order'} onChange={e => setDraft(e.target.value, talk.check)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); spoken.current = false; send(talk.draft) } }} enterKeyHint="send" />

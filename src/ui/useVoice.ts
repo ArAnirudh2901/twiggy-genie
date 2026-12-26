@@ -2,11 +2,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { hindiSpeech, pickVoice, plainSpeech } from '@/domain/speech'
 import { ApiError, signed } from './api'
-import { canRecord, record } from './recorder'
+import { heardNothing, shortName } from './mics'
+import { canRecord, record, type Recording } from './recorder'
 
 interface Recogniser { lang: string; interimResults: boolean; continuous: boolean; start(): void; stop(): void; abort(): void; onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null; onerror: ((e: { error: string }) => void) | null; onend: (() => void) | null }
 const getCtor = () => { const w = window as unknown as Record<string, unknown>; return (w.SpeechRecognition ?? w.webkitSpeechRecognition) as (new () => Recogniser) | undefined }
-const BLOCKED = 'The microphone is blocked. Allow it for this site in your browser settings.', nothing = (mic = '') => `I heard nothing${mic && ` from ${mic}`}. Check that it is the right microphone and that its input volume is up, then try again.`, NO_MIC = 'No microphone was found.', FAILED = 'Voice input failed. Type instead.'
+const BLOCKED = 'The microphone is blocked. Allow it for this site in your browser settings.', NO_MIC = 'No microphone was found.', FAILED = 'Voice input failed. Type instead.'
 const MIC_PROBLEM: Record<string, string> = { NotAllowedError: BLOCKED, SecurityError: BLOCKED, NotFoundError: NO_MIC, NotReadableError: 'Another app is using the microphone.' }
 async function writeDown(wav: Uint8Array<ArrayBuffer>): Promise<string> {
   let res: Response
@@ -17,23 +18,29 @@ async function writeDown(wav: Uint8Array<ArrayBuffer>): Promise<string> {
 }
 
 export function useVoice(onText: (text: string, final: boolean) => void) {
-  const [supported, setSupported] = useState(false), [state, setState] = useState<'idle' | 'listening' | 'writing'>('idle'), [problem, setProblem] = useState(''), [heard, setHeard] = useState(false), mic = useRef<HTMLButtonElement>(null)
+  const [supported, setSupported] = useState(false), [state, setState] = useState<'idle' | 'listening' | 'writing'>('idle'), [problem, setProblem] = useState(''), [heard, setHeard] = useState(false), [using, setUsing] = useState(''), mic = useRef<HTMLButtonElement>(null)
   const live = useRef<{ stop(): void; cancel(): void } | null>(null), turn = useRef(0), cb = useRef(onText)
   cb.current = onText
   useEffect(() => {
     setSupported(!!getCtor() || canRecord()); window.speechSynthesis?.getVoices()
     return () => { turn.current++; live.current?.cancel(); window.speechSynthesis?.cancel() }
   }, [])
-  const finish = useCallback((message = '') => { live.current = null; setState('idle'); setProblem(message); setHeard(false) }, [])
+  const finish = useCallback((message = '') => { live.current = null; setState('idle'); setProblem(message); setHeard(false); setUsing('') }, [])
 
   const recordOnce = useCallback(async (mine: number) => {
     try {
-      const r = await record((level, on) => { if (turn.current !== mine) return; mic.current?.style.setProperty('--level', String(Math.max(0, Math.min(1, (20 * Math.log10(level + 1e-6) + 52) / 34)))); setHeard(on) })
-      if (turn.current !== mine) return r.cancel()
-      live.current = r
-      const wav = await r.wav
-      if (turn.current !== mine) return
-      if (!wav) return finish(nothing(r.mic))
+      const silent: string[] = []
+      let r: Recording, wav: Awaited<Recording['wav']>
+      for (;;) {
+        r = await record((level, on) => { if (turn.current !== mine) return; mic.current?.style.setProperty('--level', String(Math.max(0, Math.min(1, (20 * Math.log10(level + 1e-6) + 52) / 34)))); setHeard(on) }, silent)
+        if (turn.current !== mine) return r.cancel()
+        live.current = r; setUsing(shortName(r.mic) || 'your microphone')
+        wav = await r.wav
+        if (turn.current !== mine) return
+        if (!r.dead() || silent.includes(r.mic)) break
+        silent.push(r.mic); live.current = null; setUsing('')
+      }
+      if (!wav) return finish(heardNothing(r.mic))
       live.current = null; setState('writing')
       const text = await writeDown(wav)
       if (turn.current !== mine) return
@@ -44,7 +51,7 @@ export function useVoice(onText: (text: string, final: boolean) => void) {
 
   const start = useCallback(() => {
     const mine = ++turn.current, Ctor = getCtor()
-    setProblem(''); setHeard(false); setState('listening')
+    setProblem(''); setHeard(false); setUsing(''); setState('listening')
     const s = window.speechSynthesis; s?.cancel(); s?.speak(new SpeechSynthesisUtterance(''))
     if (!Ctor || canRecord()) return void recordOnce(mine)
     const r = new Ctor(); r.lang = 'en-IN'; r.interimResults = true; r.continuous = false
@@ -57,10 +64,10 @@ export function useVoice(onText: (text: string, final: boolean) => void) {
       if (asked) return finish()
       if (error === 'not-allowed') return finish(BLOCKED)
       if (error === 'audio-capture') return finish(NO_MIC)
-      finish(error === 'no-speech' ? nothing() : FAILED)
+      finish(error === 'no-speech' ? heardNothing() : FAILED)
     }
     live.current = { stop: () => { asked = true; r.stop() }, cancel: () => r.abort() }
-    try { r.start() } catch { finish(FAILED) }
+    try { r.start(); setUsing('your microphone') } catch { finish(FAILED) }
   }, [finish, recordOnce])
   const stop = useCallback(() => { if (live.current) live.current.stop(); else { turn.current++; finish() } }, [finish])
   const cancel = useCallback(() => { turn.current++; live.current?.cancel(); finish(); window.speechSynthesis?.cancel() }, [finish])
@@ -71,5 +78,5 @@ export function useVoice(onText: (text: string, final: boolean) => void) {
     u.lang = voice?.lang.replace('_', '-') ?? 'en-IN'; if (voice) u.voice = voice
     s.cancel(); s.speak(u)
   }, [])
-  return { supported, state, listening: state !== 'idle', problem, heard, mic, start, stop, cancel, speak }
+  return { supported, using, state, listening: state !== 'idle', problem, heard, mic, start, stop, cancel, speak }
 }

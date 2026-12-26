@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { MockLanguageModelV4 } from 'ai/test'
 import { encodeWav, hasSpeech, RATE, wavSeconds } from '@/domain/wav'
 import { transcribe } from '@/server/agent/voice'
+import { heardNothing, micName, openMic, realMics } from '@/ui/mics'
 import { listener } from '@/ui/recorder'
 
 const sound = (seconds: number, loud: (t: number) => number) => encodeWav(new Float32Array(Math.round(seconds * RATE)).map((_, i) => Math.sin(i / 8) * loud(i / RATE)))
@@ -31,8 +32,22 @@ describe('voice', () => {
   test('stops after a pause, gives up on silence, and never runs past 15 seconds', () => {
     const run = (level: (ms: number) => number) => { const l = listener(); let ms = 0; while (ms < 60_000) { ms += 100; if (l.hear(level(ms))) break } return [ms, l.heard] }
     expect(run(ms => (ms > 500 && ms <= 2500 ? .1 : .002))).toEqual([4000, true])
-    expect(run(() => .002)).toEqual([7000, false]); expect(run(() => 0)).toEqual([7000, false])
+    expect(run(() => .002)).toEqual([7000, false]); { const l = listener(); for (let ms = 100; ms < 2000; ms += 100) l.hear(0); expect(l.dead).toBe(false); l.hear(0); expect(l.dead).toBe(true); l.hear(.0001); expect(l.dead).toBe(false) }
     expect(run(ms => (ms % 1000 ? .1 : .002))).toEqual([15000, true])
     expect(run(ms => (ms > 1000 && ms <= 3000 ? .12 : .02))).toEqual([4500, true])
   })
+})
+
+describe('the right microphone', () => {
+  const mac = [['default', 'Default - BlackHole 2ch (Virtual)'], ['bh', 'BlackHole 2ch (Virtual)'], ['eq', 'eqMac (Virtual)'], ['teams', 'Microsoft Teams Audio Device (Virtual)'], ['usb', 'Blue Yeti (046d:0ab7)'], ['air', 'MacBook Air Microphone (Built-in)']]
+  const media = (list: string[][], given: string, broken: string[] = []) => {
+    const open: any[] = [], stream = (id: string) => { const s = { id, on: true, getTracks: () => [{ stop: () => { s.on = false } }], getAudioTracks: () => [{ label: list.find(d => d[0] === id)![1] }] }; open.push(s); return s as any }
+    return { open, enumerateDevices: async () => list.map(([deviceId, label]) => ({ kind: 'audioinput', deviceId, label })) as any, getUserMedia: async (c: any) => { const id = c.audio.deviceId?.exact ?? given; if (broken.includes(id)) throw new DOMException('busy', 'NotReadableError'); return stream(id) } }
+  }
+  const left = (m: ReturnType<typeof media>) => m.open.filter(s => s.on).map(s => s.id)
+  test('a virtual cable is swapped for the built-in microphone, and is let go', async () => { for (const given of ['default', 'bh', 'eq', 'teams']) { const m = media(mac, given); expect(micName(await openMic([], m))).toBe('MacBook Air Microphone (Built-in)'); expect(left(m)).toEqual(['air']) } })
+  test('a real microphone that the browser chose is kept, and only that one is opened', async () => { const m = media(mac, 'usb'); expect(micName(await openMic([], m))).toBe('Blue Yeti (046d:0ab7)'); expect(m.open.length).toBe(1) })
+  test('the system default comes first when it is real', () => { expect(realMics([{ kind: 'audioinput', deviceId: 'air', label: 'MacBook Air Microphone (Built-in)' }, { kind: 'audioinput', deviceId: 'default', label: 'Default - AirPods' }, { kind: 'audiooutput', deviceId: 'x', label: 'Speakers' }, { kind: 'audioinput', deviceId: '', label: '' }]).map(d => d.deviceId)).toEqual(['default', 'air']) })
+  test('one that is busy or was silent is passed over', async () => { expect(left(await (async () => { const m = media(mac, 'bh', ['air']); await openMic([], m); return m })())).toEqual(['usb']); const m = media(mac, 'air'); expect(micName(await openMic(['MacBook Air Microphone (Built-in)'], m))).toBe('Blue Yeti (046d:0ab7)') })
+  test('with nothing better the first one stays, and the message says what is wrong', async () => { const m = media(mac.slice(0, 4), 'bh'); expect(micName(await openMic([], m))).toBe('BlackHole 2ch (Virtual)'); expect(left(m)).toEqual(['bh']); expect(heardNothing('BlackHole 2ch (Virtual)')).toStartWith('BlackHole 2ch is a virtual device'); expect(heardNothing('MacBook Air Microphone (Built-in)')).toStartWith('I heard nothing from MacBook Air Microphone.') })
 })
