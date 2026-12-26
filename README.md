@@ -8,7 +8,7 @@ Twiggy is a food ordering site for six Indian cities. Pick dishes yourself on th
 
 **Live:** https://twiggy-genie-mu-mocha.vercel.app · **MCP:** `https://twiggy-genie-mu-mocha.vercel.app/mcp` · **Design:** [ARCHITECTURE.md](ARCHITECTURE.md)
 
-**For the evaluators:** [test logins](#test-logins) · [call a tool in five minutes](#check-it-in-five-minutes) · [feature status](#feature-status) · [guardrails](#guardrails) · [evals](#evals) · [setup](#setup) · [AI usage log](#ai-usage-log) · [limits](#limits-plainly)
+**For the evaluators:** [test logins](#test-logins) · [call a tool in five minutes](#check-it-in-five-minutes) · [feature status](#feature-status) · [architecture](#how-it-fits-together) · [guardrails](#guardrails) · [evals](#evals) · [setup](#setup) · [AI usage log](#ai-usage-log) · [limits](#limits-plainly)
 
 ![The bill, with every tool call shown above it](docs/images/bill.jpg)
 
@@ -80,6 +80,12 @@ bun run test           # 849 tests, about a minute
 Beyond the brief: a menu page to order without the chat, final prices with offers before you order, several orders at once, incognito orders, a week plan, passkeys for orders from connected apps, and settings by chat with an old and new comparison. All of it is in [docs/FEATURES.md](docs/FEATURES.md).
 
 Not built: real payments, a check that an email address is real, a reset for a forgotten password, and ideas by weather. Not tested: a real iPhone, and voice, passkeys and Google login in the Safari app itself.
+
+## How it fits together
+
+![AI apps, test tools and people on the website pass one front gate. Genie, the REST API and AI apps use the same MCP tools. Only the rules and orders code can save an order. The AI model is an outside service that can only suggest.](docs/images/architecture.svg)
+
+Everyone enters through one gate and orders through the same tools. The AI stands outside with the other services, and only the yellow box can save an order. Which file is behind each box: [ARCHITECTURE.md](ARCHITECTURE.md#the-idea).
 
 ## How one order works
 

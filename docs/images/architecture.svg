@@ -1,0 +1,163 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 1052" width="1040" height="1052" role="img" aria-labelledby="t d">
+<title id="t">How Twiggy fits together</title>
+<desc id="d">AI apps, test tools and people on the website all pass one front gate. Genie, the REST API and AI apps use the same MCP tools. Only the rules and orders code can save an order, in Postgres. The AI model is an outside service that can suggest a dish and nothing more.</desc>
+<defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#0b3a43"/></marker></defs>
+<style>text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:15px}.t{font-size:18px;font-weight:700}.h{font-size:16px;font-weight:700}.s{font-size:14px}.n{font-size:15px;font-weight:700}.m{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:14px}</style>
+<rect x="0" y="0" width="1040" height="1052" rx="16" fill="#d3dde0" stroke="none" stroke-width="0"/>
+<rect x="8" y="164" width="736" height="876" rx="18" fill="#e6edee" stroke="#8fa5aa" stroke-width="1.5"/>
+<g>
+<rect x="28" y="20" width="220" height="100" rx="12" fill="#f8fbfb" stroke="#8fa5aa" stroke-width="1.5"/>
+<text x="44" y="50" class="t" fill="#0b3a43">AI apps</text>
+<text x="44" y="76" class="b" fill="#0b3a43">Claude, ChatGPT, Codex,</text>
+<text x="44" y="98" class="b" fill="#0b3a43">Cursor and others</text>
+</g>
+<g>
+<rect x="266" y="20" width="220" height="100" rx="12" fill="#f8fbfb" stroke="#8fa5aa" stroke-width="1.5"/>
+<text x="282" y="50" class="t" fill="#0b3a43">Test tools</text>
+<text x="282" y="76" class="b" fill="#0b3a43">Evaluators and scripts,</text>
+<text x="282" y="98" class="b" fill="#0b3a43">with a free test token</text>
+</g>
+<g>
+<rect x="504" y="20" width="220" height="100" rx="12" fill="#f8fbfb" stroke="#8fa5aa" stroke-width="1.5"/>
+<text x="520" y="50" class="t" fill="#0b3a43">People on the website</text>
+<text x="520" y="76" class="b" fill="#0b3a43">Menu, Genie chat,</text>
+<text x="520" y="98" class="b" fill="#0b3a43">orders and account</text>
+</g>
+<path d="M138 120V178" fill="none" stroke="#0b3a43" stroke-width="2" marker-end="url(#a)"/>
+<text x="148" y="148" class="s" fill="#36565d">app login</text>
+<path d="M376 120V178" fill="none" stroke="#0b3a43" stroke-width="2" marker-end="url(#a)"/>
+<text x="386" y="148" class="s" fill="#36565d">test token</text>
+<path d="M614 120V178" fill="none" stroke="#0b3a43" stroke-width="2" marker-end="url(#a)"/>
+<text x="624" y="148" class="s" fill="#36565d">browser login</text>
+<g>
+<rect x="28" y="184" width="696" height="88" rx="12" fill="#0b4650" stroke="#0b4650" stroke-width="1.5"/>
+<text x="44" y="218" class="t" fill="#f2f7f7">Front gate</text>
+<text x="44" y="246" class="b" fill="#f2f7f7">Checks every request: who is it, is it allowed, is it too many?</text>
+</g>
+<g>
+<rect x="28" y="336" width="160" height="184" rx="12" fill="#f8fbfb" stroke="#8fa5aa" stroke-width="1.5"/>
+<text x="44" y="366" class="t" fill="#0b3a43">Account pages</text>
+<text x="44" y="392" class="b" fill="#0b3a43">Profile, address,</text>
+<text x="44" y="414" class="b" fill="#0b3a43">past orders,</text>
+<text x="44" y="436" class="b" fill="#0b3a43">week plan, and</text>
+<text x="44" y="458" class="b" fill="#0b3a43">the page where</text>
+<text x="44" y="480" class="b" fill="#0b3a43">you approve orders</text>
+</g>
+<g>
+<rect x="336" y="336" width="140" height="184" rx="12" fill="#f8fbfb" stroke="#8fa5aa" stroke-width="1.5"/>
+<text x="352" y="366" class="t" fill="#0b3a43">REST API</text>
+<text x="352" y="392" class="b" fill="#0b3a43">The menu page</text>
+<text x="352" y="414" class="b" fill="#0b3a43">and scripts</text>
+<text x="352" y="436" class="b" fill="#0b3a43">order here.</text>
+<text x="352" y="458" class="m" fill="#0b3a43">/api/v1</text>
+</g>
+<g>
+<rect x="496" y="336" width="228" height="184" rx="12" fill="#f8fbfb" stroke="#8fa5aa" stroke-width="1.5"/>
+<text x="512" y="366" class="t" fill="#0b3a43">Genie, the chat</text>
+</g>
+<text x="512" y="394" class="n" fill="#0b3a43">1</text>
+<text x="530" y="394" class="b" fill="#0b3a43">Code reads your limits</text>
+<text x="512" y="420" class="n" fill="#0b3a43">2</text>
+<text x="530" y="420" class="b" fill="#0b3a43">AI suggests a dish</text>
+<text x="512" y="446" class="n" fill="#0b3a43">3</text>
+<text x="530" y="446" class="b" fill="#0b3a43">Code checks it and</text>
+<text x="530" y="466" class="b" fill="#0b3a43">writes the answer</text>
+<text x="512" y="492" class="n" fill="#0b3a43">4</text>
+<text x="530" y="492" class="b" fill="#0b3a43">Code reads your yes</text>
+<path d="M108 272V330" fill="none" stroke="#0b3a43" stroke-width="2" marker-end="url(#a)"/>
+<path d="M406 272V330" fill="none" stroke="#0b3a43" stroke-width="2" marker-end="url(#a)"/>
+<path d="M610 272V330" fill="none" stroke="#0b3a43" stroke-width="2" marker-end="url(#a)"/>
+<path d="M232 272V578" fill="none" stroke="#0b3a43" stroke-width="2" marker-end="url(#a)"/>
+<text x="242" y="404" class="s" fill="#36565d">AI apps</text>
+<text x="242" y="424" class="s" fill="#36565d">and tests</text>
+<text x="242" y="444" class="s" fill="#36565d">go straight</text>
+<text x="242" y="464" class="s" fill="#36565d">to the tools</text>
+<text x="242" y="484" class="m" fill="#36565d">/mcp</text>
+<path d="M406 520V578" fill="none" stroke="#0b3a43" stroke-width="2" marker-end="url(#a)"/>
+<text x="416" y="556" class="s" fill="#36565d">uses tools</text>
+<path d="M610 520V578" fill="none" stroke="#0b3a43" stroke-width="2" marker-end="url(#a)"/>
+<text x="620" y="556" class="s" fill="#36565d">uses tools</text>
+<g>
+<rect x="208" y="584" width="516" height="120" rx="12" fill="#f8fbfb" stroke="#0b4650" stroke-width="2.5"/>
+<text x="224" y="614" class="t" fill="#0b3a43">Twiggy MCP server</text>
+<text x="224" y="640" class="b" fill="#0b3a43">8 tools for ordering, and 4 more for people with an account</text>
+<text x="224" y="662" class="m" fill="#0b3a43">search_restaurants  get_menu  add_to_cart  view_cart</text>
+<text x="224" y="684" class="m" fill="#0b3a43">preview_order  place_order  track_order  cancel_order</text>
+</g>
+<path d="M108 520V762" fill="none" stroke="#0b3a43" stroke-width="2" marker-end="url(#a)"/>
+<text x="118" y="640" class="s" fill="#36565d">reads</text>
+<text x="118" y="660" class="s" fill="#36565d">and saves</text>
+<path d="M466 704V762" fill="none" stroke="#0b3a43" stroke-width="2" marker-end="url(#a)"/>
+<text x="476" y="740" class="s" fill="#36565d">the same rules for everyone</text>
+<g>
+<rect x="28" y="768" width="696" height="140" rx="12" fill="#f5b31b" stroke="#f5b31b" stroke-width="1.5"/>
+<text x="44" y="798" class="t" fill="#0b3a43">Rules and orders</text>
+<text x="44" y="822" class="b" fill="#0b3a43">Plain code, no AI. The only part that can save an order.</text>
+<rect x="44" y="836" width="160" height="58" rx="8" fill="#f8fbfb" stroke="none" stroke-width="0"/>
+<text x="56" y="860" class="n" fill="#0b3a43">1</text>
+<text x="74" y="860" class="s" fill="#0b3a43">Check allergies,</text>
+<text x="74" y="880" class="s" fill="#0b3a43">diet and limits</text>
+<rect x="212" y="836" width="160" height="58" rx="8" fill="#f8fbfb" stroke="none" stroke-width="0"/>
+<text x="224" y="860" class="n" fill="#0b3a43">2</text>
+<text x="242" y="860" class="s" fill="#0b3a43">Make the bill</text>
+<text x="242" y="880" class="s" fill="#0b3a43">with a one-time id</text>
+<rect x="380" y="836" width="160" height="58" rx="8" fill="#f8fbfb" stroke="none" stroke-width="0"/>
+<text x="392" y="860" class="n" fill="#0b3a43">3</text>
+<text x="410" y="860" class="s" fill="#0b3a43">Wait for a yes</text>
+<text x="410" y="880" class="s" fill="#0b3a43">from the person</text>
+<rect x="548" y="836" width="160" height="58" rx="8" fill="#f8fbfb" stroke="none" stroke-width="0"/>
+<text x="560" y="860" class="n" fill="#0b3a43">4</text>
+<text x="578" y="860" class="s" fill="#0b3a43">Save the order,</text>
+<text x="578" y="880" class="s" fill="#0b3a43">only once</text>
+</g>
+<path d="M376 908V948" fill="none" stroke="#0b3a43" stroke-width="2" marker-end="url(#a)"/>
+<text x="386" y="934" class="s" fill="#36565d">reads</text>
+<g>
+<rect x="28" y="954" width="696" height="46" rx="12" fill="#f8fbfb" stroke="#8fa5aa" stroke-width="1.5"/>
+<text x="44" y="983" class="t" fill="#0b3a43">The menu</text>
+<text x="140" y="983" class="b" fill="#0b3a43">120 kitchens and 3,000 dishes, kept in memory, never changed</text>
+</g>
+<text x="376" y="1025" class="h" fill="#0b3a43" text-anchor="middle">One app on Vercel, in Singapore</text>
+<text x="812" y="170" class="h" fill="#0b3a43">Outside services</text>
+<g>
+<rect x="812" y="184" width="216" height="88" rx="12" fill="#eef3f4" stroke="#0b3a43" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text x="828" y="214" class="t" fill="#0b3a43">Login and maps</text>
+<text x="828" y="237" class="b" fill="#0b3a43">Google confirms logins,</text>
+<text x="828" y="257" class="b" fill="#0b3a43">Photon finds an area</text>
+</g>
+<path d="M744 228H806" fill="none" stroke="#0b3a43" stroke-width="2" marker-end="url(#a)"/>
+<text x="752" y="218" class="s" fill="#36565d">asks</text>
+<g>
+<rect x="812" y="336" width="216" height="184" rx="12" fill="#eef3f4" stroke="#0b3a43" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text x="828" y="366" class="t" fill="#0b3a43">AI model</text>
+<text x="828" y="388" class="b" fill="#0b3a43">Gemini, Groq as backup</text>
+<text x="828" y="408" class="b" fill="#0b3a43">Also hears and speaks</text>
+</g>
+<text x="828" y="436" class="b" fill="#0b3a43">Can search and suggest</text>
+<text x="828" y="464" class="b" fill="#a82711">Cannot place an order,</text>
+<text x="828" y="484" class="b" fill="#a82711">see a bill id or open</text>
+<text x="828" y="504" class="b" fill="#a82711">the database</text>
+<path d="M724 400H806" fill="none" stroke="#0b3a43" stroke-width="2" marker-end="url(#a)"/>
+<text x="750" y="390" class="s" fill="#36565d">request</text>
+<path d="M812 456H730" fill="none" stroke="#0b3a43" stroke-width="2" marker-end="url(#a)"/>
+<text x="752" y="446" class="s" fill="#36565d">dish id</text>
+<g>
+<rect x="812" y="584" width="216" height="88" rx="12" fill="#eef3f4" stroke="#0b3a43" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text x="828" y="614" class="t" fill="#0b3a43">Nightly timer</text>
+<text x="828" y="637" class="b" fill="#0b3a43">Vercel starts a clean-up</text>
+<text x="828" y="657" class="b" fill="#0b3a43">of expired data</text>
+</g>
+<path d="M812 628H750" fill="none" stroke="#0b3a43" stroke-width="2" marker-end="url(#a)"/>
+<text x="764" y="618" class="s" fill="#36565d">starts</text>
+<g>
+<rect x="812" y="768" width="216" height="140" rx="12" fill="#eef3f4" stroke="#0b3a43" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text x="828" y="798" class="t" fill="#0b3a43">Postgres on Neon</text>
+<text x="828" y="824" class="b" fill="#0b3a43">Accounts, carts, bills,</text>
+<text x="828" y="846" class="b" fill="#0b3a43">orders, chats, logins</text>
+<text x="828" y="868" class="b" fill="#0b3a43">and request limits</text>
+</g>
+<path d="M724 816H806" fill="none" stroke="#0b3a43" stroke-width="2" marker-end="url(#a)"/>
+<text x="752" y="806" class="s" fill="#36565d">saves</text>
+<path d="M812 868H730" fill="none" stroke="#0b3a43" stroke-width="2" marker-end="url(#a)"/>
+<text x="752" y="858" class="s" fill="#36565d">reads</text>
+</svg>

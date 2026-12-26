@@ -4,41 +4,31 @@
 
 The language model is treated as an untrusted client, inside a sandbox of five tools: it runs no code and has no network, files, database or keys of its own. It may search and suggest. It cannot see a confirmation id, place an order, cancel one, or change a limit the user typed. Every rule that matters is enforced in one place, below the model, so it holds for Genie, for Claude, for Cursor and for a plain HTTP call.
 
-```mermaid
-flowchart LR
-  subgraph clients [Clients]
-    web[Genie web app]
-    ext[Claude, Cursor, MCP Inspector]
-    rest[Any HTTP client]
-  end
-  cron[Vercel Cron, nightly]
-  subgraph app [One Next.js app, Singapore, any number of instances]
-    pipe[Shared pipeline: request id, origin check, sign-in, limits, errors, log]
-    chat["/api/chat (streaming)"]
-    agent[Agent loop and guards]
-    oauth["/oauth and /connect (sign-in for apps)"]
-    mcp["/mcp (8 ordering tools, 4 more for people with an account)"]
-    v1["/api/v1 (REST)"]
-    sweep[Clean-up]
-    core[Commerce core]
-    rules[Rules: diet, allergy, limits, sanitiser, search]
-  end
-  db[(Postgres)]
-  llm[Gemini, then Groq]
-  web --> pipe
-  ext -- bearer token --> pipe
-  ext -- browser login --> oauth --> db
-  rest --> pipe
-  cron -- secret --> pipe
-  pipe --> chat --> agent
-  pipe --> mcp
-  pipe --> v1 --> mcp
-  pipe --> sweep --> db
-  agent -- "same handler, same bearer auth, no network hop" --> mcp
-  agent <-- "text and tool requests" --> llm
-  mcp --> core --> rules
-  core --> db
-```
+![AI apps, test tools and people on the website pass one front gate. Genie, the REST API and AI apps use the same MCP tools. Only the rules and orders code can save an order. The AI model is an outside service that can only suggest.](docs/images/architecture.svg)
+
+How to read it, from top to bottom:
+
+1. **Everyone enters through one gate.** It finds out who is asking, refuses other websites and copied logins, and stops anyone who asks too often.
+2. **There are four ways on.** Genie, the REST API and AI apps all use the same MCP tools. Genie and the REST API call them inside the app, with the same token check and no network trip. Account pages exist only on the website, so they go straight to the rules.
+3. **The AI model stands outside.** Genie sends it the request and some rows of the menu, and gets back a search or a dish id. It has no line to the database.
+4. **Only the yellow box saves an order.** The person says yes in the chat or on the bill. For an order from an AI app they press Approve on the website. Test tokens need no person, because the hidden tests have none.
+5. **The menu never changes while the app runs**, so every copy of the app keeps it in memory. Everything else is in Postgres.
+
+| Box | Code |
+| --- | --- |
+| Front gate | [`pipeline.ts`](src/server/pipeline.ts), [`http.ts`](src/server/http.ts), [`limits.ts`](src/server/limits.ts), [`device.ts`](src/server/device.ts), and [`oauth.ts`](src/server/oauth.ts) for the login of AI apps |
+| Account pages | [`profile.ts`](src/server/profile.ts), [`account.ts`](src/server/account.ts), [`plan.ts`](src/server/plan.ts), [`invoice.ts`](src/server/invoice.ts), [`approvals.ts`](src/server/approvals.ts) |
+| REST API | [`api/v1`](src/app/api/v1/[...path]/route.ts) |
+| Genie, the chat | [`turn.ts`](src/server/agent/turn.ts), [`prompt.ts`](src/server/agent/prompt.ts), [`guard.ts`](src/server/agent/guard.ts), [`reply.ts`](src/server/agent/reply.ts) |
+| Twiggy MCP server | [`src/server/mcp`](src/server/mcp) |
+| Rules and orders | [`commerce.ts`](src/server/commerce.ts), [`src/domain`](src/domain) |
+| The menu | [`catalog.ts`](src/domain/catalog.ts), [`data`](data) |
+| AI model | [`models.ts`](src/server/agent/models.ts), [`voice.ts`](src/server/agent/voice.ts), [`speak.ts`](src/server/agent/speak.ts) |
+| Login and maps | [`google.ts`](src/server/google.ts), [`area.ts`](src/server/area.ts) |
+| Nightly timer | [`sweep.ts`](src/server/sweep.ts), [`vercel.json`](vercel.json) |
+| Postgres on Neon | [`schema.ts`](src/server/db/schema.ts), see [Data model](#data-model) |
+
+Left out to keep the picture readable: the gate and Genie also use the same Postgres, for logins, request limits and chats.
 
 ## Layers
 
@@ -46,7 +36,7 @@ flowchart LR
 | --- | --- | --- |
 | `src/domain` | Pure rules: allergens, diet, kitchens, offers, weekly plan, delivery time, search, reading limits from a sentence. No I/O. | nothing above it |
 | `src/server/commerce.ts` | Carts, previews, orders. The only code that writes an order. | domain, database |
-| `src/server/mcp` | The eight ordering tools and two for settings, with typed inputs and outputs. | commerce |
+| `src/server/mcp` | The eight ordering tools and four for people with an account, with typed inputs and outputs. | commerce |
 | `src/server/agent` | Genie: loop, prompt, guards, fixed sentences. Calls tools through MCP only. | mcp, domain |
 | `src/server/pipeline.ts`, `http.ts`, `limits.ts` | What every request passes through: id, origin, sign-in, limits, error answers. | database, auth |
 | `src/app` | Routes and pages. | everything below |
