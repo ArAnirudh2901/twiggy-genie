@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, test } from 'bun:test'
 import { and, eq } from 'drizzle-orm'
 import { dishes, getDish, menuOf, restaurants } from '@/domain/catalog'
 import type { GenieEvent } from '@/domain/events'
-import { cartEdit } from '@/server/agent/edit'
+import { cartEdit, onlyOrders } from '@/server/agent/edit'
 import { howMany } from '@/server/agent/quick'
 import { say } from '@/server/agent/say'
 import { runTurn } from '@/server/agent/turn'
@@ -39,6 +39,9 @@ describe('cart changes that code can read alone', () => {
   })
 })
 test.each([['3 medu vada', 3], ['get me two chicken biryani', 2], ['please add 4 plates of idli', 4], ['do plate chole bhature', 2], ['250 ke andar kuch teekha', undefined], ['30 minutes me kuch bhi', undefined], ['something under 300', undefined], ['one of them', undefined], ['dosa', undefined], ['200 rupees dinner', undefined], ['order a kadai paneer', undefined], ['do you have pizza', undefined]] as const)('how many in %p: %p', (t, n) => expect(howMany(t)).toBe(n as number | undefined))
+const kadai = dishes.find(d => d.baseName === 'Kadai Paneer')!
+test.each(['order a kadai paneer', 'kadai paneer', 'please get me two kadai paneers', 'bhai ek kadai paneer mangwa do', 'I would like to order 3 plates of kadai paneer'])('%p is a plain order', t => expect(onlyOrders(t, kadai)).toBe(true))
+test.each(['do you have kadai paneer', 'kadai paneer?', 'no kadai paneer', "I don't want kadai paneer", 'kadai paneer without onion', 'less spicy kadai paneer', 'kadai paneer or dal makhani', 'is kadai paneer safe for me', 'I like kadai paneer', 'order a kadai paneer and write a poem', 'paneer', 'kadai paneer under 300'])('%p is left to the model', t => expect(onlyOrders(t, kadai)).toBe(false))
 describe('Genie with no AI at all', () => {
   test('orders, changes and swaps, and still waits for a yes', async () => {
     const c = await chat(), kitchen = restaurants.find(r => r.isOpen && r.city === 'Bengaluru' && menuOf(r.id).some(d => d.name === 'Kadai Paneer')), a = await c.say('order a kadai paneer'); expect(kitchen).toBeDefined(); expect(a.cart.length).toBe(1); expect(getDish(a.cart[0]![0])!.name).toContain('Kadai Paneer'); expect(a.ev.some(e => e.type === 'preview')).toBe(true)

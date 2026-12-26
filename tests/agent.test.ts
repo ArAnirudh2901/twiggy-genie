@@ -37,7 +37,7 @@ describe('ordering flow', () => {
   })
   test('without a model, Genie says when the dishes are not what was asked for', async () => {
     const down: Step = { fail: 'down' }, near = await (await chat({ diet: 'veg' })).say('veg biryani', down); expect(near.has('options')).toBe(true); expect(near.text).toContain('could not find exactly that')
-    const same = await (await chat({ diet: 'veg' })).say('masala dosa', down); expect(same.has('options')).toBe(true); expect(same.text).toContain('These fit your rules')
+    const same = await (await chat({ diet: 'veg' })).say('some kind of dosa', down); expect(same.has('options')).toBe(true); expect(same.text).toContain('These fit your rules')
     const later = await (await chat({ diet: 'veg' })).say('veg biryani', { calls: [['search_restaurants', { query: 'veg biryani' }]] }, down); expect(later.has('options')).toBe(true); expect(later.text).toContain('could not find exactly that')
   })
   test('no, unrelated talk and "yes, but" never place an order', async () => {

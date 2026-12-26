@@ -18,6 +18,13 @@ function meant(rest: string[], items: readonly Line[]): Line | null {
   const hits = items.filter(i => { const name = wordsOf(getDish(i.dishId)!.name); return rest.every(w => name.includes(w) || name.includes(w.replace(/s$/, ''))) })
   return hits.length === 1 ? hits[0]! : null
 }
+const ORDERING = /\b(?:please|ok|okay|bhai|hi|hey|genie|i|we|want|need|would like|to|order|get|give|bring|send|add|also|me|us|mujhe|humko|a|an|the|some|one|two|three|four|five|ek|do|teen|plates?|of|chahiye|mangwa(?:o|do|na|dijiye)?|bhej(?:o|do|na|dijiye)?|de|kar|dena|karo)\b/g
+// True only if nothing but ordering words and a number surrounds the dish, so "not", "less" or a question goes to the model.
+export function onlyOrders(text: string, dish: Dish): boolean {
+  const t = romanise(text).toLowerCase(), name = wordsOf(dish.baseName)
+  if (/[?]|\b(?:do you|any)\b/.test(t) || !name.every(w => wordsOf(t).some(x => x === w || x === `${w}s`))) return false
+  return wordsOf(t.replace(ORDERING, ' ')).every(w => name.includes(w) || name.includes(w.replace(/s$/, '')))
+}
 export function cartEdit(text: string, items: readonly Line[], may: (id: string) => boolean): Edit | null {
   if (!items.length) return null
   const t = romanise(text).toLowerCase(), times = TIMES.exec(t), swap = SWAP.exec(t)

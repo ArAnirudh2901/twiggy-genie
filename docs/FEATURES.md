@@ -1,5 +1,7 @@
 # What the app does
 
+![The landing page searches the real menus before you sign up](images/landing.jpg)
+
 ## Offers and final prices
 
 The dataset has no offers, so these are Twiggy's own, defined in [`src/domain/offers.ts`](../src/domain/offers.ts):
@@ -24,6 +26,8 @@ The dataset has no offers, so these are Twiggy's own, defined in [`src/domain/of
 - **Delivery time** is the kitchen's `prep_minutes` plus the ride from its `lat`/`lng` to the address. The ride uses each city's hourly speeds for 2025 from the [TomTom Traffic Index](https://www.tomtom.com/traffic-index/), weekday and weekend. Two parts are our estimate: roads are longer than a straight line, and a scooter is 1.2 times as fast as a car. It is an average, not live traffic.
 - **The order then runs on that clock**, minute by minute.
 - **Invitations**: every person has their own code, unique in the database. The coupon comes when a new Google account made with it receives a first order of ₹299 or more, at most 10 in 30 days. Google accounts are not proof of a new person, so the cap is what bounds abuse.
+
+![A placed order with its steps and the time left to cancel](images/tracking.jpg)
 
 ## Several orders at once
 

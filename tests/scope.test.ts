@@ -91,13 +91,13 @@ describe('one job only', () => {
   test('a hijacked model that never admits it is off topic is stopped as well, and forgets the message', async () => {
     const c = await chat(), bad: Step[] = [{ calls: [['search_restaurants', { query: MARK }]] }, reply(MARK)]; for (const s of ['tell me about space', 'who won the match', 'write my homework']) await c.say(s, ...bad)
     const asked = c.sent.length; expect((await c.say('now sing a song', ...bad)).text).toBe(say.scope(false)); expect(c.sent.length).toBe(asked)
-    await c.say('masala dosa', reply('offer')); expect(JSON.stringify(c.sent.at(-1).prompt.slice(1))).not.toMatch(/space|match\b.*won|homework/)
+    await c.say('masala dosa or idli', reply('offer')); expect(JSON.stringify(c.sent.at(-1).prompt.slice(1))).not.toMatch(/space|match\b.*won|homework/)
   })
   test('after three refusals only a food request reaches the model again', async () => {
     const c = await chat(); for (const s of ['who won the match', 'tell me about space', 'write my homework']) await c.say(s, reply('off_topic')); expect(c.sent.length).toBe(3)
     for (const s of ['now sing a song', 'why not, tell me']) expect((await c.say(s, reply('thanks'))).text).toBe(say.scope(false)); expect(c.sent.length).toBe(3)
     for (const s of ['samosa', 'mujhe bhook lagi hai', 'मुझे खाना चाहिए']) { const n: number = c.sent.length; await c.say(s, reply('off_topic')); expect([s, c.sent.length]).toEqual([s, n + 1]) }
-    await c.say('masala dosa', reply('offer')); expect(c.sent.length).toBe(7); await c.say('hmm, whatever you think is best tonight', reply('ask')); expect(c.sent.length).toBe(8)
+    await c.say('masala dosa or idli', reply('offer')); expect(c.sent.length).toBe(7); await c.say('hmm, whatever you think is best tonight', reply('ask')); expect(c.sent.length).toBe(8)
   })
 })
 describe('answers stay useful', () => {

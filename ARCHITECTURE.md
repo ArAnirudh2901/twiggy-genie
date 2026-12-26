@@ -2,7 +2,7 @@
 
 ## The idea
 
-The language model is treated as an untrusted client. It may search and suggest. It cannot see a confirmation id, place an order, cancel one, or change a limit the user typed. Every rule that matters is enforced in one place, below the model, so it holds for Genie, for Claude, for Cursor and for a plain HTTP call.
+The language model is treated as an untrusted client, inside a sandbox of five tools: it runs no code and has no network, files, database or keys of its own. It may search and suggest. It cannot see a confirmation id, place an order, cancel one, or change a limit the user typed. Every rule that matters is enforced in one place, below the model, so it holds for Genie, for Claude, for Cursor and for a plain HTTP call.
 
 ```mermaid
 flowchart LR
@@ -83,6 +83,7 @@ Code decides first, so the common cases are instant and predictable:
 | Message | Handled by |
 | --- | --- |
 | yes, no, "make it two", "the first one", show cart, track, cancel, "my usual" | Code, no model call |
+| A dish by its full name and nothing else ("get me two masala dosa"), "remove the egg one", "swap it for something less spicy" | Code, no model call. One more word that is not about ordering, such as "not" or "without", and the model reads it |
 | "pure veg restaurants only" where no such kitchen is open | Code says so and offers the closest honest choice |
 | No concrete signal ("something nice", "hi") | Code asks one question, with ideas for the time of day that are really available |
 | Anything with a dish, cuisine, taste, price, time or diet | Code runs the obvious search, then the model picks a dish and adds it, or asks one question if only close alternatives exist |

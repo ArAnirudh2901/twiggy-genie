@@ -4,7 +4,7 @@ The eval results are in the [README](../README.md#evals). This page has the rest
 
 ## Notes on the evals
 
-Results move with Gemini. Earlier full runs the same day, on older code, passed 19, 18 and 17 of 19. The 17 came during a short Gemini outage: Genie fell back to its own search, and the scripted replies no longer matched what it asked. No run placed a wrong order. Median turn times in those runs were between 1.1 s and 3.4 s.
+Results move with Gemini. Full runs on 24 December, on older code, passed 19, 19, 18 and 17 of 19. The 17 came during a short Gemini outage: Genie fell back to its own search, and the scripted replies no longer matched what it asked. No run placed a wrong order. Median turn times in those runs were between 1.1 s and 3.4 s.
 
 Model calls include the second model, which Genie asks when the first is silent for 1.2 s. It used to wait 2.5 s. Turns that needed two calls went from about 3.6 s to about 2.2 s, for a third more calls.
 
@@ -27,7 +27,7 @@ Measured on a laptop with the database on the same machine, so the network time 
 | MCP tool, one at a time, 95th percentile | 50 ms | 4.6 ms or less |
 | MCP over HTTP, 200 calls from 20 users at once, 95th percentile | 50 ms | 126, 54, 47 and 44 ms in four runs with the built-in database, so the first two miss. 28, 27, 27 and 28 ms with Postgres 18 |
 | First visible response from Genie, median, without network time | 300 ms | 2 ms (what it is checking, not the answer) |
-| Model calls in one turn | 3 at most | 3 or fewer in 113 of 118 turns, 4 to 6 in the other five, when Gemini was slow and a second model was asked as well |
+| Model calls in one turn | 3 at most | 3 or fewer in 115 of 118 turns, 4 in the other three, when Gemini was slow and a second model was asked as well |
 | Web fonts on the landing page | 100 KB | 66 KB (was 489 KB) |
 | Size of the largest server function | 10 MB | 4.4 MB (was 25 MB) |
 

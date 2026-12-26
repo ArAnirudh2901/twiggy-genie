@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 import { eq, sql } from 'drizzle-orm'
 import { MockLanguageModelV4, simulateReadableStream } from 'ai/test'
-import { menuOf, restaurantsIn } from '@/domain/catalog'
+import { getDish, menuOf, restaurantsIn } from '@/domain/catalog'
 import type { GenieEvent } from '@/domain/events'
 import type { Dish } from '@/domain/types'
 import { callTool } from '@/server/agent/tools'
@@ -113,10 +113,11 @@ describe('several chats, several orders', () => {
   describe('a dish from a second kitchen', () => {
     const chunk = (c: any[]) => ({ stream: simulateReadableStream({ chunks: [{ type: 'stream-start', warnings: [] }, ...c, { type: 'finish', finishReason: { unified: c[0].type === 'tool-call' ? 'tool-calls' : 'stop', raw: 'x' }, usage: { inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 1, text: 1, reasoning: 0 } } }] as any }) })
     const call = (toolName: string, input: object) => chunk([{ type: 'tool-call', toolCallId: `${toolName}${Math.random()}`, toolName, input: JSON.stringify(input) }])
+    let plain = false
     const ask = async (have: Dish, want: Dish, ...more: unknown[]) => {
       const p = await person(), a = await p.open(); await p.add(a, have.id); let i = 0; const steps = [call('get_menu', { restaurant_id: want.restaurantId }), call('add_to_cart', { dish_id: want.id, quantity: 2 }), ...more], ev: GenieEvent[] = []
       const model = { id: `mock-separate-${have.id}-${want.id}`, model: new MockLanguageModelV4({ doStream: async () => steps[Math.min(i++, steps.length - 1)]! as any }) } as any
-      for await (const e of runTurn({ db, token: p.token, session: await p.at(a), conversationId: a, models: [model] }, { text: `also get me two ${want.baseName}` })) ev.push(e)
+      for await (const e of runTurn({ db, token: p.token, session: await p.at(a), conversationId: a, models: [model] }, { text: `also get me two ${want.baseName}${plain ? '' : ' for my friend'}` })) ev.push(e)
       return { p, a, ev, calls: () => i, cart: async () => (await p.at(a)).cart.items, separate: (ev.find(e => e.type === 'separate') as any)?.dish.dish_id }
     }
     const open = restaurantsIn('Bengaluru').filter(r => r.isOpen).map(r => menuOf(r.id).filter(d => d.vegType === 'veg' && !d.allergens.length)), makes = (menu: Dish[], base: string) => menu.some(d => d.baseName === base)
@@ -124,6 +125,18 @@ describe('several chats, several orders', () => {
     test('is offered as an order of its own, in a sentence written by code', async () => {
       const t = await ask(have, want); expect(t.separate).toBe(want.id); expect(t.calls()).toBe(2); expect(await t.cart()).toEqual([{ dishId: have.id, qty: 1 }])
       expect(t.ev.map(e => (e.type === 'text' ? e.delta : '')).join('')).toContain('One order comes from one kitchen.'); expect(t.ev.some(e => e.type === 'tool' && /replace_cart|Ask the user/.test(e.note ?? ''))).toBe(false)
+    })
+    test('is handled the same by code alone when the message is only an order', async () => {
+      plain = true
+      try {
+        const t = await ask(have, want); expect(t.calls()).toBe(0); expect(getDish(t.separate)!.baseName).toBe(want.baseName); expect(await t.cart()).toEqual([{ dishId: have.id, qty: 1 }])
+        let tried = 0
+        for (const k of restaurantsIn('Bengaluru').filter(r => r.isOpen)) {
+          const menu = menuOf(k.id).filter(d => d.vegType === 'veg'), base = menu[0]!, others = [...new Map(menu.filter(d => d.baseName !== base.baseName).map(d => [d.baseName, d])).values()]
+          for (const extra of others) { tried++; const u = await ask(base, extra); expect([extra.name, u.separate, u.calls(), (await u.cart()).map(l => getDish(l.dishId)!.restaurantId)]).toEqual([extra.name, undefined, 0, [k.id, k.id]]) }
+        }
+        expect(tried).toBeGreaterThan(50)
+      } finally { plain = false }
     })
     test('replaces the tiffin only after a yes, and a no keeps it', async () => {
       const no = await ask(have, want); await no.p.talk(no.a, 'no'); expect(await no.cart()).toEqual([{ dishId: have.id, qty: 1 }])

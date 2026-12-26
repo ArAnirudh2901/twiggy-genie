@@ -13,7 +13,7 @@ import { together, type Db } from '../db/client'
 import { carts, conversations, traces } from '../db/schema'
 import { log } from '../log'
 import { chatFacts, recall, remember, stepsFor, typed, type Memory, type Step } from './context'
-import { cartEdit, type Edit } from './edit'
+import { cartEdit, onlyOrders, type Edit } from './edit'
 import { aboutFood, cleanInput, isAttack, namesFood } from './guard'
 import { defaultModels, isDown, isUnusable, markDown, type ModelSpec } from './models'
 import { PROMPT_VERSION, SYSTEM_PROMPT } from './prompt'
@@ -22,7 +22,7 @@ import { answer, readReply, replyTool } from './reply'
 import { say } from './say'
 import { callTool, card, cardsFrom, forModel, modelTools, type ToolOutcome } from './tools'
 
-const MAX_STEPS = 6, FIRST_CHUNK_MS = 9000, HEDGE_MS = 1200, TURN_MS = 45_000, MAX_STRIKES = 3
+const MAX_STEPS = 6, FIRST_CHUNK_MS = 6000, HEDGE_MS = 1200, TURN_MS = 45_000, MAX_STRIKES = 3
 
 type Request = (spec: ModelSpec) => { messages: ModelMessage[]; tools: ToolSet }
 const open = (spec: ModelSpec, request: Request) => {
@@ -253,6 +253,18 @@ export async function* runTurn(ctx: TurnContext, input: TurnInput): AsyncGenerat
     if (guess) { const a = inspect({ name: 'search_restaurants', args: guess }, { known, recent, itemCap, limits, u, cartEmpty: !cart.items.length }); const o = yield* use('search_restaurants', a.args); results = `\n<results filters="${Object.entries(a.args).map(([k, v]) => `${k} ${v}`).join(', ')}">\n${learn('search_restaurants', o)}\n</results>` }
     const asked: ModelMessage[] = [...talk, { role: 'user', content: `${block}${results}\nUser says: ${typed(text)}` }], request: Request = spec => ({ tools: { ...tools, reply: replyTool }, messages: [...asked, ...stepsFor(spec.id, steps)] })
 
+    const wish = String(guess?.query ?? '').toLowerCase().split(' '), full = closest === 'no' && !wish.includes('and') ? found.filter(d => onlyOrders(text, getDish(d.dish_id)!) || getDish(d.dish_id)!.baseName.toLowerCase().split(' ').every(w => wish.includes(w))) : [], own = full.find(d => d.restaurant_id === session.cart.restaurantId) ?? full[0]
+    async function* takeNamed(): AsyncGenerator<GenieEvent, boolean> {
+      if (!own) return false
+      const n = howMany(text) ?? u.quantity ?? 1, o = yield* use('add_to_cart', { dish_id: own.dish_id, quantity: n }), code = o.error?.code ?? ''
+      if (o.ok) yield* preview()
+      else if (code === 'DIFFERENT_RESTAURANT') yield* twoKitchens(own, n)
+      else if (code === 'OVER_LIMIT' || code === 'QUANTITY_LIMIT') yield* refused(o, own.dish_id, n)
+      else return false
+      return true
+    }
+    if (own && !last.length && onlyOrders(text, getDish(own.dish_id)!) && (yield* takeNamed())) return
+
     const models = (await allowed) ? (ctx.models ?? defaultModels()) : []
     if (!models.length) guards.push('limit:model')
     for (let step = 0; step < MAX_STEPS && performance.now() - started < TURN_MS; step++) {
@@ -308,13 +320,7 @@ export async function* runTurn(ctx: TurnContext, input: TurnInput): AsyncGenerat
     guards.push('model:unavailable')
     if (!found.length && !u.affirm && !aboutFood(text)) { yield* offTopic(); return }
     outcome = 'backup'
-    const wish = String(guess?.query ?? '').toLowerCase().split(' '), full = found.filter(d => getDish(d.dish_id)!.baseName.toLowerCase().split(' ').every(w => wish.includes(w))), own = full.find(d => d.restaurant_id === session.cart.restaurantId) ?? full[0]
-    if (own && closest === 'no' && !wish.includes('and') && ORDERS.test(text)) {
-      const n = howMany(text) ?? u.quantity ?? 1, o = yield* use('add_to_cart', { dish_id: own.dish_id, quantity: n })
-      if (o.ok) { yield* preview(); return }
-      if (o.error!.code === 'DIFFERENT_RESTAURANT') { yield* twoKitchens(own, n); return }
-      if (o.error!.code === 'OVER_LIMIT' || o.error!.code === 'QUANTITY_LIMIT') { yield* refused(o, own.dish_id, n); return }
-    }
+    if (ORDERS.test(text) && (yield* takeNamed())) return
     const r = search(eater(), { query: text, maxPrice: itemCap ?? session.cart.maxTotal ?? undefined, maxEtaMinutes: session.cart.maxEta ?? undefined, ...(/\b(?:spicy|teekha|tikha)\b/i.test(text) ? { minSpice: 3 } : {}), limit: 4, dishesPerRestaurant: 1 })
     const again = u.affirm && state.options.length > 0, cards = found.length ? found.slice(0, 4) : again ? state.options : r.hits.flatMap(h => h.dishes.map(d => card(d.dish.id, d.eta)!))
     yield speak(cards.length ? say.backup(found.length ? closest === 'no' : again || r.exactMatch) : say.nothing); if (cards.length) { state.options = cards; shown = true; yield { type: 'options', dishes: cards } }
