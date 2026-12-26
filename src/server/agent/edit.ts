@@ -19,12 +19,13 @@ function meant(rest: string[], items: readonly Line[]): Line | null {
   const hits = items.filter(i => { const name = wordsOf(getDish(i.dishId)!.name); return rest.every(w => name.includes(w) || name.includes(w.replace(/s$/, ''))) })
   return hits.length === 1 ? hits[0]! : null
 }
-const ORDERING = /\b(?:please|ok|okay|bhai|hi|hey|genie|i|we|want|need|would like|to|order|get|give|bring|send|add|also|me|us|mujhe|humko|a|an|the|some|one|two|three|four|five|ek|do|teen|plates?|of|chahiye|mangwa(?:o|do|na|dijiye)?|bhej(?:o|do|na|dijiye)?|de|kar|dena|karo)\b/g
+const ORDERING = /^\W*(?:hai|ai|aai|are|arre)\b|\b(?:please|ok|okay|bhai|yaar|hi|hey|genie|i|we|want|need|would like|to|order|get|give|bring|send|add|also|me|us|mujhe|humko|a|an|the|some|one|two|three|four|five|ek|do|teen|plates?|of|chahiye|mangwa(?:o|do|na|dijiye)?|bhej(?:o|do|na|dijiye)?|de|kar|dena|karo)\b/g
 // True only if nothing but ordering words and a number surrounds the dish, so "not", "less" or a question goes to the model.
+const canon = (w: string) => foodTerms(w)[0] ?? w.replace(/s$/, '')
 export function onlyOrders(text: string, dish: Dish): boolean {
-  const t = romanise(text).toLowerCase(), name = wordsOf(dish.baseName)
-  if (/[?]|\b(?:do you|any)\b/.test(t) || !name.every(w => wordsOf(t).some(x => x === w || x === `${w}s`))) return false
-  return wordsOf(t.replace(ORDERING, ' ')).every(w => name.includes(w) || name.includes(w.replace(/s$/, '')))
+  const t = romanise(text).toLowerCase(), name = wordsOf(dish.baseName).map(canon)
+  if (/[?]|\b(?:do you|any)\b/.test(t) || !name.every(w => wordsOf(t).some(x => canon(x) === w))) return false
+  return wordsOf(t.replace(ORDERING, ' ')).every(w => name.includes(canon(w)))
 }
 export function cartEdit(text: string, items: readonly Line[], may: (id: string) => boolean): Edit | null {
   if (!items.length) return null
@@ -47,12 +48,19 @@ export function cartEdit(text: string, items: readonly Line[], may: (id: string)
 const FOODS = 'lassi haleem pizza burger momo sushi ramen pasta sandwich fries taco shawarma kebab falooda kulfi jalebi rasgulla ladoo halwa kheer chai tea coffee juice milkshake shake coke pepsi brownie cake poha upma uttapam appam roti naan paratha rajma khichdi raita papad soup omelette maggi golgappa samosa kachori pakora dhokla kofta kulcha bhatura pulao korma vindaloo tandoori shrikhand'.split(' ')
 const ON_MENU = new Set([...new Set(dishes.map(d => d.baseName))].flatMap(n => foodTerms(n)))
 const TAKES_AWAY = /\b(?:no|not|without|bina|nahi|nahin|mat|remove|hata\w*|swap|instead|cancel|or|ya)\b/i
+const partsOf = (text: string) => romanise(text).toLowerCase().split(/\s*(?:,|&|\+|\band\b|\baur\b|\bplus\b)\s*/)
+const unlisted = (part: string) => (TAKES_AWAY.test(part) ? [] : FOODS.filter(f => !foodTerms(f).length && wordsOf(part).some(w => w === f || w === `${f}s`)).slice(0, 1))
+// Splits a list of foods into what some kitchen sells and what none does.
+export function notSold(text: string): { rest: string; missing: string[] } {
+  const parts = partsOf(text), missing = parts.length > 1 ? [...new Set(parts.flatMap(unlisted))].slice(0, 3) : []
+  return { missing, rest: missing.length ? parts.filter(p => !unlisted(p).length).join(' aur ') : text }
+}
 // Foods the person asked for that did not reach the cart. The names come from the menu or the list above, never from the model.
 export function leftOut(text: string, items: readonly Dish[]): string[] {
-  const parts = romanise(text).toLowerCase().split(/\s*(?:,|&|\+|\band\b|\baur\b|\bplus\b)\s*/), have = new Set(items.flatMap(d => foodTerms(d.name)))
+  const parts = partsOf(text), have = new Set(items.flatMap(d => foodTerms(d.name)))
   if (parts.length < 2) return []
   return [...new Set(parts.filter(p => !TAKES_AWAY.test(p)).map(p => p.replace(/\bfrom\b.*/, '')).flatMap(p => {
-    const unlisted = FOODS.filter(f => !foodTerms(f).length && wordsOf(p).some(w => w === f || w === `${f}s`)), onMenu = foodTerms(p).filter(t => ON_MENU.has(t))
-    return unlisted.length ? unlisted.slice(0, 1) : onMenu.length && !onMenu.every(t => have.has(t)) ? [onMenu.join(' ')] : []
+    const none = unlisted(p), onMenu = foodTerms(p).filter(t => ON_MENU.has(t))
+    return none.length ? none : onMenu.length && !onMenu.every(t => have.has(t)) ? [onMenu.join(' ')] : []
   }))].slice(0, 3)
 }

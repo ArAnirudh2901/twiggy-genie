@@ -13,7 +13,7 @@ import { together, type Db } from '../db/client'
 import { carts, conversations, traces } from '../db/schema'
 import { log } from '../log'
 import { chatFacts, recall, remember, stepsFor, typed, type Memory, type Step } from './context'
-import { cartEdit, leftOut, onlyOrders, type Edit } from './edit'
+import { cartEdit, leftOut, notSold, onlyOrders, type Edit } from './edit'
 import { aboutFood, cleanInput, isAttack, namesFood } from './guard'
 import { defaultModels, isDown, isUnusable, markDown, type ModelSpec } from './models'
 import { PROMPT_VERSION, SYSTEM_PROMPT } from './prompt'
@@ -254,17 +254,17 @@ export async function* runTurn(ctx: TurnContext, input: TurnInput): AsyncGenerat
     if (guess) { const a = inspect({ name: 'search_restaurants', args: guess }, { known, recent, itemCap, limits, u, cartEmpty: !cart.items.length }); const o = yield* use('search_restaurants', a.args); results = `\n<results filters="${Object.entries(a.args).map(([k, v]) => `${k} ${v}`).join(', ')}">\n${learn('search_restaurants', o)}\n</results>` }
     const asked: ModelMessage[] = [...talk, { role: 'user', content: `${block}${results}\nUser says: ${typed(text)}` }], request: Request = spec => ({ tools: { ...tools, reply: replyTool }, messages: [...asked, ...stepsFor(spec.id, steps)] })
 
-    const wish = String(guess?.query ?? '').toLowerCase().split(' '), full = closest === 'no' && !wish.includes('and') ? found.filter(d => onlyOrders(text, getDish(d.dish_id)!) || getDish(d.dish_id)!.baseName.toLowerCase().split(' ').every(w => wish.includes(w))) : [], own = full.find(d => d.restaurant_id === session.cart.restaurantId) ?? full[0]
+    const sold = notSold(text), wish = String(guess?.query ?? '').toLowerCase().split(' '), full = closest === 'no' && !wish.includes('and') ? found.filter(d => onlyOrders(sold.rest, getDish(d.dish_id)!) || getDish(d.dish_id)!.baseName.toLowerCase().split(' ').every(w => wish.includes(w))) : [], own = full.find(d => d.restaurant_id === session.cart.restaurantId) ?? full[0]
     async function* takeNamed(): AsyncGenerator<GenieEvent, boolean> {
       if (!own) return false
-      const n = howMany(text) ?? u.quantity ?? 1, o = yield* use('add_to_cart', { dish_id: own.dish_id, quantity: n }), code = o.error?.code ?? ''
-      if (o.ok) yield* preview()
+      const n = howMany(sold.rest) ?? readUtterance(sold.rest).quantity ?? 1, o = yield* use('add_to_cart', { dish_id: own.dish_id, quantity: n }), code = o.error?.code ?? ''
+      if (o.ok) { yield* tellLeftOut(); yield* preview() }
       else if (code === 'DIFFERENT_RESTAURANT') yield* twoKitchens(own, n)
       else if (code === 'OVER_LIMIT' || code === 'QUANTITY_LIMIT') yield* refused(o, own.dish_id, n)
       else return false
       return true
     }
-    if (own && !last.length && onlyOrders(text, getDish(own.dish_id)!) && (yield* takeNamed())) return
+    if (own && !last.length && onlyOrders(sold.rest, getDish(own.dish_id)!) && (yield* takeNamed())) return
 
     const models = (await allowed) ? (ctx.models ?? defaultModels()) : []
     if (!models.length) guards.push('limit:model')
@@ -294,6 +294,7 @@ export async function* runTurn(ctx: TurnContext, input: TurnInput): AsyncGenerat
         const a = answer(chosen, { known, found, searched, closest, why, kitchens, inCart: session.cart.items.map(i => i.dishId), part: partOfDay(now()) })
         if (!chosen) guards.push(calls.length ? 'output:bad reply' : 'output:text')
         if (a.offTopic) { guards.push('output:off topic'); yield* offTopic(); return }
+        if (sold.missing.length) yield speak(say.notSold(sold.missing))
         yield speak(a.text); outcome = reply.endsWith('?') ? 'asked' : 'answered'
         if (a.dishes.length) { state.options = a.dishes; shown = true; yield { type: 'options', dishes: a.dishes } }
         if (other) yield { type: 'separate', dish: other.dish }

@@ -51,6 +51,7 @@ export const say = {
   placed: (id: string, eta: number, saved: number, cancel: string) => t(`Order ${id} is placed. It should reach you in about ${eta} minutes.${saved ? ` You saved ${rs(saved)}.` : ''} You can cancel it for ${cancel}.`, `Order ${id} ho gaya. Lagbhag ${eta} minute mein pahunch jayega.${saved ? ` Aapne ${rs(saved)} bachaye.` : ''} ${cancel} tak cancel kar sakte hain.`),
   passkey: t('One more step. Confirm this order with your passkey on the screen. Nothing is ordered before that.', 'Bas ek kadam aur. Screen par passkey se order confirm kijiye. Uske pehle kuch order nahi hoga.'),
   twoKitchens: (dish: string, from: string, now: string) => t(`${dish} is from ${from}, and this tiffin has food from ${now}. One order comes from one kitchen. Should I empty this tiffin and add it instead?`, `${dish} ${from} se hai, aur is tiffin mein ${now} ka khana hai. Ek order ek hi kitchen se aata hai. Tiffin khali karke yeh daal doon?`),
+  notSold: (names: string[]) => t(`No kitchen here has ${names.join(' or ')}.`, `Kisi kitchen mein ${names.join(' ya ')} nahi hai.`),
   leftOut: (names: string[]) => t(`I could not add this: ${names.join(', ')}.`, `Yeh nahi daal paya: ${names.join(', ')}.`),
   needPlace: t('Where should it go? Add the address and share its location, and I will show you the bill.', 'Kahan bhejna hai? Address aur location daaliye, phir main bill dikhata hoon.'),
   place: t('Sure. Choose a saved place or add a new address with its location.', 'Zaroor. Saved jagah chuniye, ya naya address aur location daaliye.'),
