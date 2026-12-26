@@ -53,21 +53,22 @@ export async function api<T = { ok: true }>(path: string, body?: unknown, method
   return data as T
 }
 export type StreamEvent = GenieEvent | { type: 'error'; message: string }
+export async function* streamed<T>(res: Response, heard?: () => void): AsyncGenerator<T> {
+  const reader = res.body!.getReader(), decoder = new TextDecoder()
+  let buffer = ''
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) return
+    heard?.(); buffer += decoder.decode(value, { stream: true })
+    const parts = buffer.split('\n\n'); buffer = parts.pop()!
+    for (const p of parts) if (p.startsWith('data: ')) yield JSON.parse(p.slice(6)) as T
+  }
+}
 export async function sendTurn(chat: string, input: object, on: (e: StreamEvent) => void): Promise<void> {
-  let res: Response
+  let res: Response, finished = false
   try { res = await signed('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ conversation_id: chat, input }) }) } catch { throw new ApiError(OFFLINE, 0) }
   if (!res.ok || !res.body) { const error = (await res.json().catch(() => null))?.error; throw new ApiError(error?.message ?? 'Something failed on our side. Try again.', res.status, error?.code) }
-  const reader = res.body.getReader(), decoder = new TextDecoder()
-  let buffer = '', finished = false
-  try {
-    for (;;) {
-      const { done, value } = await reader.read()
-      if (done) break
-      buffer += decoder.decode(value, { stream: true })
-      const parts = buffer.split('\n\n'); buffer = parts.pop()!
-      for (const p of parts) if (p.startsWith('data: ')) { const e = JSON.parse(p.slice(6)) as StreamEvent; finished ||= e.type === 'done' || e.type === 'error'; on(e) }
-    }
-  } catch {}
+  try { for await (const e of streamed<StreamEvent>(res)) { finished ||= e.type === 'done' || e.type === 'error'; on(e) } } catch {}
   if (!finished) throw new ApiError('The connection dropped mid-reply. Reload to see where things stand.', 0)
 }
 export const rupees = (n: number) => `₹${n.toLocaleString('en-IN')}`

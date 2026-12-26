@@ -1,6 +1,6 @@
 # Connect an app
 
-The address is always `https://twiggy-genie-mu-mocha.vercel.app/mcp`. The tools are listed in the [README](../README.md#the-mcp-server).
+The address is always `https://twiggy-genie-mu-mocha.vercel.app/mcp`. The tools are listed in [API.md](API.md#mcp-tools).
 
 As a person, give the app one address, `https://twiggy-genie-mu-mocha.vercel.app/mcp`. It opens Twiggy in the browser, you continue with Google (or a password), and you say yes.
 

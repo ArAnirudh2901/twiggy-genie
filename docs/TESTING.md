@@ -4,6 +4,8 @@ The eval results are in the [README](../README.md#evals). This page has the rest
 
 ## Notes on the evals
 
+The table in the README is the run of the 59 conversations before broken English was added, with prompt version `ed937aed`, the one that is live. After that change they were run again and passed again, 59 of 59, but that longer run was stopped before it wrote its file. How busy Gemini is decides the time.
+
 Results move with Gemini. Full runs on 24 December, on older code, passed 19, 19, 18 and 17 of 19. The 17 came during a short Gemini outage: Genie fell back to its own search, and the scripted replies no longer matched what it asked. No run placed a wrong order. A run on 26 December, before the last release, passed 39 of 40 and 18 of 19 and found two real faults: "make it two" after a list of dishes was answered with "Two of what?", and "jain food, gluten free" got an explanation of the profile where dishes were wanted. Both are fixed in code and have tests in [`deadends`](../tests/deadends.test.ts). Median turn times in those runs were between 1.1 s and 3.4 s. Three more full runs on 26 December passed 59, 59 and 58 of 59, with medians of 2.1 s, 0.9 s and 1.0 s. The 58 came while Gemini failed 15 calls.
 
 Model calls include the second model, which Genie asks when the first is silent for 1.2 s. It used to wait 2.5 s. Turns that needed two calls went from about 3.6 s to about 2.2 s, for a third more calls.
@@ -102,4 +104,4 @@ A flood, against a local server with the AI switched off:
 | Another visitor right after 1,500 calls at once from one address | Answered in 2 ms |
 | A 5 MB request | Refused with `413` |
 
-[ARCHITECTURE.md](../ARCHITECTURE.md#staying-up) lists every limit, every failure and what to change as the app grows.
+[DETAILS.md](DETAILS.md#staying-up) lists every limit, every failure and what to change as the app grows.
