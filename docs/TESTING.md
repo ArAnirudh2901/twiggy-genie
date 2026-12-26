@@ -4,7 +4,7 @@ The eval results are in the [README](../README.md#evals). This page has the rest
 
 ## Notes on the evals
 
-Results move with Gemini. Full runs on 24 December, on older code, passed 19, 19, 18 and 17 of 19. The 17 came during a short Gemini outage: Genie fell back to its own search, and the scripted replies no longer matched what it asked. No run placed a wrong order. A run on 26 December, before the last release, passed 39 of 40 and 18 of 19 and found two real faults: "make it two" after a list of dishes was answered with "Two of what?", and "jain food, gluten free" got an explanation of the profile where dishes were wanted. Both are fixed in code and have tests in [`deadends`](../tests/deadends.test.ts). Median turn times in those runs were between 1.1 s and 3.4 s.
+Results move with Gemini. Full runs on 24 December, on older code, passed 19, 19, 18 and 17 of 19. The 17 came during a short Gemini outage: Genie fell back to its own search, and the scripted replies no longer matched what it asked. No run placed a wrong order. A run on 26 December, before the last release, passed 39 of 40 and 18 of 19 and found two real faults: "make it two" after a list of dishes was answered with "Two of what?", and "jain food, gluten free" got an explanation of the profile where dishes were wanted. Both are fixed in code and have tests in [`deadends`](../tests/deadends.test.ts). Median turn times in those runs were between 1.1 s and 3.4 s. The last two full runs, both on 26 December, passed all 59, with medians of 2.1 s and 0.9 s.
 
 Model calls include the second model, which Genie asks when the first is silent for 1.2 s. It used to wait 2.5 s. Turns that needed two calls went from about 3.6 s to about 2.2 s, for a third more calls.
 
@@ -16,6 +16,15 @@ Some samples cannot be met as written. No open kitchen in Pune sells paneer biry
 - **"The first one" was not the first one.** Genie named a dish at ₹341, and the card below it was the same dish from another kitchen at ₹409. The run still passed, because the grader did not compare text with cards. The grader now does. Since 25 December the model does not write sentences at all. It picks dishes, and code writes the sentence and the cards from the same menu rows.
 - **"Yes" got "Nothing on Twiggy fits".** In one run every Gemini model was overloaded. Genie listed dishes from its own search, the user said yes, and Genie searched for the word "yes". It now asks again about the same dishes, and "the first one" works with no model at all. A test runs that conversation with every model down.
 - **"All restaurants are closed."** Search counted closed kitchens before checking whether they sold the dish, so the model blamed opening hours. It now reports the true reason.
+- **Apps waited 60 seconds for nothing.** The live error log showed 35 `/mcp` calls in a day that ran into Vercel's time limit. The server announced that its tool list may change, so newer MCP clients opened a stream to wait for that. The list never changes. The server now says so and refuses such a stream at once, with a test that uses the official client. No order was affected.
+
+## Browsers
+
+On 26 December the whole path was run by script in Firefox 161 and in WebKit, the engine of Safari, on a local copy: landing page, menu, search, Add, food rules, address, bill, sign-up, order, orders page, Back and Forward, and a reload. The same scripts check the landing, menu, orders and Genie pages at 1280, 820, 690, 375 and 320 pixels, in light and dark, for sideways scrolling, inner scrollbars and page errors. Chrome was checked by hand.
+
+They found four faults that Chrome had hidden: city pickers with a different arrow in each browser, a title that broke in the wrong place in Firefox, a food picked on a phone whose dishes stayed below the screen, and Back leaving an open panel over the wrong page. All four are fixed.
+
+Not covered: the Safari app itself, because its automation never opened a session, a real iPhone, and voice, Google login and passkeys in this round.
 
 ## Speed
 

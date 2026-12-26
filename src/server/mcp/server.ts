@@ -57,7 +57,7 @@ export const previewData = (p: Preview, view: ReturnType<typeof viewCart>) => ({
 
 export function buildServer(db: Db, session: Session): McpServer {
   const { user } = session, rules = rulesFor(user, session.cart), asks = isApp(session), orderOut = s.orderFor(session.kind === 'eval')
-  const server = new McpServer({ name: 'twiggy', title: 'Twiggy', version: '1.0.0' }, { instructions: INSTRUCTIONS + (asks ? APPROVAL : '') + (session.kind === 'eval' ? '' : SETTINGS) })
+  const server = new McpServer({ name: 'twiggy', title: 'Twiggy', version: '1.0.0' }, { capabilities: { tools: { listChanged: false } }, instructions: INSTRUCTIONS + (asks ? APPROVAL : '') + (session.kind === 'eval' ? '' : SETTINGS) })
   const read = { readOnlyHint: true, openWorldHint: false }, none = z.object({})
 
   server.registerTool('search_restaurants', { title: 'Search restaurants', description: "Find open restaurants and dishes that deliver to this user. Results already respect the user's diet and allergies.", inputSchema: s.searchIn, outputSchema: s.searchOut, annotations: read }, a => run(async () => {

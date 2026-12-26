@@ -30,6 +30,12 @@ describe('protocol', () => {
     expect((await rpc({ method: 'tools/call', params: { name: 'get_menu', arguments: { restaurant_id: 'R001' } } })).body.result.structuredContent.dishes.length).toBe(25)
     for (const a of ['', 'Bearer', 'Bearer nope', `Basic ${token}`]) expect((await rpc({ method: 'tools/list' }, a)).status).toBe(401)
   })
+  test('no client is left waiting for tool changes, because the tools never change', async () => {
+    const { token } = await mint({ diet: 'veg', allergens: [], city: 'Bengaluru' }), client = new Client({ name: 'new', version: '1' }, { versionNegotiation: { mode: { pin: '2026-07-28' } } })
+    await client.connect(new StreamableHTTPClientTransport(new URL('http://t/mcp'), { requestInit: { headers: { Authorization: `Bearer ${token}` } }, fetch: (u, i) => handleMcp(new Request(u as string, i)) }))
+    expect(client.getServerCapabilities()?.tools?.listChanged).toBe(false); expect((await client.listTools()).tools.length).toBe(8)
+    await expect(client.listen({ toolsListChanged: true }, { timeout: 2000 })).rejects.toThrow('Subscription limit reached')
+  })
   test('eval endpoint accepts messy input and rejects nonsense', async () => {
     for (const p of [{ diet: 'jain', allergens: ['Peanuts'], city: 'pune', budget: 500 }, { diet: 'veg', allergens: [], city: 'Delhi' }, { diet: 'eggetarian', allergens: null, city: 'Mumbai', budget: null }]) expect((await mint(p)).token).toStartWith('twg_eval_')
     expect((await evalToken(new Request('http://t', { method: 'POST', body: JSON.stringify({ diet: 'carnivore' }) }))).status).toBe(400); expect((await evalToken(new Request('http://t', { method: 'POST', body: '{' }))).status).toBe(400)

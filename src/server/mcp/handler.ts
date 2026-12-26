@@ -11,7 +11,7 @@ import { buildServer } from './server'
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS', 'Access-Control-Allow-Headers': '*, Authorization', 'Access-Control-Expose-Headers': 'WWW-Authenticate, Mcp-Session-Id, Retry-After, RateLimit-Limit, RateLimit-Remaining, RateLimit-Reset, X-Request-Id', 'Access-Control-Max-Age': '86400' }
 const refuse = (status: number, message: string, headers: Record<string, string> = {}, data?: unknown) => Response.json({ jsonrpc: '2.0', id: null, error: { code: -32001, message, ...(data === undefined ? {} : { data }) } }, { status, headers: { 'Cache-Control': 'no-store', ...CORS, ...headers } })
 
-const mcp = createMcpHandler(({ authInfo }) => { const x = authInfo!.extra as { db: Db; session: Session }; return buildServer(x.db, x.session) }, { onerror: e => log('warn', 'mcp', {}, e) })
+const mcp = createMcpHandler(({ authInfo }) => { const x = authInfo!.extra as { db: Db; session: Session }; return buildServer(x.db, x.session) }, { maxSubscriptions: 0, onerror: e => log('warn', 'mcp', {}, e) })
 
 const BOTH = 'application/json, text/event-stream'
 async function plainAnswer(request: Request, authInfo: Parameters<typeof mcp.fetch>[1]): Promise<Response> {

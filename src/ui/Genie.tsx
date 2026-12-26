@@ -220,7 +220,7 @@ export function Genie({ google, start }: { google: boolean; start: View }) {
   }, [changeId, approvalId, sheet])
   const soonest = (me?.orders ?? []).find(isLive), title = soonest && !talk?.incognito ? `${stageOf(soonest)}: ${soonest.restaurant.name}` : `${view === 'orders' ? 'Your orders' : NAME[view]} | Twiggy`
   useEffect(() => { document.title = title }, [title])
-  useEffect(() => { const back = () => { const v = viewAt(location.pathname); if (v) setView(v) }; addEventListener('popstate', back); return () => removeEventListener('popstate', back) }, [])
+  useEffect(() => { const back = () => { const v = viewAt(location.pathname); if (v) { billing.current = false; setSheet(null); setClash(null); setView(v) } }; addEventListener('popstate', back); return () => removeEventListener('popstate', back) }, [])
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 6000); return () => clearTimeout(t) }, [toast])
 
   const enter = (ready?: Me) => { const back = viewAt(kept(FROM)); if (door === 'google') { keep(FROM, null); if (back) turnTo(back, 'replaceState'); else history.replaceState(null, '', location.pathname) } void load(null, true, ready).then(m => { if (m) void first(m) }) }
