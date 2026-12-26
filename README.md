@@ -67,6 +67,8 @@ claude mcp login twiggy
 | Speech to text | `gemini-3.1-flash-lite` | `gemini-3.5-flash-lite`, `whisper-large-v3` on Groq |
 | Text to speech | `gemini-3.8-flash-lite-tts`, an Indian English voice | `gemini-3.8-flash-tts`, then the browser's own voice |
 
+Groq joins in when `GROQ_API_KEY` is set. The live site runs without it, so there the last step is code alone.
+
 Built with Next.js 16, React 19, TypeScript, the Vercel AI SDK, the official MCP SDK, Drizzle and Postgres.
 
 ## What the brief asked for

@@ -48,7 +48,7 @@ Every endpoint with its inputs: [docs/API.md](docs/API.md).
 | Speech to text | `gemini-3.1-flash-lite` | `gemini-3.5-flash-lite`, then `whisper-large-v3` on Groq | Typing |
 | Text to speech | `gemini-3.8-flash-lite-tts`, voice `en-in-csagent-1` | `gemini-3.8-flash-tts` | The browser's own voice |
 
-Fixed sentences are recorded once with the same voice, because the free plan allows only 20 live replies a day.
+Groq joins in when `GROQ_API_KEY` is set, and the live site runs without it. Fixed sentences are recorded once with the same voice, because the free plan allows only 20 live replies a day.
 
 ## Why the confirmation id lives in code
 
