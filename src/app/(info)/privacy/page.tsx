@@ -36,7 +36,7 @@ export default function Page() {
       <ul>
         <li>Your account, chats and orders stay until you delete them.</li>
         <li>An incognito chat goes when you end it, or after an hour unused. Its order record stays until you delete your account. The same goes for an incognito order from an app.</li>
-        <li>A guest who never ordered is deleted once the 30-day login has ended.</li>
+        <li>A visit without an account ends when you close the browser, or after 12 hours. What it held is deleted within about two days.</li>
         <li>Technical records of AI answers go after 30 days. They hold timings and counts, not what you wrote.</li>
       </ul>
       <h2>Your choices</h2>

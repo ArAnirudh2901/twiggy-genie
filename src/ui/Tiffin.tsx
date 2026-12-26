@@ -31,13 +31,13 @@ export function Left({ until, children }: { until: number; children: (left: stri
 }
 export function Steps({ order }: { order: Pick<OrderView, 'status' | 'timeline'> }) {
   const over = order.status === 'CANCELLED' || order.status === 'DELIVERED', all = order.timeline.filter(t => !over || t.done), at = all.findLastIndex(t => t.done)
-  return <ol>{all.map((t, i) => <li key={t.status} className={t.done ? 'done' : ''} aria-current={i === at && !over ? 'step' : undefined}><span>{stepName(t.status)}</span><time dateTime={t.at}>{clock(t.at)}</time></li>)}</ol>
+  return <ol>{all.map((t, i) => <li key={t.status} className={t.done ? 'done' : ''} aria-current={i === at && !over ? 'step' : undefined}><span>{stepName(t.status)}</span>{t.done && <time dateTime={t.at}>{clock(t.at)}</time>}</li>)}</ol>
 }
 export function Track({ order, tell, onCancel }: { order: OrderView; tell: boolean; onCancel?: () => void }) {
   const at = STAGES.findIndex(([s]) => s === order.status), dead = order.status === 'CANCELLED', due = order.timeline.find(t => t.status === 'DELIVERED')
   return (
     <div className={`track${dead ? ' dead' : ''}`}>
-      <p className="track-now"><strong>{dead ? 'Cancelled' : STAGES[at]?.[1]}</strong><span>{!dead && at < 4 && due ? `Arrives at ${clock(due.at)}, from ` : ''}{order.restaurant.name}, {rupees(order.total)}</span></p>
+      <p className="track-now"><strong>{dead ? 'Cancelled' : STAGES[at]?.[1]}</strong><span>{!dead && at < 4 && due ? `Arrives around ${clock(due.at)}, from ` : ''}{order.restaurant.name}, {rupees(order.total)}</span></p>
       {!dead && <div className="route" aria-hidden="true"><i style={{ transform: `scaleX(${at / 4})` }} /><span className="rider" style={{ transform: `translateX(${at * 25}cqi)` }}><Mark size={30} /></span></div>}
       <Steps order={order} />
       <p className="fine">Order {order.order_id}, to {order.address}. {order.status !== 'CANCELLED' && 'Twiggy is a demo, so nobody really cooks or rides, but the times are estimated for this trip in the usual traffic.'}</p>
@@ -71,7 +71,7 @@ export function Tiffin({ cart, order, others, incognito, busy, waiting, onSet, o
         {packed && order.items.map(i => <div key={i.name} className="tier word small">{i.quantity} × {i.name}</div>)}
         {!n && !packed && <div className="tier word faint">Your tiffin is empty</div>}
       </Carrier>
-      {n > 0 && <div className="tiffin-actions"><p>From {cart.restaurant?.name}</p>{cart.offer && <p className="saving"><b>You save {rupees(cart.offer.saves)}</b> {cart.offer.title}</p>}{cart.smart_adds.map(s => <SmartAdd key={s.dish_id} s={s} cart={cart} busy={busy} onSet={onSet} />)}{cart.warnings.map(w => <p key={w} className="warn">{w}</p>)}{!waiting && <button className="btn primary wide" disabled={busy} onClick={onCheckout}>Show my bill</button>}{!incognito && <button className="btn quiet wide" onClick={share}><FriendsIcon />{link ? 'Share the link again' : 'Order with friends'}</button>}{note && <p className="fine" role="status">{note}</p>}{link && <input className="link" readOnly value={link} aria-label="Group order link" onFocus={e => e.currentTarget.select()} />}</div>}
+      {n > 0 && <div className="tiffin-actions"><p>From {cart.restaurant?.name}</p>{cart.offer && <p className="saving"><b>You save {rupees(cart.offer.saves)}</b> {cart.offer.title}</p>}{cart.smart_adds.map(s => <SmartAdd key={s.dish_id} s={s} cart={cart} busy={busy} onSet={onSet} />)}{cart.warnings.map(w => <p key={w} className="warn">{w}</p>)}{!waiting && <button className="btn primary wide" disabled={busy} onClick={onCheckout}>{cart.eta_minutes === null ? 'Find these near me' : 'Show my bill'}</button>}{!incognito && <button className="btn quiet wide" onClick={share}><FriendsIcon />{link ? 'Share the link again' : 'Order with friends'}</button>}{note && <p className="fine" role="status">{note}</p>}{link && <input className="link" readOnly value={link} aria-label="Group order link" onFocus={e => e.currentTarget.select()} />}</div>}
       {isLive(order) && <Track order={order} tell={!incognito} onCancel={onCancel} />}
       {others.length > 0 && <section className="others"><h3>{isLive(order) || n ? 'Your other orders' : 'Your open orders'}</h3><ul>{others.map(o => <Other key={o.order_id} order={o} onOpen={onOther(o)} />)}</ul></section>}
     </div>

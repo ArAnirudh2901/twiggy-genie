@@ -32,7 +32,7 @@ export function answer(r: Reply | null, f: Facts): Answer {
       case 'facts': return picked.length ? { ...plain(say.facts(picked, r.facts, picked.some(d => !f.inCart.includes(d.dish_id)))), dishes: picked } : offer(f.found.slice(0, 4))
       case 'which_item': return f.inCart.length ? plain(say.which, 'cart') : plain(say.mood(f.part), 'ideas')
       case 'which_kitchen': return f.kitchens.length ? plain(say.kitchens(f.kitchens), f.kitchens) : nothing()
-      case 'ask': return plain(say.mood(f.part), 'ideas')
+      case 'ask': return f.searched && !f.found.length ? nothing() : plain(say.mood(f.part), 'ideas')
       case 'nothing': return f.searched || f.why ? nothing() : plain(say.mood(f.part), 'ideas')
       case 'help': return plain(say.help[r.help])
       case 'thanks': return plain(say.thanks)

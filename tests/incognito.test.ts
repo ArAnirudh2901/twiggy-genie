@@ -20,7 +20,7 @@ async function buy({ p, t, d }: Rig, incognito?: boolean, press?: boolean, offer
 }
 async function everywhere({ p, t }: Rig) {
   const chat = (await call({ path: 'api/chats', method: 'POST', cookie: p.cookie, body: {} })).json
-  return JSON.stringify([await me(p), chat, (await call({ path: 'api/orders', cookie: p.cookie })).json, (await call({ path: 'api/me/export', cookie: p.cookie })).json.orders, (await useTool(t, 'past_orders')).data, (await useTool(t, 'get_profile')).data, (await useTool(t, 'track_order')).data, (await useTool(t, 'search_restaurants', { past_favourites: true })).data, (await rest(p, 'GET', ['orders', 'latest'])).json])
+  return JSON.stringify([await me(p), chat, (await call({ path: 'api/orders', cookie: p.cookie })).json, (await call({ path: 'api/me/export', cookie: p.cookie })).json.orders, (await useTool(t, 'past_orders')).data, (await useTool(t, 'get_invoices')).data, (await useTool(t, 'get_profile')).data, (await useTool(t, 'track_order')).data, (await useTool(t, 'search_restaurants', { past_favourites: true })).data, (await rest(p, 'GET', ['orders', 'latest'])).json])
 }
 
 describe('an incognito order from an app', () => {

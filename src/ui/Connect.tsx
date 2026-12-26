@@ -16,10 +16,11 @@ function Steps({ app, url }: { app: (typeof APPS)[number]; url: string }) {
 }
 export function Connect({ member, onSignUp }: { member: boolean; onSignUp: () => void }) {
   const [app, setApp] = useState<(typeof APPS)[number]>('Claude'), [token, setToken] = useState(''), [error, setError] = useState(''), url = `${location.origin}/mcp`, header = `Bearer ${token}`
+  const about = <p>Order from the AI app you already use. It opens a page here, and you log in and say yes. An order it wants to place or cancel then waits until you approve it on this site.</p>
+  if (!member) return <div className="connect">{about}<p>Connecting an app needs an account.</p><button className="btn primary wide" onClick={onSignUp}>Sign up</button></div>
   return (
     <div className="connect">
-      <p>Order from the AI app you already use. It opens a page here, and you log in and say yes. An order it wants to place or cancel then waits until you approve it on this site.</p>
-      {!member && <><p className="warn">You need an account first, because nobody could get back into a guest’s.</p><button className="btn primary wide" onClick={onSignUp}>Sign up</button></>}
+      {about}
       <fieldset className="field"><legend>Which app?</legend><div className="picks">{APPS.map(a => <label key={a} className="pick"><input type="radio" name="app" checked={a === app} onChange={() => setApp(a)} /><span>{a}</span></label>)}</div></fieldset>
       <Steps key={app} app={app} url={url} />
       <details className="old-way"><summary>My app cannot open a login page</summary>

@@ -12,7 +12,7 @@ const GOOGLE: Record<string, string> = { cancelled: 'Google login was cancelled.
 const Frame = ({ title, children }: { title: string; children: React.ReactNode }) => <main className="gate"><div className="setup"><div className="setup-head"><Mark size={52} /><h1>{title}</h1></div>{children}</div></main>
 
 export function ConnectApp({ google }: { google: boolean }) {
-  const [id, setId] = useState(''), [ask, setAsk] = useState<Ask | null>(null), [me, setMe] = useState<Me>(), [stage, setStage] = useState<'wait' | 'login' | 'rules' | 'ask' | 'done' | 'dead'>('wait'), [note, setNote] = useState(''), [busy, setBusy] = useState(false), [mode, setMode] = useState<Mode>('login'), [swap, setSwap] = useState(false), [said, setSaid] = useState('')
+  const [id, setId] = useState(''), [ask, setAsk] = useState<Ask | null>(null), [me, setMe] = useState<Me>(), [stage, setStage] = useState<'wait' | 'login' | 'rules' | 'ask' | 'done' | 'dead'>('wait'), [note, setNote] = useState(''), [busy, setBusy] = useState(false), [mode, setMode] = useState<Mode>('login'), [swap, setSwap] = useState(false)
   const read = useCallback(async (request: string, how: string) => {
     try { const a = await api<Ask>(`/api/connect?request=${request}`, undefined, 'GET', null); setAsk(a); if (a.user.email) return setStage('ask'); setMe(await api<Me>('/api/me', undefined, 'GET', null)); setStage('login') } catch (e) {
       if (!(e instanceof ApiError && e.status === 401)) { setNote((e as Error).message); return setStage('dead') }
@@ -23,13 +23,13 @@ export function ConnectApp({ google }: { google: boolean }) {
   useEffect(() => { const arrive = () => {
     const q = new URLSearchParams(location.search), request = q.get('request') ?? '', how = q.get('google') ?? '', bad = q.get('problem')
     if (bad || !request) { setNote(PROBLEM[bad ?? 'app'] ?? PROBLEM.app!); return setStage('dead') }
-    setId(request); setSaid(how); setNote(GOOGLE[how] ?? '')
+    setId(request); setNote(GOOGLE[how] ?? '')
     if (how === 'back' || how === 'linked') { keep(HERE, null); keep(SECRET, null) }
     if (how === 'new') return setStage('rules')
     void read(request, how)
   }; if (finishing()) void fromGoogle().then(arrive); else arrive() }, [read])
   const answer = async (allow: boolean) => { setBusy(true); setNote(''); try { const { url } = await api<{ url: string }>('/api/connect', { request: id, allow }, 'POST', null); setStage('done'); location.assign(url) } catch (e) { setNote((e as Error).message) } setBusy(false) }
-  const go = async (keepGuest: boolean, leave = false) => { setBusy(true); setNote(''); try { if (leave) { await api('/api/auth/logout', {}, 'POST', null); forgetHere() } await toGoogle({ request: id, keep: keepGuest }) } catch (e) { setNote((e as Error).message); setBusy(false) } }
+  const another = async () => { setBusy(true); setNote(''); try { await api('/api/auth/logout', {}, 'POST', null); forgetHere(); await toGoogle({ request: id }) } catch (e) { setNote((e as Error).message); setBusy(false) } }
   const inside = () => { known('member'); keep(HERE, null); keep(SECRET, null); history.replaceState(null, '', `/connect?request=${id}`); setNote(''); setStage('wait'); void read(id, 'done') }
   const error = note && <p className="error" role="alert">{note}</p>
   if (stage === 'wait') return <main className="gate"><Thinking label="Opening your account" /></main>
@@ -39,8 +39,7 @@ export function ConnectApp({ google }: { google: boolean }) {
   const guest = !!ask && !ask.user.email, app = ask?.app.name ?? 'the app'
   if (stage === 'login') return (
     <main className="gate"><div className="setup">
-      <div className="setup-head"><Mark size={52} /><h1>{guest ? 'Sign up to connect an app' : 'Log in to connect your app'}</h1>{guest && <p>You are ordering as a guest, and only a real account can be connected.</p>}</div>
-      {said === 'taken' && <button className="btn primary wide" disabled={busy} onClick={() => void go(false)}>Log in to that account</button>}
+      <div className="setup-head"><Mark size={52} /><h1>{guest ? 'Sign up to connect an app' : 'Log in to connect your app'}</h1>{guest && <p>You are not logged in, and only an account can be connected.</p>}</div>
       <Setup key={`${mode}${guest}`} mode={guest && mode === 'login' && !swap ? 'keep' : mode} me={guest ? me : undefined} bare google={google} request={id} problem={note} onMode={m => { setNote(''); setSwap(true); setMode(m) }} onDone={inside} choices={['login', 'signup']} />
     </div></main>
   )
@@ -51,7 +50,7 @@ export function ConnectApp({ google }: { google: boolean }) {
       <p>It never sees your password. You can end the connection in your profile at any time.</p>
       <p className="warn">The app calls itself “{app}”, and Twiggy cannot check that. Say yes only if you started this yourself. You go back to {ask!.app.host === 'this computer' ? <b>a program on this computer</b> : <b>{ask!.app.host}</b>}.</p>
       {error}
-      <div className="sheet-foot"><button className="btn primary" disabled={busy} onClick={() => void answer(true)}>Yes, connect it</button><button className="btn quiet" disabled={busy} onClick={() => void answer(false)}>No</button>{google && <button className="btn quiet" disabled={busy} onClick={() => void go(false, true)}>Use another account</button>}</div>
+      <div className="sheet-foot"><button className="btn primary" disabled={busy} onClick={() => void answer(true)}>Yes, connect it</button><button className="btn quiet" disabled={busy} onClick={() => void answer(false)}>No</button>{google && <button className="btn quiet" disabled={busy} onClick={() => void another()}>Use another account</button>}</div>
     </Frame>
   )
 }

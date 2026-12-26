@@ -1,7 +1,7 @@
 import { waitUntil } from '@vercel/functions'
 import { cookies } from 'next/headers'
 import { z } from 'zod'
-import { admit, authenticate, bindDevice, touch, type Device, type Session, type TokenKind, type User } from './auth'
+import { admit, assertMember, authenticate, bindDevice, isGuest, touch, type Device, type Session, type TokenKind, type User } from './auth'
 import { getDb, type Db } from './db/client'
 import { provenKey } from './device'
 import { AppError } from './errors'
@@ -15,15 +15,16 @@ export const COOKIE = live ? '__Host-twiggy_session' : 'twiggy_session'
 const jarOptions = { httpOnly: true, sameSite: 'lax', secure: live, path: '/' } as const
 const CHAT = 'x-twiggy-chat'
 export const chatFrom = (h: Headers) => { const id = h.get(CHAT); if (id && !z.uuid().safeParse(id).success) throw new AppError('CHAT_GONE', 'That chat has closed. Start a new one.'); return id }
-export async function setSession(db: Db, token: string, device: Device) { await bindDevice(db, token, device); (await cookies()).set(COOKIE, token, { ...jarOptions, maxAge: 30 * 86_400 }) }
+// Without maxAge the browser drops the cookie when it closes, so the next person at that browser does not find a guest's chat.
+export async function setSession(db: Db, token: string, device: Device, guest = false) { await bindDevice(db, token, device); (await cookies()).set(COOKIE, token, { ...jarOptions, ...(guest ? {} : { maxAge: 30 * 86_400 }) }) }
 export const clearSession = async () => { (await cookies()).set(COOKIE, '', { ...jarOptions, maxAge: 0 }) }
 export const cookieToken = async () => (await cookies()).get(COOKIE)?.value ?? ''
 
-export async function enter(db: Db, token: string, device: Device, status = 200): Promise<Response> {
-  await setSession(db, token, device)
+export async function enter(db: Db, token: string, device: Device, status = 200, more: object = {}): Promise<Response> {
   const session = await authenticate(db, token)
+  await setSession(db, token, device, !!session && isGuest(session.user))
   const first = session && (await resume(db, session).catch(e => { log('warn', 'first screen failed', {}, e); return null }))
-  return Response.json({ ok: true, ...first }, { status, headers: { 'Cache-Control': 'no-store' } })
+  return Response.json({ ok: true, ...first, ...more }, { status, headers: { 'Cache-Control': 'no-store' } })
 }
 
 export interface SignedIn { db: Db; session: Session; token: string }
@@ -50,3 +51,4 @@ export const signedIn = <P = object>(limit: LimitName, work: (c: SignedIn & { re
   const who = await requireSession(request, limit)
   return withQuota(await work({ ...who, request, params }), who.quota)
 })
+export const members = <P = object>(limit: LimitName, work: Parameters<typeof signedIn<P>>[1]) => signedIn<P>(limit, c => { assertMember(c.session.user); return work(c) })

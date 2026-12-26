@@ -2,14 +2,17 @@
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
-import type { GenieEvent, OptionCard, PreviewCard } from '@/domain/events'
+import type { GenieEvent, MoreOrder, OptionCard, PreviewCard } from '@/domain/events'
+import { readUtterance } from '@/domain/utterance'
 import type { OrderView } from '@/server/commerce'
+import type { Invoice } from '@/server/invoice'
 import { ALLERGEN_LABEL, api, ApiError, finishing, fromGoogle, DIET_LABEL, dishName, dishSize, isLive, rupees, scope, sendTurn, type Me, type Verdict } from './api'
 import { ChatsIcon, ClockIcon, DownIcon, FoodMark, GiftIcon, Katori, Mark, MaskIcon, MicIcon, PersonIcon, PinIcon, PlugIcon, PlusIcon, SendIcon, Spice, StopIcon, Thinking } from './art'
-import { Chats, stageOf } from './Chats'
+import { Chats, stageOf, Visitor } from './Chats'
+import { invoicePath, Invoices } from './Invoice'
 import { fetchMenu } from './menu'
 import { tell } from './notify'
-import { forgetHere, HERE, keep, kept, known, logOut, SECRET } from './session'
+import { BILL, forgetHere, HERE, keep, kept, known, logOut, SECRET } from './session'
 import { ChangePassword, Setup, type Mode } from './Setup'
 import { Sheet } from './Sheet'
 import { clock, Deal, SmartAdd, Tiffin } from './Tiffin'
@@ -22,19 +25,20 @@ const Connect = dynamic(() => import('./Connect').then(m => m.Connect)), YourDat
 type View = 'chat' | 'browse' | 'orders'
 
 type ToolLine = Extract<GenieEvent, { type: 'tool' }>
-interface Msg { id: number; who: 'you' | 'genie' | 'news'; text: string; heard?: string[]; tools?: ToolLine[]; options?: OptionCard[]; separate?: OptionCard; preview?: PreviewCard; ask?: 'order' | 'cancel'; chips?: string[]; guard?: string; stats?: Extract<GenieEvent, { type: 'done' }>['stats']; failed?: boolean; retry?: () => void }
+const countOf = (o: MoreOrder) => o.items.map(i => `${i.quantity} × ${dishName(i.name)}`).join(', ')
+interface Msg { id: number; who: 'you' | 'genie' | 'news'; text: string; heard?: string[]; tools?: ToolLine[]; options?: OptionCard[]; separate?: OptionCard; more?: MoreOrder[]; invoices?: Invoice[]; papers?: string[]; preview?: PreviewCard; ask?: 'order' | 'cancel'; chips?: string[]; guard?: string; stats?: Extract<GenieEvent, { type: 'done' }>['stats']; failed?: boolean; retry?: () => void }
 interface Talk { msgs: Msg[]; cart: Me['cart']; busy: boolean; draft: string; check: boolean; orderId: string | null; incognito: boolean }
 interface Clash { dish_id: string; name: string; restaurant: string; quantity?: number; label?: string }
 let nextId = 1
 function talkFrom(m: Me): Talk {
-  const msgs = m.chat.history.map((x): Msg => ({ id: nextId++, who: x.role === 'user' ? 'you' : 'genie', text: x.text })), tail = msgs.at(-1)
+  const msgs = m.chat.history.map((x): Msg => ({ id: nextId++, who: x.role === 'user' ? 'you' : 'genie', text: x.text, options: x.options?.length ? x.options : undefined, papers: x.invoices })), tail = msgs.at(-1)
   if (tail && m.chat.waiting === 'order' && m.cart.items.length) tail.preview = { cart: m.cart, address: m.user.address, expires_at: '', ask: m.chat.ask, note: m.cart.warnings[0] ?? null }
   if (tail && m.chat.waiting === 'cancel') tail.ask = 'cancel'
   if (tail && m.chat.options.length) tail.options = m.chat.options
   return { msgs, cart: m.cart, busy: false, draft: '', check: false, orderId: m.chat.order_id, incognito: m.chat.incognito }
 }
 const GOOGLE: Record<string, string> = {
-  back: '', kept: 'You are signed up with Google. Everything you did as a guest is still here.', linked: 'You now log in with Google. Your old password is off, and every other browser and app is logged out.',
+  back: '', kept: 'You are signed up with Google. This chat and its tiffin are still here.', linked: 'You now log in with Google. Your old password is off, and every other browser and app is logged out.',
   cancelled: 'Google login was cancelled.', expired: 'That took too long, or started in another browser. Try again.', busy: 'Too many tries. Wait a few minutes.', failed: 'Google login did not work. Try again, or use your email.',
   taken: 'That email already has a Twiggy account. Log in to it here, with your password if you set one.',
 }
@@ -49,14 +53,14 @@ function Dish({ d, onAdd, busy }: { d: OptionCard; onAdd: () => void; busy: bool
     </li>
   )
 }
-function Bill({ p, active, busy, onYes, onNo, onSet, onPlace }: { onPlace: () => void; p: PreviewCard; active: boolean; busy: boolean; onYes: () => void; onNo: () => void; onSet: (id: string, name: string, q: number) => void }) {
+function Bill({ p, active, busy, onYes, onNo, onSet, onPlace, member }: { member: boolean; onPlace: () => void; p: PreviewCard; active: boolean; busy: boolean; onYes: () => void; onNo: () => void; onSet: (id: string, name: string, q: number) => void }) {
   const { offer, to_pay } = p.cart
   return (
     <div className={`bill${active ? '' : ' past'}`}>
       <table><caption className="sr">Bill</caption><tbody>{p.cart.items.map(i => <tr key={i.dish_id}><td>{i.quantity} × {i.name}</td><td>{rupees(i.line_total)}</td></tr>)}</tbody>{offer && <tbody className="off"><tr><td>{offer.title}</td><td>−{rupees(offer.saves)}</td></tr></tbody>}<tfoot><tr><th scope="row">{offer ? 'You pay' : 'Total'}</th><td>{rupees(to_pay)}</td></tr></tfoot></table>
       <p>To {p.address}{active && <> <button type="button" className="undo" disabled={busy} onClick={onPlace}>Change</button></>}</p>{!!p.cart.eta_minutes && <p>{p.cart.eta_minutes} minutes{active && `, so at about ${clock(Date.now() + p.cart.eta_minutes * 60_000)} if you order now`}</p>}{p.note && <p className="warn">{p.note}</p>}
       {active && p.ask === 1 && p.cart.smart_adds[0] && <SmartAdd s={p.cart.smart_adds[0]} cart={p.cart} busy={busy} onSet={onSet} />}
-      {active && <div className="bill-act"><button className="btn primary" disabled={busy} onClick={onYes}>{p.ask === 2 ? `Yes, spend ${rupees(to_pay)}` : 'Yes, place it'}</button><button className="btn quiet" disabled={busy} onClick={onNo}>Not now</button></div>}
+      {active && <div className="bill-act"><button className="btn primary" disabled={busy} onClick={onYes}>{!member ? 'Sign up to place it' : p.ask === 2 ? `Yes, spend ${rupees(to_pay)}` : 'Yes, place it'}</button><button className="btn quiet" disabled={busy} onClick={onNo}>Not now</button></div>}
     </div>
   )
 }
@@ -133,7 +137,7 @@ export function Genie({ google }: { google: boolean }) {
     locks.current.add(id); if (id === here.current) { stick.current = true; setView('chat') }
     const mine = nextId++, aloud = spoken.current, patch = (f: (m: Msg) => Partial<Msg>) => edit(id, t => ({ msgs: t.msgs.map(m => (m.id === mine ? { ...m, ...f(m) } : m)) }))
     const you = nextId++; edit(id, t => ({ busy: true, msgs: [...t.msgs.map(m => (m.chips ? { ...m, chips: undefined } : m)), { id: you, who: 'you', text: label }, { id: mine, who: 'genie', text: '' }] }))
-    let said = '', want: 'place' | 'approve' | 'change' | null = null
+    let said = '', want: 'place' | 'approve' | 'change' | 'keep' | 'login' | null = null
     try {
       await sendTurn(id, input, e => {
         switch (e.type) {
@@ -142,7 +146,10 @@ export function Genie({ google }: { google: boolean }) {
           case 'text': said += e.delta; return patch(m => ({ text: m.text + e.delta }))
           case 'options': return patch(() => ({ options: e.dishes }))
           case 'separate': return patch(() => ({ separate: e.dish }))
+          case 'invoices': return patch(() => ({ invoices: e.invoices }))
+          case 'more': return patch(() => ({ more: e.orders }))
           case 'place': want = 'place'; return
+          case 'login': want = e.how === 'signup' ? 'keep' : 'login'; if (e.how === 'signup') keep(BILL, '1'); return
           case 'approve': want = 'approve'; return
           case 'compare': want = 'change'; return
           case 'cart': return edit(id, () => ({ cart: e.cart }))
@@ -165,7 +172,8 @@ export function Genie({ google }: { google: boolean }) {
   const setDraft = (draft: string, check = false) => edit(here.current, () => ({ draft, check }))
   const send = useCallback((raw: string, id = here.current) => { const text = raw.trim(); if (!text || locks.current.has(id)) return; edit(id, () => ({ draft: '', check: false })); void run({ text }, text, id) }, [run])
   const voice = useVoice((t, final) => {
-    const hold = busy || !!last?.preview || !!last?.ask
+    // A misheard yes must not place or cancel an order, so it waits in the text box.
+    const hold = busy || ((!!last?.preview || !!last?.ask) && readUtterance(t).affirm)
     if (final && !hold) { spoken.current = true; send(t) } else { setDraft(t, final); if (final) field.current?.focus() }
   })
 
@@ -173,12 +181,13 @@ export function Genie({ google }: { google: boolean }) {
     const link = new URLSearchParams(location.search), again = link.get('again'), said = link.get('google') ?? '', fine = said === 'back' || said === 'kept' || said === 'linked', trouble = fine || said === 'new' ? '' : (GOOGLE[said] ?? ''), way = link.has('login') || trouble ? 'login' : link.has('signup') ? 'signup' : null
     if (said === 'new') setDoor('google'); else if (way) setDoor(way)
     if (link.has('orders')) setView('orders')
-    if (way || again || link.has('orders') || link.has('profile') || link.has('place') || link.has('invite') || link.has('change') || link.has('approve') || link.has('order') || said && said !== 'new') history.replaceState(null, '', location.pathname)
+    if (way || again || link.has('orders') || link.has('profile') || link.has('place') || link.has('invite') || link.has('change') || link.has('approve') || link.has('order') || link.has('brought') || said && said !== 'new') history.replaceState(null, '', location.pathname)
     setProblem(trouble)
     if (said === 'back' || said === 'linked') { keep(HERE, null); keep(SECRET, null) }
-    setSecret(kept(SECRET)); void load(kept(HERE), true).then(m => { if (!m) return; if (way && !m.user.email) setSheet(way === 'login' ? 'login' : 'keep'); else if (link.has('profile')) setSheet('profile'); else if (link.has('place')) setSheet('place'); else if (link.has('invite')) setSheet('invite'); else if (link.has('change') && !m.change || link.has('approve') && !m.approval) post(m.chat.id, 'That request has ended. Ask your app to send it again.'); const wanted = link.get('order'); if (wanted) tryTo(api<{ orders: OrderView[] }>(`/api/orders/live?ids=${encodeURIComponent(wanted)}`, undefined, 'GET', null).then(({ orders: [o] }) => { if (o) follow(o); else post(m.chat.id, 'No order of yours has that number.') })); if (again) tryTo(refill(again, m.chat.id, !!m.cart.items.length).then(({ id, note }) => { post(id, note); if (matchMedia('(max-width: 900px)').matches) setSheet('tiffin') })); if (fine && GOOGLE[said]) post(m.chat.id, GOOGLE[said]!); if (said === 'new') history.replaceState(null, '', location.pathname); void first(m) })
+    setSecret(kept(SECRET)); void load(kept(HERE), true).then(m => { if (!m) return; if (link.has('brought')) post(m.chat.id, 'You are logged in. This chat and its tiffin came with you.'); resumeBill(m); if (way && !m.user.email) setSheet(way === 'login' ? 'login' : 'keep'); else if (link.has('profile')) setSheet('profile'); else if (link.has('place')) setSheet('place'); else if (link.has('invite')) setSheet('invite'); else if (link.has('change') && !m.change || link.has('approve') && !m.approval) post(m.chat.id, 'That request has ended. Ask your app to send it again.'); const wanted = link.get('order'); if (wanted) tryTo(api<{ orders: OrderView[] }>(`/api/orders/live?ids=${encodeURIComponent(wanted)}`, undefined, 'GET', null).then(({ orders: [o] }) => { if (o) follow(o); else post(m.chat.id, 'No order of yours has that number.') })); if (again) tryTo(refill(again, m.chat.id, !!m.cart.items.length).then(({ id, note }) => { post(id, note); if (matchMedia('(max-width: 900px)').matches) setSheet('tiffin') })); if (fine && GOOGLE[said]) post(m.chat.id, GOOGLE[said]!); if (said === 'new') history.replaceState(null, '', location.pathname); void first(m) })
   }; if (finishing()) void fromGoogle().then(arrive); else arrive()
   }, [load]) // eslint-disable-line react-hooks/exhaustive-deps
+  const resumeBill = (m: Me) => { if (!kept(BILL) || !m.user.email) return; keep(BILL, null); if (m.cart.items.length) void run({ action: 'bill' }, 'Show my bill', m.chat.id) }
   const first = async (m: Me) => {
     let code: string | null = null; try { code = localStorage.getItem('twiggy-ref') } catch {}
     if (code && m.user.email) {
@@ -214,6 +223,7 @@ export function Genie({ google }: { google: boolean }) {
   const { cart, incognito } = talk, waiting = !!last?.preview && last.who === 'genie', count = cart.items.reduce((s, i) => s + i.quantity, 0), live = me.orders.filter(isLive), own = live.find(o => o.order_id === talk.orderId) ?? null, others = live.filter(o => o !== own), next = own ?? others[0], untouched = !msgs.some(m => m.who !== 'news')
   const setCart = (c: Me['cart']) => edit(at, () => ({ cart: c })), setQty = (dishId: string, name: string, quantity: number) => void run({ action: 'set', dishId, quantity }, quantity ? `Make it ${quantity} × ${dishName(name)}` : `Remove ${dishName(name)}`)
   const quietSet = (dish_id: string, _: string, quantity: number) => { edit(at, () => ({ busy: true })); void api<Me['cart']>('/api/v1/cart', { dish_id, quantity, mode: 'set' }).then(setCart, () => load(at)).finally(() => edit(at, () => ({ busy: false }))) }
+  const member = !!me.user.email, join = () => setSheet('keep'), logIn = () => setSheet('login')
   const logOutButton = <button className="btn quiet" onClick={() => tryTo(logOut().then(() => location.assign('/')))}>Log out</button>
   const clashes = (restaurant: string) => cart.items.length > 0 && cart.restaurant?.name !== restaurant
   const choose = (d: { dish_id: string; name: string; restaurant: string }, label = dishName(d.name)) => { if (clashes(d.restaurant)) setClash({ dish_id: d.dish_id, name: d.name, restaurant: d.restaurant, label }); else void run({ action: 'add', dishId: d.dish_id }, label) }
@@ -229,9 +239,15 @@ export function Genie({ google }: { google: boolean }) {
     if (!c.quantity) return void run({ action: 'add', dishId: c.dish_id }, c.label ?? dishName(c.name), id)
     const next = await api<Me['cart']>('/api/v1/cart', { dish_id: c.dish_id, quantity: c.quantity, replace_cart: !apart }, 'POST', id); edit(id, () => ({ cart: next }))
   }
+  const startAnother = async (message: number, o: MoreOrder) => {
+    const from = at, id = await fresh()
+    for (const i of o.items) await api<Me['cart']>('/api/v1/cart', { dish_id: i.dish_id, quantity: i.quantity }, 'POST', id)
+    edit(from, t => ({ msgs: t.msgs.map(m => (m.id === message ? { ...m, more: m.more?.filter(x => x !== o) } : m)) }))
+    void run({ action: 'bill' }, countOf(o), id)
+  }
   const home = (o: OrderView) => { const c = me.chats.find(c => c.order_id === o.order_id && c.id !== at); return c && (() => tryTo(go(c.id))) }
   const rows = me.chats.map(c => { const t = talks[c.id]; return t ? { ...c, title: c.title ?? (t.cart.items[0] ? dishName(t.cart.items[0].name) : t.msgs.find(m => m.who === 'you')?.text) ?? null, items: t.cart.items.reduce((s, i) => s + i.quantity, 0), to_pay: t.cart.to_pay, restaurant: t.cart.restaurant?.name ?? null, order_id: t.orderId } : c })
-  const trouble = oops || offline, list = (problem: string) => <Chats chats={rows} at={at} orders={me.orders} answering={Object.keys(talks).filter(id => talks[id]!.busy && id !== at)} secret={secret} problem={problem} onOpen={id => tryTo(go(id))} onNew={() => tryTo(fresh())} onSecret={() => tryTo(fresh(true))} onDelete={async id => { await remove(id) }} />
+  const trouble = oops || offline, list = (problem: string) => !member ? <div className="chats"><Visitor onSignUp={join} onLogIn={logIn}><h2>You are not logged in</h2><p>This chat ends when you close the tab. With an account your chats stay, and you can place orders and open invoices.</p></Visitor>{problem && <p className="error" role="alert">{problem}</p>}{(!untouched || count > 0) && <button className="btn quiet" disabled={busy} onClick={() => void remove(at).then(ok => { if (ok) setSheet(null) })}><PlusIcon />Start over</button>}</div> : <Chats chats={rows} at={at} orders={me.orders} answering={Object.keys(talks).filter(id => talks[id]!.busy && id !== at)} secret={secret} problem={problem} onOpen={id => tryTo(go(id))} onNew={() => tryTo(fresh())} onSecret={() => tryTo(fresh(true))} onDelete={async id => { await remove(id) }} />
   const tiffin = <Tiffin key={at} cart={cart} order={own} others={others} incognito={incognito} busy={busy} waiting={waiting && view === 'chat'} onCart={() => void load(at)} onSet={view === 'chat' ? setQty : quietSet} onCheckout={() => { setSheet(null); send('Show my cart') }} onCancel={() => { setSheet(null); send('Cancel my order') }} onOther={o => home(o) ?? (() => follow(o))} />
   const menuKey = JSON.stringify([me.user.diet, me.user.allergens, me.user.city, me.user.kitchen, me.user.lat, at, msgs.length])
   const tonight = incognito ? undefined : me.plan.find(d => d.day === me.today && d.fits)
@@ -240,13 +256,13 @@ export function Genie({ google }: { google: boolean }) {
   const reach = (v: View) => (v === 'browse' ? () => { void getBrowse(); void fetchMenu(menuKey) } : v === 'orders' ? () => void getOrders() : undefined), again = async (id: string) => (await refill(id, at, cart.items.length > 0)).note
   return (
     <div className={`app${incognito ? ' hushed' : ''}`}>
-      <header className="bar"><button className="icon open-chats" onClick={() => setSheet('chats')} aria-label="Chats"><ChatsIcon /></button><Link href="/" className="brand"><Mark size={34} /><span>Twiggy Genie</span></Link><nav className="tabs" aria-label="Ways to order">{([['chat', 'Ask Genie'], ['browse', 'Browse'], ['orders', 'Orders']] as const).map(([v, l]) => <button key={v} aria-current={view === v ? 'page' : undefined} onPointerEnter={reach(v)} onFocus={reach(v)} onClick={() => setView(v)}>{l}</button>)}</nav><button className="to" onClick={() => setSheet('place')} aria-label={me.user.pinned ? `Delivering to ${me.user.address}. Change` : 'Set the delivery address'}><PinIcon size={20} /><span><b>{me.user.pinned ? (me.user.recipient ?? me.user.address) : me.user.city}</b><small>{!me.user.pinned ? 'Add your address' : me.user.recipient ? me.user.address : me.user.city}</small></span><DownIcon size={16} /></button><p className="who">{me.user.diet === 'nonveg' ? 'Everything' : DIET_LABEL[me.user.diet]}{me.user.allergens.length ? `, no ${me.user.allergens.map(a => (ALLERGEN_LABEL[a] ?? a).toLowerCase()).join(', ')}` : ''}</p>{!me.user.email && <div className="enter"><button className="btn" onClick={() => setSheet('login')}>Log in</button><button className="btn" onClick={() => setSheet('keep')}>Sign up</button></div>}<button className="icon" onClick={() => setSheet('profile')} aria-label="Profile and settings"><PersonIcon /></button></header>
+      <header className="bar"><button className="icon open-chats" onClick={() => setSheet('chats')} aria-label="Chats"><ChatsIcon /></button><Link href="/" className="brand"><Mark size={34} /><span>Twiggy Genie</span></Link><nav className="tabs" aria-label="Ways to order">{([['chat', 'Ask Genie'], ['browse', 'Browse'], ['orders', 'Orders']] as const).map(([v, l]) => <button key={v} aria-current={view === v ? 'page' : undefined} onPointerEnter={reach(v)} onFocus={reach(v)} onClick={() => setView(v)}>{l}</button>)}</nav><button className="to" onClick={() => setSheet('place')} aria-label={me.user.pinned ? `Delivering to ${me.user.address}. Change` : 'Set the delivery address'}><PinIcon size={20} /><span><b>{me.user.pinned ? (me.user.recipient ?? me.user.address) : me.user.city}</b><small>{!me.user.pinned ? 'Add your address' : me.user.recipient ? me.user.address : me.user.city}</small></span><DownIcon size={16} /></button><p className="who">{me.user.diet === 'nonveg' ? 'Everything' : DIET_LABEL[me.user.diet]}{me.user.allergens.length ? `, no ${me.user.allergens.map(a => (ALLERGEN_LABEL[a] ?? a).toLowerCase()).join(', ')}` : ''}</p>{!member && <div className="enter"><button className="btn" onClick={logIn}>Log in</button><button className="btn" onClick={join}>Sign up</button></div>}<button className="icon" onClick={() => setSheet('profile')} aria-label="Profile and settings"><PersonIcon /></button></header>
       <aside className="chatlist" aria-label="Chats">{list(view === 'chat' ? '' : trouble)}</aside>
       {view === 'browse' && <Browse me={{ ...me, cart }} menuKey={menuKey} onPlan={plan => setMe(m => m && { ...m, plan })} onOrder={choose} onAdd={addHere} onAgain={again} onTaste={taste}>{peek}</Browse>}
-      {view === 'orders' && <Orders me={me} onAgain={again} onTaste={taste} onAsk={() => setView('chat')} onFollow={o => follow(o)}>{peek}</Orders>}
+      {view === 'orders' && (member ? <Orders me={me} onAgain={again} onTaste={taste} onAsk={() => setView('chat')} onFollow={o => follow(o)}>{peek}</Orders> : <main className="browse"><div className="shelves"><Visitor onSignUp={join} onLogIn={logIn}><h1>Your orders</h1><p>Log in to follow an order, order again or open an invoice.</p></Visitor></div>{peek}</main>)}
       <main className="chat" hidden={view !== 'chat'}>
         {incognito && <div className="hush" role="status"><MaskIcon size={24} />{ending ? <><p>{own ? `Order ${own.order_id} is still on its way. Keep that number, because only it finds the order again, at the end of your Orders page.` : 'The food in this tiffin goes too.'}</p><button className="btn danger" disabled={busy} onClick={() => void remove(at)}>End and erase</button><button className="btn quiet" onClick={() => setEnding(false)}>Stay</button></> : <><p><b>Incognito.</b> <span>This chat is not saved to your list.</span></p><button className="btn quiet" disabled={busy} onClick={() => (own || count ? setEnding(true) : void remove(at))}>{untouched && !count ? 'Turn off' : 'End and erase'}</button></>}</div>}
-        {!incognito && untouched && <button className="btn quiet veil" onClick={() => tryTo(fresh(true))}><MaskIcon />Incognito</button>}
+        {member && !incognito && untouched && <button className="btn quiet veil" onClick={() => tryTo(fresh(true))}><MaskIcon />Incognito</button>}
         <div className="log" ref={log} role="log" aria-live="polite" aria-busy={busy} onScroll={e => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80 }}>
           {untouched && (incognito
             ? <div className="empty"><h1>An order that stays out of your history</h1><p>This chat and its order stay out of your chats, past orders, usual dishes and savings, and apps you connected cannot list them. It closes when you end it, or after an hour unused.</p><p className="fine">The kitchen and the rider still get the order, Twiggy keeps a record of it for refunds, and the AI still reads what you type. Incognito orders do not count towards your ₹75 off.</p></div>
@@ -259,8 +275,11 @@ export function Genie({ google }: { google: boolean }) {
                 {m.guard && <p className="guard">{m.guard}</p>}
                 {m.text ? <p className="say">{m.text}</p> : live && busy && <Thinking label={m.tools?.length ? 'Choosing a dish' : 'Reading your order'} />}
                 {m.options && <ul className="dishes">{m.options.map(d => <Dish key={d.dish_id} d={d} busy={busy} onAdd={() => choose(d, `${dishName(d.name)} from ${d.restaurant}`)} />)}</ul>}
-                {live && !busy && m.separate && !incognito && <button className="smart" onClick={() => tryTo(settle({ ...m.separate!, label: `${dishName(m.separate!.name)} from ${m.separate!.restaurant}` }, true))}><Katori name={m.separate.name} size={40} /><span><b>Order {dishName(m.separate.name)} separately</b><small>{rupees(m.separate.price)} from {m.separate.restaurant}, in a chat of its own</small></span><PlusIcon size={18} /></button>}
-                {m.preview && <Bill p={m.preview} active={live} busy={busy} onYes={() => void run({ action: 'confirm' }, 'Yes, place it')} onNo={() => void run({ action: 'decline' }, 'Not now')} onSet={setQty} onPlace={() => setSheet('place')} />}
+                {live && !busy && m.separate && !incognito && <button className="smart" onClick={() => !member ? join() : tryTo(settle({ ...m.separate!, label: `${dishName(m.separate!.name)} from ${m.separate!.restaurant}` }, true))}><Katori name={m.separate.name} size={40} /><span><b>Order {dishName(m.separate.name)} separately</b><small>{rupees(m.separate.price)} from {m.separate.restaurant}, in a chat of its own</small></span><PlusIcon size={18} /></button>}
+                {live && !busy && !incognito && m.more?.map(o => <button key={o.restaurant} className="smart" onClick={() => !member ? join() : tryTo(startAnother(m.id, o))}><Katori name={o.items[0]!.name} size={40} /><span><b>Order {countOf(o)} separately</b><small>{rupees(o.price)} from {o.restaurant}, in a chat of its own</small></span><PlusIcon size={18} /></button>)}
+                {m.invoices && <Invoices list={m.invoices} />}
+                {m.papers && <div className="chips">{m.papers.map(id => <a key={id} className="btn quiet" href={invoicePath(id)} target="_blank" rel="noopener">Open invoice {id}</a>)}</div>}
+                {m.preview && <Bill member={member} p={m.preview} active={live} busy={busy} onYes={() => { if (member) return void run({ action: 'confirm' }, 'Yes, place it'); keep(BILL, '1'); join() }} onNo={() => void run({ action: 'decline' }, 'Not now')} onSet={setQty} onPlace={() => setSheet('place')} />}
                 {live && !busy && m.ask === 'cancel' && m.text.includes('?') && <div className="chips"><button className="btn danger" onClick={() => void run({ action: 'confirm' }, 'Yes, cancel it')}>Yes, cancel it</button><button className="btn quiet" onClick={() => void run({ action: 'decline' }, 'Keep my order')}>Keep my order</button></div>}
                 {live && m.chips && <div className="chips">{m.chips.map(c => <button key={c} className="chip" disabled={busy} onClick={() => send(c)}>{c}</button>)}</div>}
                 {m.retry && <button className="btn quiet" onClick={m.retry}>Send again</button>}
@@ -276,22 +295,22 @@ export function Genie({ google }: { google: boolean }) {
           {voice.listening && <p className="fine" role="status">{voice.state === 'writing' ? 'Writing down what you said…' : voice.heard ? 'I can hear you. Pause when you are done.' : voice.using ? `Listening on ${voice.using}. Your voice goes to an AI company to be turned into text.` : 'Opening the microphone. If your browser asks, allow it.'}</p>}
           <form className="composer" onSubmit={submit}>
             <label htmlFor="say" className="sr">Message Genie</label>
-            <textarea id="say" ref={field} rows={1} maxLength={600} value={talk.draft} placeholder={voice.state === 'writing' ? 'One moment…' : voice.listening ? 'Listening…' : waiting ? 'Yes, or change it' : voice.supported ? 'Type or speak' : 'Type your order'} onChange={e => setDraft(e.target.value, talk.check)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); spoken.current = false; send(talk.draft) } }} enterKeyHint="send" />
+            <textarea id="say" ref={field} rows={1} maxLength={1500} value={talk.draft} placeholder={voice.state === 'writing' ? 'One moment…' : voice.listening ? 'Listening…' : waiting ? 'Yes, or change it' : voice.supported ? 'Type or speak' : 'Type your order'} onChange={e => setDraft(e.target.value, talk.check)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); spoken.current = false; send(talk.draft) } }} enterKeyHint="send" />
             {voice.supported && <button type="button" ref={voice.mic} className={`icon mic${voice.listening ? ' on' : ''}`} onClick={voice.listening ? voice.stop : voice.start} disabled={busy} aria-pressed={voice.listening} aria-label={voice.state === 'writing' ? 'Cancel' : voice.listening ? 'Stop listening' : 'Speak your order'}>{voice.listening ? <StopIcon /> : <MicIcon />}</button>}
             <button className="icon send" disabled={busy || !talk.draft.trim()} aria-label="Send"><SendIcon /></button>
           </form>
         </div>
       </main>
       <aside className="side" aria-label="Your tiffin">{tiffin}</aside>
-      {clash && <Sheet title={incognito ? 'One kitchen at a time' : 'Two kitchens, two orders'} onClose={() => setClash(null)}>
+      {clash && <Sheet title={incognito || !member ? 'One kitchen at a time' : 'Two kitchens, two orders'} onClose={() => setClash(null)}>
         <p>This tiffin has food from {cart.restaurant?.name}. {dishName(clash.name)} comes from {clash.restaurant}, and one order comes from one kitchen.</p>
-        <div className="sheet-foot">{!incognito && <button className="btn primary" onClick={() => tryTo(settle(clash, true))}>Order it separately</button>}<button className={`btn ${incognito ? 'primary' : 'quiet'}`} onClick={() => tryTo(settle(clash, false))}>Empty this tiffin and add it</button><button className="btn quiet" onClick={() => setClash(null)}>Keep my tiffin as it is</button></div>
+        <div className="sheet-foot">{member && !incognito && <button className="btn primary" onClick={() => tryTo(settle(clash, true))}>Order it separately</button>}<button className={`btn ${incognito || !member ? 'primary' : 'quiet'}`} onClick={() => tryTo(settle(clash, false))}>Empty this tiffin and add it</button><button className="btn quiet" onClick={() => setClash(null)}>Keep my tiffin as it is</button></div>
       </Sheet>}
       {sheet === 'chats' && <Sheet title="Chats" onClose={() => setSheet(null)}>{list(trouble)}</Sheet>}
       {sheet === 'tiffin' && <Sheet title="Your tiffin" onClose={() => setSheet(null)}>{tiffin}</Sheet>}
-      {sheet === 'profile' && <Sheet title="Your profile" onClose={() => setSheet(null)}>{me.user.email ? <div className="whoami"><p>Logged in as <b>{me.user.email}</b></p>{logOutButton}</div> : <><p>You are ordering as a guest. Sign up to keep your chats and orders on any device.</p><div className="two"><button className="btn primary" onClick={() => setSheet('keep')}>Sign up</button><button className="btn quiet" onClick={() => setSheet('login')}>Log in</button></div></>}<Setup mode="edit" me={me} onDone={() => { setSheet(null); void load(at) }} /><div className="sheet-foot"><button className="btn quiet" onClick={() => setSheet('place')}><PinIcon />Delivery address</button><button className="btn quiet" onClick={() => setSheet('invite')}><GiftIcon />Invite friends, get ₹200 each</button><button className="btn quiet" onClick={() => setSheet('connect')}><PlugIcon />Use Twiggy in your AI app</button>{me.user.by_google ? <p className="fine">You log in with Google.</p> : me.user.email ? <button className="btn quiet" onClick={() => setSheet('password')}>Change password</button> : <p className="fine">Logging out as a guest loses your chats and orders.</p>}{!me.user.email && logOutButton}</div><YourData me={me} onNote={t => { setSheet(null); post(at, t) }} onDelete={() => setSheet('delete')} /></Sheet>}
+      {sheet === 'profile' && <Sheet title="Your profile" onClose={() => setSheet(null)}>{member ? <div className="whoami"><p>Logged in as <b>{me.user.email}</b></p>{logOutButton}</div> : <Visitor onSignUp={join} onLogIn={logIn}><p>You are not logged in. You can browse, ask Genie and see a bill. To place an order, sign up or log in.</p></Visitor>}<Setup mode="edit" me={me} onDone={() => { setSheet(null); void load(at) }} /><div className="sheet-foot"><button className="btn quiet" onClick={() => setSheet('place')}><PinIcon />Delivery address</button>{member ? <><button className="btn quiet" onClick={() => setSheet('invite')}><GiftIcon />Invite friends, get ₹200 each</button><button className="btn quiet" onClick={() => setSheet('connect')}><PlugIcon />Use Twiggy in your AI app</button>{me.user.by_google ? <p className="fine">You log in with Google.</p> : <button className="btn quiet" onClick={() => setSheet('password')}>Change password</button>}</> : <button className="btn quiet risky" onClick={() => tryTo(api('/api/me', {}, 'DELETE').then(() => { forgetHere(); location.replace('/') }))}>Leave and erase this visit</button>}</div>{member && <YourData me={me} onNote={t => { setSheet(null); post(at, t) }} onDelete={() => setSheet('delete')} />}</Sheet>}
       {sheet === 'delete' && <Sheet title="Delete my account" onClose={() => setSheet(null)}><DeleteAccount me={me} onDone={() => { forgetHere(); location.replace('/') }} /></Sheet>}
-      {(sheet === 'keep' || sheet === 'login') && <Sheet title={sheet === 'keep' ? 'Sign up' : 'Log in'} onClose={() => { setProblem(''); setSheet(null) }}><Setup key={sheet} mode={sheet} me={me} google={google} problem={problem} onMode={m => { setProblem(''); setSheet(m === 'login' ? 'login' : 'keep') }} onDone={() => { if (sheet === 'login') { keep(HERE, null); keep(SECRET, null); return location.replace('/genie') } setSheet(null); post(at, 'You are signed up. Log in with your email on any device.'); void load(at) }} /></Sheet>}
+      {(sheet === 'keep' || sheet === 'login') && <Sheet title={sheet === 'keep' ? 'Sign up' : 'Log in'} onClose={() => { setProblem(''); keep(BILL, null); setSheet(null) }}><Setup key={sheet} mode={sheet} me={me} google={google} problem={problem} onMode={m => { setProblem(''); setSheet(m === 'login' ? 'login' : 'keep') }} onDone={got => { if (sheet === 'login') { keep(HERE, null); keep(SECRET, null); return location.replace(got?.brought ? '/genie?brought' : '/genie') } setSheet(null); post(at, 'You are signed up. Log in with your email on any device.'); void load(at).then(m => { if (m) resumeBill(m) }) }} /></Sheet>}
       {sheet === 'password' && me.user.email && <Sheet title="Change password" onClose={() => setSheet(null)}><ChangePassword email={me.user.email} google={google} onDone={() => { setSheet(null); post(at, 'Your password is changed. Every other browser and connected app is logged out.') }} /></Sheet>}
       {sheet === 'connect' && <Sheet title="Use Twiggy elsewhere" onClose={() => setSheet(null)}><Connect member={!!me.user.email} onSignUp={() => setSheet('keep')} /></Sheet>}
       {sheet === 'place' && <Sheet title="Where should it go?" onClose={() => setSheet(null)}><Places me={me} why={me.user.pinned ? undefined : 'Every order needs an address and its location, so the time you see is right.'} onChange={() => void load(at)} onDone={address => { setSheet(null); void load(at).then(() => { if (cart.items.length && (waiting || !me.user.pinned)) void run({ action: 'bill' }, `Deliver to ${address}`, at); else post(at, `Delivering to ${address}`) }) }} /></Sheet>}

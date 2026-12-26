@@ -10,6 +10,7 @@ import { openCuisines, search, type SearchResult } from '@/domain/search'
 import type { City, Dish, Kitchen, Restaurant } from '@/domain/types'
 import type { Session } from '../auth'
 import { pastOrders } from '../account'
+import { invoices } from '../invoice'
 import { approvePage, cancelFor, isApp, placeFor } from '../approvals'
 import { addToCart, currentOrder, eaterFor, previewOrder, rideTo, rulesFor, trackOrder, unearned, usuals, viewCart, type Preview } from '../commerce'
 import { isTransient, type Db } from '../db/client'
@@ -60,7 +61,7 @@ export function buildServer(db: Db, session: Session): McpServer {
   const read = { readOnlyHint: true, openWorldHint: false }, none = z.object({})
 
   server.registerTool('search_restaurants', { title: 'Search restaurants', description: "Find open restaurants and dishes that deliver to this user. Results already respect the user's diet and allergies.", inputSchema: s.searchIn, outputSchema: s.searchOut, annotations: read }, a => run(async () => {
-    const kitchen = stricterKitchen(rules.kitchen!, a.kitchen), r = search({ ...eaterFor(user, session.cart), kitchen }, { query: a.query, restaurantName: a.restaurant_name, cuisine: a.cuisine, course: a.course, lightOnly: a.light, vegOnly: a.veg_only, maxPrice: a.max_price, minRating: a.min_rating, maxEtaMinutes: a.max_eta_minutes, minSpice: a.min_spice, maxSpice: a.max_spice, limit: a.limit })
+    const kitchen = stricterKitchen(rules.kitchen!, a.kitchen), r = search({ ...eaterFor(user, session.cart), kitchen }, s.filtersOf(a))
     const past = a.past_favourites ? await usuals(db, user.id, r.exactRestaurant ? r.hits[0]?.restaurant.id : undefined) : []
     return {
       city: user.city, restaurants: r.hits.map(h => ({ ...restaurant(h.restaurant, user), dishes: h.dishes.map(x => dish(x.dish, h.travel)) })), message: explain(r, user.city, a.cuisine, kitchen), exact_match: r.exactMatch && r.exactRestaurant !== false, did_you_mean: r.suggestions, ignored_words: r.ignoredTerms,
@@ -98,6 +99,10 @@ export function buildServer(db: Db, session: Session): McpServer {
   server.registerTool('past_orders', { title: 'Past orders', description: "The user's earlier orders, newest first, with every change of status and its time. Incognito orders are never in it.", inputSchema: s.pastIn, outputSchema: s.pastOut, annotations: read }, a => run(async () => {
     const p = await pastOrders(db, session, a.before)
     return { orders: p.orders.map(({ timeline, dishes, items: _, ...o }) => ({ ...o, dishes: dishes.map(d => ({ dish_id: d.dish_id, name: d.name, quantity: d.quantity, unit_price: d.unit_price })), changes: timeline.filter(t => t.done).map(t => ({ status: t.status, at: t.at })) })), more: p.more }
+  }))
+  server.registerTool('get_invoices', { title: 'Invoices', description: "Invoices of the user's earlier orders, newest first: each dish with its price, the discount, the total and a link to print it. Pass order_id for one. Incognito orders are only found by their order_id.", inputSchema: s.invoiceIn, outputSchema: s.invoiceOut, annotations: read }, a => run(async () => {
+    const r = await invoices(db, session, { orderId: a.order_id, restaurantId: a.restaurant_id, before: a.before, limit: a.limit })
+    return { invoices: r.invoices.map(({ items, ...i }) => ({ ...i, items: items.map(({ added_by: _, ...l }) => l) })), more: r.more }
   }))
   server.registerTool('update_profile', { title: 'Change profile', description: "Ask to change the user's settings, only when they want it. Nothing is changed until the user compares old and new on the Twiggy website and presses Apply there; pass on the link you get.", inputSchema: changeInput, outputSchema: s.changeOut, annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false } }, a => run(async () => {
     const w = await askForChange(db, session, a), url = w && approveAt(w.id), waits = w?.lines.map(l => PLAIN[l.line] ?? l.line) ?? []

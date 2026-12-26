@@ -11,12 +11,14 @@ export default function Page() {
       <p>Say what you want the way you would to a friend, such as “something spicy under ₹300, no peanuts”. Pick a dish, check the bill, and say yes. Nothing is ordered before that yes. Large orders, and orders above your usual budget, ask twice.</p>
       <h2>Can I cancel?</h2>
       <p>Yes, for 3 minutes after you order. Then the kitchen starts. The order shows the time you have left next to “Cancel order”, or you can tell Genie.</p>
+      <h2>Do I need an account?</h2>
+      <p>Not to look around: you can browse, ask Genie and see the full bill. To place an order you sign up or log in. Your open chat and tiffin come along. Orders, invoices and saved chats belong to an account, so nobody else sees them.</p>
       <h2>Where is my order?</h2>
-      <p>Right after you order, the page shows it live, step by step. Later, open <Link href="/genie?orders">Orders</Link> and press the order. It shows every step with its time, for your earlier orders too.</p>
+      <p>Right after you order, the page shows it live, step by step. Later, open <Link href="/genie?orders">Orders</Link> and press the order. It shows every step with its time, for your earlier orders too. “Open invoice” gives you a bill to print or save. You can also ask Genie to show your last invoice.</p>
       <h2>How do I hide an order?</h2>
       <p>Press “Incognito” in a new chat, or tick “Keep this order incognito” when you approve an order from an app. It stays out of your orders, usual dishes and savings. Keep the number of an order from an app, because only that number finds it again, at the end of the Orders page.</p>
       <h2>Why can I not find a dish?</h2>
-      <p>Genie hides dishes that break your diet or contain something you avoid, and kitchens that are closed or in another city. Change your food rules in <Link href="/genie?profile">your profile</Link>, or tell Genie, such as “add peanut to my allergies”.</p>
+      <p>Genie hides dishes that break your diet or contain something you avoid, and kitchens that are closed or in another city. If no kitchen in your city sells a dish, Genie tells you which cities do. Change your food rules in <Link href="/genie?profile">your profile</Link>, or tell Genie, such as “add peanut to my allergies”.</p>
       <h2>Can I order for someone else?</h2>
       <p>Yes. Press the address at the top, choose “For someone else”, and give their name, address and area. Your own address stays saved.</p>
       <h2>How do I get ₹200 for inviting a friend?</h2>

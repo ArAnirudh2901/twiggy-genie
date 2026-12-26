@@ -1,6 +1,6 @@
 import { api, ApiError } from './api'
 
-export const HERE = 'twiggy-chat', SECRET = 'twiggy-incognito', TELL = 'twiggy-tell'
+export const HERE = 'twiggy-chat', BILL = 'twiggy-bill', SECRET = 'twiggy-incognito', TELL = 'twiggy-tell'
 export const kept = (key: string) => { try { return sessionStorage.getItem(key) } catch { return null } }
 export const keep = (key: string, value: string | null) => { try { if (value) sessionStorage.setItem(key, value); else sessionStorage.removeItem(key) } catch {} }
 export function known(who: 'guest' | 'member' | null) {

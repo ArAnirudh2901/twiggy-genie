@@ -1,7 +1,8 @@
-import { dishes, getDish, menuOf } from '@/domain/catalog'
-import { foodTerms } from '@/domain/search'
-import type { Dish } from '@/domain/types'
-import { romanise } from '@/domain/utterance'
+import { lookupAllergen } from '@/domain/allergens'
+import { dishes, getDish, getRestaurant, menuOf } from '@/domain/catalog'
+import { foodTerms, namedRestaurant } from '@/domain/search'
+import type { City, Dish } from '@/domain/types'
+import { readUtterance, romanise } from '@/domain/utterance'
 
 export type Edit = { dishId: string; quantity: number; to?: string }
 interface Line { dishId: string; qty: number }
@@ -47,13 +48,32 @@ export function cartEdit(text: string, items: readonly Line[], may: (id: string)
 
 const FOODS = 'lassi haleem pizza burger momo sushi ramen pasta sandwich fries taco shawarma kebab falooda kulfi jalebi rasgulla ladoo halwa kheer chai tea coffee juice milkshake shake coke pepsi brownie cake poha upma uttapam appam roti naan paratha rajma khichdi raita papad soup omelette maggi golgappa samosa kachori pakora dhokla kofta kulcha bhatura pulao korma vindaloo tandoori shrikhand'.split(' ')
 const ON_MENU = new Set([...new Set(dishes.map(d => d.baseName))].flatMap(n => foodTerms(n)))
-const TAKES_AWAY = /\b(?:no|not|without|bina|nahi|nahin|mat|remove|hata\w*|swap|instead|cancel|or|ya)\b/i
+export const TAKES_AWAY = /\b(?:no|not|without|bina|nahi|nahin|mat|remove|hata\w*|swap|instead|cancel|or|ya)\b/i
+export const TASTE = new Set('spicy teekha tikha light halka sweet meetha dessert desserts snack snacks north south indian chinese something options option'.split(' '))
+// "No peanuts" is a food rule that is read elsewhere, not a dish to leave out.
+export function lessAllergies(text: string): string {
+  const avoid = readUtterance(text).avoidAllergens
+  return romanise(text).toLowerCase().replace(/\b(?:no|without|bina)\s+([a-z]+)\b/g, (whole, w: string) => (lookupAllergen(w)?.every(a => avoid.includes(a)) ? ' , ' : whole))
+}
 const partsOf = (text: string) => romanise(text).toLowerCase().split(/\s*(?:,|&|\+|\band\b|\baur\b|\bplus\b)\s*/)
-const unlisted = (part: string) => (TAKES_AWAY.test(part) ? [] : FOODS.filter(f => !foodTerms(f).length && wordsOf(part).some(w => w === f || w === `${f}s`)).slice(0, 1))
+export const unlisted = (part: string) => (TAKES_AWAY.test(part) ? [] : FOODS.filter(f => !foodTerms(f).length && wordsOf(part).some(w => w === f || w === `${f}s`)).slice(0, 1))
 // Splits a list of foods into what some kitchen sells and what none does.
 export function notSold(text: string): { rest: string; missing: string[] } {
   const parts = partsOf(text), missing = parts.length > 1 ? [...new Set(parts.flatMap(unlisted))].slice(0, 3) : []
   return { missing, rest: missing.length ? parts.filter(p => !unlisted(p).length).join(' ') : text }
+}
+const SOLD = new Map([...Map.groupBy(dishes, d => getRestaurant(d.restaurantId)!.city)].map(([city, all]) => { const each = [...new Set(all.map(d => d.baseName))].map(n => new Set(foodTerms(n))); return [city, { each, any: new Set(each.flatMap(s => [...s])) }] as const }))
+const citiesWith = (terms: string[]) => [...SOLD].filter(([, s]) => s.each.some(d => terms.every(t => d.has(t)))).map(([c]) => c)
+// Null unless everything the person names is missing in their city. Then no search and no model can find it either.
+export function notHere(text: string, city: City): { food: string; cities: City[] } | null {
+  const said = lessAllergies(text)
+  if (TAKES_AWAY.test(said) || namedRestaurant(text, city)) return null
+  const here = SOLD.get(city)!, foods: { name: string; cities: City[] }[] = []
+  for (const p of partsOf(said)) {
+    const [none] = unlisted(p), all = foodTerms(p).filter(t => ON_MENU.has(t)), gone = all.filter(t => !here.any.has(t)), whole = citiesWith(all)
+    if (none) foods.push({ name: none, cities: [] }); else if (gone.length) foods.push(whole.length ? { name: all.join(' '), cities: whole } : { name: gone.join(' '), cities: citiesWith(gone) }); else if (all.length || wordsOf(p).some(w => TASTE.has(w))) return null
+  }
+  return foods.length ? { food: [...new Set(foods.map(f => f.name))].slice(0, 3).join(' or '), cities: foods[0]!.cities.filter(c => foods.every(f => f.cities.includes(c))) } : null
 }
 // Foods the person asked for that did not reach the cart. The names come from the menu or the list above, never from the model.
 export function leftOut(text: string, items: readonly Dish[]): string[] {

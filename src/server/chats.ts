@@ -1,11 +1,11 @@
 import type { Line } from './agent/context'
 import { randomUUID } from 'node:crypto'
-import { and, desc, eq, gt, isNull, lt, not, notInArray, or, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, not, notInArray, or, sql } from 'drizzle-orm'
 import { getDish } from '@/domain/catalog'
 import { INCOGNITO_MS, type Cart, type Session } from './auth'
 import { cartLine } from './commerce'
 import { atomic, steady, type Db } from './db/client'
-import { carts, conversations, orders, users } from './db/schema'
+import { carts, confirmations, conversations, orders, tokens, users } from './db/schema'
 import { AppError } from './errors'
 import { log } from './log'
 
@@ -36,6 +36,18 @@ export async function recentChat(db: Db, userId: string, now = new Date()): Prom
   const [c] = await db.select({ id: conversations.id, cart: carts }).from(conversations).innerJoin(carts, eq(carts.id, conversations.cartId)).where(and(mine(userId), or(gt(carts.updatedAt, new Date(now.getTime() - RESUME_MS)), not(noItems)))).orderBy(desc(carts.updatedAt)).limit(1)
   return c
 }
+// A guest who logs in takes the open chat and its tiffin along. Bills made before stay behind, because the account may have other food rules, another address or other rewards.
+export const bringChat = (db: Db, guestId: string, userId: string, now = new Date()): Promise<boolean> => steady(() => db.transaction(async tx => {
+  const people = await tx.select({ id: users.id, email: users.email }).from(users).where(inArray(users.id, [guestId, userId])).orderBy(asc(users.id)).for('no key update')
+  if (people.length !== 2 || people.find(p => p.id === guestId)!.email) return false
+  const [c] = await tx.select({ id: conversations.id, cartId: carts.id }).from(conversations).innerJoin(carts, eq(carts.id, conversations.cartId)).where(and(mine(guestId), or(not(noItems), isNotNull(conversations.title)))).orderBy(desc(carts.updatedAt)).limit(1)
+  if (!c) return false
+  await tx.update(carts).set({ userId, main: false, version: sql`${carts.version} + 1`, updatedAt: now }).where(eq(carts.id, c.cartId))
+  await tx.update(conversations).set({ userId, busyUntil: null }).where(eq(conversations.id, c.id))
+  await tx.update(tokens).set({ userId }).where(and(eq(tokens.cartId, c.cartId), eq(tokens.kind, 'group')))
+  await tx.delete(confirmations).where(and(eq(confirmations.cartId, c.cartId), isNull(confirmations.orderId)))
+  return true
+}))
 export async function listChats(db: Db, { user, ...earned }: Pick<Session, 'user' | 'orders' | 'coupon'>): Promise<ChatRow[]> {
   const rows = await db.select({
     id: conversations.id, title: conversations.title, items: carts.items, restaurantId: carts.restaurantId, updatedAt: carts.updatedAt,

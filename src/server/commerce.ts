@@ -7,7 +7,7 @@ import { bill, isReward, REFERRAL, smartAdds, withCode, type OfferContext, type 
 import { MAX_QTY, SECOND_CONFIRM_ABOVE, stepUpReasons, stricter, stricterKitchen, unverifiable, violations, type StepUpReason } from '@/domain/policy'
 import { riderKmph } from '@/domain/traffic'
 import type { Diet, Dish, Eater, FoodRules, Kitchen, Point, Restaurant } from '@/domain/types'
-import { rewards, type Cart, type Session, type User } from './auth'
+import { assertMember, rewards, type Cart, type Session, type User } from './auth'
 import { atomic, steady, together, type Db } from './db/client'
 import { carts, confirmations, coupons, orderEvents, orderItems, orders, users, type CartItem, type OrderSnapshot, type Tightened } from './db/schema'
 import { AppError } from './errors'
@@ -62,33 +62,32 @@ export function cartLine(cart: Pick<Cart, 'restaurantId' | 'items'>, earned: Ear
   return { restaurant: (cart.restaurantId && getRestaurant(cart.restaurantId)?.name) || null, items: cart.items.reduce((n, i) => n + i.qty, 0), to_pay: billOf(cart.restaurantId, cart.items, earned).to_pay }
 }
 export function viewCart({ user, cart, ...earned }: Shopper): CartView {
-  const r = cart.restaurantId ? getRestaurant(cart.restaurantId) : undefined, found = cart.items.map(i => ({ i, d: getDish(i.dishId)! })), b = billOf(cart.restaurantId, cart.items, earned), rules = rulesFor(user, cart), ride = r ? rideTo(user, r) : 0
+  const r = cart.restaurantId ? getRestaurant(cart.restaurantId) : undefined, far = r && r.city !== user.city, found = cart.items.map(i => ({ i, d: getDish(i.dishId)! })), b = billOf(cart.restaurantId, cart.items, earned), rules = rulesFor(user, cart), ride = r ? rideTo(user, r) : 0
   return {
     restaurant: r ? { id: r.id, name: r.name } : null,
     items: found.map(({ i, d }) => ({ dish_id: d.id, name: d.name, quantity: i.qty, unit_price: d.price, line_total: d.price * i.qty, veg_type: d.vegType, spice_level: d.spiceLevel, allergens: d.allergens, added_by: i.by?.name ?? null })),
-    total: b.subtotal, offer: b.best, to_pay: b.to_pay, smart_adds: r && found.length ? smartAdds(r.id, linesOf(cart.items), offerContext(earned), d => !violations(d, rules).length && (cart.maxEta === null || etaMinutes([d.prepMinutes], ride) <= cart.maxEta), cart.maxTotal ?? user.budget) : [],
-    eta_minutes: r && found.length ? etaMinutes(found.map(f => f.d.prepMinutes), ride) : null, max_total: cart.maxTotal, warnings: warningsFor(user, cart, b.to_pay, b.subtotal),
+    total: b.subtotal, offer: b.best, to_pay: b.to_pay, smart_adds: r && !far && found.length ? smartAdds(r.id, linesOf(cart.items), offerContext(earned), d => !violations(d, rules).length && (cart.maxEta === null || etaMinutes([d.prepMinutes], ride) <= cart.maxEta), cart.maxTotal ?? user.budget) : [],
+    eta_minutes: r && !far && found.length ? etaMinutes(found.map(f => f.d.prepMinutes), ride) : null, max_total: cart.maxTotal, warnings: [...(far && found.length ? [`${r.name} is in ${r.city} and does not deliver to ${user.city}.`] : []), ...warningsFor(user, cart, b.to_pay, b.subtotal)],
   }
 }
 async function saveCart(db: Db, cart: Cart, next: Partial<Cart>): Promise<Cart | undefined> {
   const [row] = await db.update(carts).set({ ...next, version: sql`${carts.version} + 1`, updatedAt: sql`now()` }).where(and(eq(carts.id, cart.id), eq(carts.version, cart.version))).returning()
   return row
 }
-async function editCart(db: Db, s: Pick<Shopper, 'cart'>, change: (cart: Cart) => Partial<Cart>): Promise<Cart> {
-  let cart = s.cart
-  for (let i = 0; i < 12; i++) {
-    const saved = await saveCart(db, cart, change(cart))
-    if (saved) return saved
-    const [fresh] = await db.select().from(carts).where(eq(carts.id, cart.id))
-    if (!fresh) throw new AppError('CHAT_GONE', 'That chat has closed. Start a new one.')
-    cart = fresh
-  }
-  throw new AppError('CONFLICT', 'The cart is being changed from somewhere else. Try again.')
+type Change = (cart: Cart) => Partial<Cart>
+// Inside a transaction the caller must already hold the lock on this cart. The second try opens a transaction of its own.
+async function editCart(db: Db, s: Pick<Shopper, 'cart'>, change: Change): Promise<Cart> {
+  return (await saveCart(db, s.cart, change(s.cart))) ?? steady(() => atomic(db, async tx => {
+    const [cart] = await tx.select().from(carts).where(eq(carts.id, s.cart.id)).for('update')
+    if (!cart) throw new AppError('CHAT_GONE', 'That chat has closed. Start a new one.')
+    return (await saveCart(tx, cart, change(cart)))!
+  }))
 }
-export function addToCart(db: Db, s: Shopper, input: AddInput): Promise<Cart> {
+export const addToCart = (db: Db, s: Shopper, input: AddInput): Promise<Cart> => editCart(db, s, adding(s, input))
+function adding(s: Shopper, input: AddInput): Change {
   const { dish, restaurant } = find(input.dishId)
   if (!Number.isInteger(input.quantity) || input.quantity < 0 || input.quantity > MAX_QTY || (input.quantity === 0 && input.mode !== 'set')) throw new AppError('QUANTITY_LIMIT', `Quantity must be between 1 and ${MAX_QTY} for each dish.`)
-  return editCart(db, s, cart => {
+  return cart => {
     const limits = { avoidAllergens: [...new Set([...cart.avoidAllergens, ...(input.limits?.avoidAllergens ?? [])])].sort(), maxTotal: input.limits?.maxTotal === undefined ? cart.maxTotal : input.limits.maxTotal, maxEta: input.limits?.maxEta === undefined ? cart.maxEta : input.limits.maxEta, diet: cart.diet, kitchen: cart.kitchen }
     const own = (i: CartItem) => i.dishId === dish.id && (input.by?.id ? i.by?.id === input.by.id : i.by?.name === input.by?.name)
     const target = cart.items.find(own) ?? (!input.by && input.mode === 'set' ? cart.items.find(i => i.dishId === dish.id) : undefined), by = target?.by ?? input.by, same = (i: CartItem) => (target ? i === target : own(i))
@@ -104,19 +103,21 @@ export function addToCart(db: Db, s: Shopper, input: AddInput): Promise<Cart> {
     items = existing ? items.map(i => (same(i) ? { ...i, qty } : i)) : [...items, { dishId: dish.id, qty, ...(by ? { by } : {}) }]
     assertLimits(items, limits, restaurant, s.user, billOf(restaurant.id, items, s).to_pay)
     return { ...limits, items, restaurantId: restaurant.id }
-  })
+  }
 }
 function assertLimits(items: readonly CartItem[], limits: { maxTotal: number | null; maxEta: number | null }, restaurant: Restaurant, user: User, total: number, kmph = paceOf(user)) {
   const eta = etaMinutes(items.map(i => getDish(i.dishId)!.prepMinutes), rideTo(user, restaurant, kmph))
   if (limits.maxTotal !== null && total > limits.maxTotal) throw new AppError('OVER_LIMIT', `That makes the total ₹${total}, over the ₹${limits.maxTotal} limit set for this order.`, { total, max_total: limits.maxTotal })
   if (limits.maxEta !== null && eta > limits.maxEta) throw new AppError('OVER_LIMIT', `That would arrive in about ${eta} minutes, later than the ${limits.maxEta} minutes asked for.`, { eta_minutes: eta, max_eta_minutes: limits.maxEta })
 }
-export const setLimits = (db: Db, s: Pick<Shopper, 'cart' | 'user'>, l: CartLimits) => editCart(db, s, c => ({ maxTotal: l.maxTotal === undefined ? c.maxTotal : l.maxTotal, maxEta: l.maxEta === undefined ? c.maxEta : l.maxEta, avoidAllergens: [...new Set([...c.avoidAllergens, ...(l.avoidAllergens ?? [])])].sort(), diet: l.diet ? stricter(c.diet ?? s.user.diet, l.diet) : c.diet, kitchen: l.kitchen ?? c.kitchen }))
+const limiting = (user: User, l: CartLimits) => (c: Cart) => ({ maxTotal: l.maxTotal === undefined ? c.maxTotal : l.maxTotal, maxEta: l.maxEta === undefined ? c.maxEta : l.maxEta, avoidAllergens: [...new Set([...c.avoidAllergens, ...(l.avoidAllergens ?? [])])].sort(), diet: l.diet ? stricter(c.diet ?? user.diet, l.diet) : c.diet, kitchen: l.kitchen ?? c.kitchen })
+export const setLimits = (db: Db, s: Pick<Shopper, 'cart' | 'user'>, l: CartLimits) => editCart(db, s, limiting(s.user, l))
 export async function loosen(db: Db, t: Tightened | null | undefined): Promise<Cart | undefined> {
   const [cart] = t ? await db.select().from(carts).where(eq(carts.id, t.cart)).for('update') : []
   if (t && cart) return editCart(db, { cart }, c => ({ avoidAllergens: c.avoidAllergens.filter(a => !t.allergens.includes(a)), diet: t.diet && c.diet === t.diet[1] ? t.diet[0] : c.diet, kitchen: t.kitchen && c.kitchen === t.kitchen[1] ? t.kitchen[0] : c.kitchen }))
 }
-export const clearCart = (db: Db, s: Shopper) => editCart(db, s, () => ({ items: [], restaurantId: null, maxTotal: null, maxEta: null, avoidAllergens: [], diet: null, kitchen: null }))
+const EMPTY = { items: [], restaurantId: null, maxTotal: null, maxEta: null, avoidAllergens: [], diet: null, kitchen: null }
+export const clearCart = (db: Db, s: Shopper, limits: CartLimits = {}) => editCart(db, s, c => ({ ...EMPTY, ...limiting(s.user, limits)({ ...c, ...EMPTY }) }))
 
 function snapshot({ user, cart, ...earned }: Shopper, code: string | null | undefined, kmph: number | null): OrderSnapshot {
   if (!cart.items.length || !cart.restaurantId) throw new AppError('CART_EMPTY', 'The cart is empty. Add a dish first.')
@@ -147,6 +148,7 @@ export function whyNot(c?: Pick<typeof confirmations.$inferSelect, 'usedAt' | 'o
 }
 // The only code that creates an order.
 export async function placeOrder(db: Db, user: User, confirmationId: string, now = new Date(), pressed?: { incognito: boolean }): Promise<PlaceResult> {
+  assertMember(user)
   return steady(() => atomic(db, async (tx, last) => {
     const mine = and(eq(confirmations.id, confirmationId), eq(confirmations.userId, user.id))
     const [, [cart], [c], [n]] = await Promise.all([
@@ -176,7 +178,7 @@ export async function placeOrder(db: Db, user: User, confirmationId: string, now
       tx.insert(orderEvents).values(events.map(e => ({ orderId: id, ...e }))),
       tx.update(confirmations).set({ orderId: id }).where(eq(confirmations.id, c.id)),
       ...(coupon ? [tx.update(coupons).set({ orderId: id }).where(eq(coupons.id, coupon.id))] : []),
-      tx.update(carts).set({ items: [], restaurantId: null, maxTotal: null, maxEta: null, avoidAllergens: [], diet: null, kitchen: null, version: sql`${carts.version} + 1`, updatedAt: now }).where(eq(carts.id, cart!.id)),
+      tx.update(carts).set({ ...EMPTY, version: sql`${carts.version} + 1`, updatedAt: now }).where(eq(carts.id, cart!.id)),
     )
     return { status: 'placed', order: orderView({ id, restaurantId: fresh.restaurantId, restaurantName: fresh.restaurantName, total: fresh.total, discount: fresh.offer?.saves ?? 0, offerCode: fresh.offer?.code ?? null, address: fresh.address, etaMinutes: fresh.prepMinutes + fresh.travelMinutes, placedAt: now, private: hidden }, fresh.lines.map(l => ({ name: l.name, qty: l.qty })), events, now) }
   }))
@@ -230,14 +232,17 @@ export async function cancelOrder(db: Db, userId: string, orderId: string, now =
     return orderView(row, items, [...stages.filter(e => e.at <= now), { status: 'CANCELLED', at: now }], now)
   }))
 }
-export async function reorder(db: Db, s: Shopper, orderId: string): Promise<{ cart: CartView; skipped: string[] }> {
+export async function refill(db: Db, s: Shopper, orderId: string): Promise<{ cart: Cart; skipped: string[] }> {
   const lines = await db.select({ dishId: orderItems.dishId, name: orderItems.name, qty: orderItems.qty }).from(orderItems).innerJoin(orders, eq(orders.id, orderItems.orderId)).where(and(eq(orders.id, orderId), eq(orders.userId, s.user.id), isNull(orderItems.addedBy))).orderBy(orderItems.line)
   if (!lines.length) throw new AppError('NOT_FOUND', 'No order of yours has that id.')
   const plain = { avoidAllergens: [], diet: null, kitchen: null }, skipped: string[] = []
   const fine = lines.filter(l => { try { const { dish, restaurant } = find(l.dishId); assertServable(s.user, plain, dish, restaurant); return true } catch (e) { if (!(e instanceof AppError)) throw e; skipped.push(l.name); return false } })
   if (!fine.length) throw new AppError('CART_EMPTY', 'Nothing from that order can be ordered now. The kitchen is closed or the dishes break your food rules.')
-  let cart = await clearCart(db, s)
-  for (const l of fine) cart = await addToCart(db, { ...s, cart }, { dishId: l.dishId, quantity: l.qty })
+  const cart = await editCart(db, s, c => fine.reduce<Cart>((all, l) => ({ ...all, ...adding(s, { dishId: l.dishId, quantity: l.qty })(all) }), { ...c, ...EMPTY }))
+  return { cart, skipped }
+}
+export async function reorder(db: Db, s: Shopper, orderId: string): Promise<{ cart: CartView; skipped: string[] }> {
+  const { cart, skipped } = await refill(db, s, orderId)
   return { cart: viewCart({ ...s, cart }), skipped }
 }
 export async function savedSoFar(db: Db, userId: string): Promise<number> {

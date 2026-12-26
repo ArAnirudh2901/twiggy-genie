@@ -11,7 +11,7 @@ import type { Mode } from '../Setup'
 import { Sheet } from '../Sheet'
 
 const loadSetup = () => import('../Setup').then(m => m.Setup), Setup = dynamic(loadSetup, { ssr: false, loading: () => <Thinking label="One moment" /> })
-const TITLE: Partial<Record<Mode, string>> = { login: 'Log in', signup: 'Sign up', guest: 'Order as a guest' }, HIDDEN = 'twiggy-welcome'
+const TITLE: Partial<Record<Mode, string>> = { login: 'Log in', signup: 'Sign up', guest: 'Look around first' }, HIDDEN = 'twiggy-welcome'
 
 export function Door({ google }: { google: boolean }) {
   const [mode, setMode] = useState<Mode | null>(null), [menu, setMenu] = useState(false), [hello, setHello] = useState<Greeting | null>(null), [hidden, setHidden] = useState(false), [note, setNote] = useState(''), [busy, setBusy] = useState(false), box = useRef<HTMLDivElement>(null), button = useRef<HTMLButtonElement>(null)

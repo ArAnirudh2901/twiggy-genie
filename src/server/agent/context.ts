@@ -3,7 +3,8 @@ import type { OptionCard } from '@/domain/events'
 import { readUtterance } from '@/domain/utterance'
 import { quickIntent } from './quick'
 
-export interface Line { role: 'user' | 'assistant'; text: string; aside?: true }
+export interface Cards { dishes?: string[]; invoices?: string[] }
+export interface Line extends Cards { role: 'user' | 'assistant'; text: string; aside?: true }
 export interface Memory { history: Line[]; seen: string[] }
 export interface Step { by: string; said: ModelMessage[]; results: { id: string; name: string; text: string }[] }
 
@@ -36,8 +37,8 @@ export function recall(history: Line[]): { recent: ModelMessage[]; earlier: stri
   }
   return { recent, earlier }
 }
-export const remember = (m: Memory, turn: { asked: string; answered: string; aside: boolean; dishes: string[] }): Memory => ({
-  history: [...m.history, ...[{ role: 'user' as const, text: turn.asked }, { role: 'assistant' as const, text: turn.answered }].map(l => (turn.aside ? { ...l, aside: true as const } : l))].slice(-KEEP.lines),
+export const remember = (m: Memory, turn: { asked: string; answered: string; aside: boolean; dishes: string[]; cards?: Cards }): Memory => ({
+  history: [...m.history, ...[{ role: 'user' as const, text: turn.asked }, { role: 'assistant' as const, text: turn.answered, ...turn.cards }].map(l => (turn.aside ? { ...l, aside: true as const } : l))].slice(-KEEP.lines),
   seen: [...new Set([...turn.dishes, ...m.seen])].slice(0, KEEP.dishes),
 })
 

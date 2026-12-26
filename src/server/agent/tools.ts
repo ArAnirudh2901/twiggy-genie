@@ -5,7 +5,7 @@ import { bundlePrice } from '@/domain/offers'
 import { serveMcp } from '../mcp/handler'
 
 type Json = Record<string, any>
-export interface ToolOutcome { ok: boolean; data: Json; error: { code: string; message: string; total?: number; max_total?: number } | null }
+export interface ToolOutcome { ok: boolean; data: Json; error: { code: string; message: string; total?: number; max_total?: number; eta_minutes?: number; max_eta_minutes?: number } | null }
 let rpcId = 0
 async function rpc(token: string, method: string, params: Json, chat?: string | null): Promise<Json> {
   const res = await serveMcp(new Request('http://twiggy.internal/mcp', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: `Bearer ${token}` }, body: JSON.stringify({ jsonrpc: '2.0', id: ++rpcId, method, params }) }), chat ?? null)

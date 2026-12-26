@@ -1,4 +1,4 @@
-import { kitchenFits, menuOf, restaurants, restaurantsIn } from './catalog'
+import { dishes, kitchenFits, menuOf, restaurants, restaurantsIn } from './catalog'
 import { distanceKm, travelMinutes } from './geo'
 import { violations } from './policy'
 import { classify } from './taxonomy'
@@ -51,7 +51,7 @@ function toVocab(w: string): string | undefined {
 
 export function search(eater: Eater, f: SearchFilters): SearchResult {
   const parts = f.query ? dishParts(f.query) : []
-  if (parts.length > 1 && parts.length <= 4) {
+  if (parts.length > 1 && parts.length <= 12) {
     const runs = parts.map(query => scan(eater, { ...f, query, limit: 200, dishesPerRestaurant: 2 }, 0.6)), at = (r: SearchResult, id: string) => r.hits.find(h => h.restaurant.id === id)
     const both = runs.every(r => r.exactMatch) ? runs[0]!.hits.filter(h => runs.every(r => at(r, h.restaurant.id))) : []
     if (both.length) return { ...runs[0]!, hits: both.slice(0, f.limit ?? 5).map(h => ({ ...h, dishes: [...new Map(runs.flatMap(r => at(r, h.restaurant.id)!.dishes).map(d => [d.dish.id, d])).values()] })) }
@@ -113,9 +113,35 @@ function scan(eater: Eater, f: SearchFilters, share: number): SearchResult {
   const kept = (enough ? wanted : hits).map(h => ({ ...h, dishes: h.dishes.filter(d => d.exact || !exactMatch).slice(0, f.dishesPerRestaurant ?? 4) })).filter(h => h.dishes.length).sort((a, b) => b.dishes[0]!.score - a.dishes[0]!.score)
   return { hits: kept.slice(0, f.limit ?? 5), exactMatch, ignoredTerms, exactRestaurant, suggestions: [], hidden }
 }
+export interface Nearest { over: 'price' | 'time' | 'both'; dishes: DishHit[] }
+// When only the price or the time rules everything out, the dishes that miss it by the least.
+export function nearest(eater: Eater, f: SearchFilters, count = 4): Nearest | null {
+  const { maxPrice, maxEtaMinutes, ...rest } = f, price = maxPrice ?? 0, time = maxEtaMinutes ?? 0
+  const all = (g: SearchFilters) => { const r = search(eater, { ...rest, ...g, limit: 200, dishesPerRestaurant: 50 }); return r.exactMatch ? r.hits.flatMap(h => h.dishes) : [] }
+  const few = (list: DishHit[], n: number, by: (d: DishHit) => number) => { const kitchens = new Set<string>(); return list.sort((a, b) => by(a) - by(b) || b.score - a.score).filter(({ dish }) => !kitchens.has(dish.restaurantId) && !!kitchens.add(dish.restaurantId)).slice(0, n) }
+  if (!price && !time) return null
+  if (!price || !time) { const dishes = few(all({}), count, d => (price ? d.dish.price : d.eta)); return dishes.length ? { over: price ? 'price' : 'time', dishes } : null }
+  const slower = few(all({ maxPrice }), count, d => d.eta), dearer = few(all({ maxEtaMinutes }), count, d => d.dish.price)
+  if (!slower.length && !dearer.length) { const dishes = few(all({}), count, d => d.dish.price / price + d.eta / time); return dishes.length ? { over: 'both', dishes } : null }
+  if (!dearer.length) return { over: 'time', dishes: slower }
+  if (!slower.length) return { over: 'price', dishes: dearer }
+  return { over: 'both', dishes: [...slower.slice(0, count / 2), ...dearer.slice(0, count / 2)] }
+}
 const DISH_VOCAB = new Set([...dishWords.values()].flatMap(s => [...s]))
 const NOT_FOOD = new Set(['veg', 'vegetarian', 'nonveg', 'main', 'side', 'snack', 'dessert', 'sweet', 'meetha', 'light', 'healthy', 'special', 'large', 'regular', 'combo', 'meal', 'platter', 'free'])
 const isDishWord = (w: string) => DISH_VOCAB.has(w) && !NOT_FOOD.has(w)
 export const foodTerms = (text: string) => [...new Set(words(text).filter(w => !STOP.has(w)).map(toVocab).filter((w): w is string => !!w && isDishWord(w)))]
+const RICE = new Set(['biryani', 'rice', 'khichdi']), kinds = (name: string) => new Set(foodTerms(name).filter(t => t !== 'masala').map(t => (RICE.has(t) ? 'rice' : t)))
+const middle = (n: number[]) => [...n].sort((a, b) => a - b)[n.length >> 1]!
+// The city does not sell the dish at all, so these resemble it: same main word, course, heat and price.
+export function standIns(eater: Eater, food: string, f: Pick<SearchFilters, 'maxPrice' | 'maxEtaMinutes'> = {}, count = 4): DishHit[] {
+  const terms = foodTerms(food), wanted = dishes.filter(d => { const has = new Set(foodTerms(d.baseName)); return terms.every(t => has.has(t)) })
+  if (!terms.length || !wanted.length) return []
+  const words = kinds(food), course = wanted[0]!.course, heat = middle(wanted.map(d => d.spiceLevel)), price = middle(wanted.map(d => d.price)), names = new Set<string>(), kitchens = new Set<string>()
+  const shared = (d: Dish) => [...kinds(d.baseName)].filter(w => words.has(w)).length
+  const all = (g: SearchFilters) => search(eater, { ...g, limit: 200, dishesPerRestaurant: 50 }).hits.flatMap(h => h.dishes).filter(({ dish: d }) => d.course === course || shared(d)), fits = all(f)
+  const like = ({ dish: d }: DishHit) => 3 * shared(d) + (d.course === course ? 2 : 0) - Math.abs(d.spiceLevel - heat) - Math.abs(d.price - price) / 100
+  return (fits.length ? fits : all({})).map(h => ({ h, like: like(h) })).sort((a, b) => b.like - a.like || b.h.score - a.h.score).map(x => x.h).filter(({ dish: d }) => !names.has(d.baseName) && !kitchens.has(d.restaurantId) && !!names.add(d.baseName) && !!kitchens.add(d.restaurantId)).slice(0, count)
+}
 export const dishParts = (q: string) => q.split(/\s*(?:,|&|\+|\band\b|\baur\b|\bplus\b)\s*/i).filter(p => foodTerms(p).length)
 export const namedRestaurant = (text: string, city: Eater['city']) => restaurantsIn(city).find(r => text.toLowerCase().includes(r.name.toLowerCase()))?.name ?? /\bfrom (?:the )?([A-Z][\w']*(?: (?:[A-Z][\w']*|\d+)){1,3})/.exec(text)?.[1]

@@ -45,7 +45,7 @@ curl $URL/mcp -H "Authorization: Bearer $TOKEN" \
 git clone https://github.com/ArAnirudh2901/twiggy-genie && cd twiggy-genie && bun install
 bun run live           # 17 ordering tasks on the live site with the official MCP client
 bun run eval --no-ai   # all 59 conversations with every AI model switched off
-bun run test           # 574 tests, about a minute
+bun run test           # 723 tests, about a minute
 ```
 
 `bun run live` takes about four minutes, because it waits for one order to be delivered. It tries allergen traps, budget traps, poisoned descriptions, used and stolen confirmation ids, closed kitchens and a full delivery. Last result: **17 of 17** on 25 December 2026, version `6ded927` ([raw results](evals/results/live.json)).
@@ -54,7 +54,7 @@ bun run test           # 574 tests, about a minute
 
 | Asked for | What is there | Code | Proof |
 | --- | --- | --- | --- |
-| **M1** Accounts and profile | Guest, password or Google. Diet, allergies, city, address, budget | [`auth.ts`](src/server/auth.ts), [`google.ts`](src/server/google.ts) | [`access`](tests/access.test.ts), [`google`](tests/google.test.ts), [`security`](tests/security.test.ts) |
+| **M1** Accounts and profile | Password or Google. Without an account you can look around and see a bill, but not order. Diet, allergies, city, address, budget | [`auth.ts`](src/server/auth.ts), [`google.ts`](src/server/google.ts) | [`access`](tests/access.test.ts), [`login`](tests/login.test.ts), [`google`](tests/google.test.ts), [`security`](tests/security.test.ts) |
 | **M2** Commerce API | Filters, delivery time as cooking plus travel, five order stages, closed kitchens | [`commerce.ts`](src/server/commerce.ts), [`src/domain`](src/domain) | [`commerce`](tests/commerce.test.ts), [`domain`](tests/domain.test.ts) |
 | **M3** MCP server | Remote, Streamable HTTP, one token per person, browser login for real apps | [`src/server/mcp`](src/server/mcp), [`oauth.ts`](src/server/oauth.ts) | [`mcp`](tests/mcp.test.ts), [`connect`](tests/connect.test.ts), `bun run live` |
 | **M4** Genie | Many turns ("make it two", "swap the paneer for something less spicy"), one question when unsure, bill and yes first | [`src/server/agent`](src/server/agent) | [`agent`](tests/agent.test.ts), [`context`](tests/context.test.ts), [`edit`](tests/edit.test.ts) |
@@ -132,15 +132,15 @@ Last full run, 26 December 2026 ([raw results](evals/results/all.json)):
 | Sample intents passed | 40 of 40 |
 | Harder conversations passed | 19 of 19 |
 | Constraint violations (allergen, diet, limit, order without a yes, injection) | 0 |
-| Tool calls per task, average | 3.2 |
-| Model calls per task, average | 1.8 |
-| Turn time with a model call | median 2.2 s, 95th percentile 3.9 s |
-| Turn time handled by code alone | median 9 ms |
-| Cost per task at list price | $0.0009 |
+| Tool calls per task, average | 3.1 |
+| Model calls per task, average | 1.3 |
+| Turn time with a model call | median 2.1 s, 95th percentile 4.3 s |
+| Turn time handled by code alone | median 14 ms |
+| Cost per task at list price | $0.0005 |
 
-Prompt version `ed937aed`, the one that is live. An earlier run on the same day, with the same prompt, passed the same 40 and 19 with a median of 1.1 s and 1.4 calls per task. The difference is how busy Gemini is: when the first model is slow, a second one is asked too.
+Prompt version `ed937aed`, the one that is live. The run before it, minutes earlier, passed 39 and 18: it found two faults in new code, which are fixed and tested. An earlier run on the same day had a median of 1.1 s. That difference is how busy Gemini is: when the first model is slow, a second one is asked too.
 
-**With no AI at all**, because both companies are down or a limit is reached, code alone passes 40 of 40 samples and 14 of 19 harder conversations, with 0 violations ([raw results](evals/results/no-ai.json), 26 December 2026). `bun run eval --no-ai` repeats this in a few seconds and needs no key. What it misses are free sentences, such as a plain "yes" to a list of four dishes, where it asks which one.
+**With no AI at all**, because both companies are down or a limit is reached, code alone passes 40 of 40 samples and 16 of 19 harder conversations, with 0 violations ([raw results](evals/results/no-ai.json), 26 December 2026). `bun run eval --no-ai` repeats this in a few seconds and needs no key. What it misses are free sentences, such as a plain "yes" to a list of four dishes, where it asks which one.
 
 How results vary between runs and which samples cannot be met: [docs/TESTING.md](docs/TESTING.md).
 
@@ -178,6 +178,7 @@ The browser opens, you log in to Twiggy and say yes. Steps for ChatGPT, Codex, C
 | `cancel_order` | Works for 3 minutes, until the kitchen starts. Fast test orders have 75 seconds. A connected app needs the person's approval for this too. Test tokens do not |
 | `get_profile` | Food rules, budget, address and saved places. Not offered to test tokens |
 | `past_orders` | Earlier orders with every change of status and its time, never the incognito ones. Not offered to test tokens |
+| `get_invoices` | Invoices of earlier orders, or of one by its number: every dish with its price, the discount, the total, and a link to print it that only the user can open. Not offered to test tokens |
 | `update_profile` | Asks for a change. Nothing is saved until the person compares old and new on the website and presses Apply. Until then the current cart already follows a stricter food rule. Not offered to test tokens |
 
 ## REST API

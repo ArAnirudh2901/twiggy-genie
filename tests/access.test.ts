@@ -27,7 +27,7 @@ const PUBLIC: Record<string, string> = {
 }
 describe('every way in', () => {
   test('is guarded, or is on the public list', () => {
-    for (const r of routes()) if (!(r in PUBLIC)) for (const line of readFileSync(join(APP, r, 'route.ts'), 'utf8').split('\n')) if (/^export const (GET|POST|PUT|PATCH|DELETE)\b/.test(line)) expect(`${r}: ${line}`).toMatch(/= signedIn[(<]/)
+    for (const r of routes()) if (!(r in PUBLIC)) for (const line of readFileSync(join(APP, r, 'route.ts'), 'utf8').split('\n')) if (/^export const (GET|POST|PUT|PATCH|DELETE)\b/.test(line)) expect(`${r}: ${line}`).toMatch(/= (?:signedIn|members)[(<]/)
     for (const r of Object.keys(PUBLIC)) expect(routes()).toContain(r)
   })
   test('refuses no login, a made-up login, an app token as a login and a login sent from another site', async () => {

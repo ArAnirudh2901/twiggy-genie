@@ -126,7 +126,7 @@ describe('any other agent', () => {
   test('every tool describes its input with words that all AI providers accept', async () => {
     const token = (await (await connect(await person('Words'))).redeem()).json.access_token, safe = new Set(['type', 'description', 'enum', 'properties', 'required', 'items', 'minimum', 'maximum', 'minLength', 'maxLength', 'minItems', 'maxItems', 'pattern', 'default', '$schema'])
     const { tools } = JSON.parse(/^data: (.*)$/m.exec((await mcp(token, 'tools/list')).text)?.[1] ?? 'null').result, odd: string[] = [], walk = (o: any, at: string) => { for (const [k, v] of Object.entries(o)) { if (!safe.has(k)) odd.push(`${at}.${k}`); if (k === 'type' && typeof v !== 'string') odd.push(`${at}.type`); if (k === 'properties') for (const [n, x] of Object.entries(v as object)) walk(x, `${at}.${n}`); if (k === 'items') walk(v, `${at}[]`) } }
-    expect(tools.length).toBe(11); for (const t of tools) walk(t.inputSchema, t.name); expect(odd).toEqual([])
+    expect(tools.length).toBe(12); for (const t of tools) walk(t.inputSchema, t.name); expect(odd).toEqual([])
   })
   test('the OpenAPI file lists real calls', async () => {
     const doc = (await call({ path: 'openapi.json', key: null })).json as typeof openapi; expect(doc.openapi).toBe('3.1.0'); expect(JSON.stringify(doc)).not.toContain('undefined')

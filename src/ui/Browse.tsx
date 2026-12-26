@@ -59,7 +59,7 @@ export function Browse({ me, menuKey, onPlan, onOrder, onAdd, onAgain, onTaste, 
           </div>
         </div>
         {!narrowed && !me.chat.incognito && past.length > 0 && <section className="again" aria-label="Order again"><h2>Order again</h2><ul>{past.map(o => <li key={o.order_id}><button disabled={busy === o.order_id} onClick={() => void again(o.order_id)}><Katori name={o.items[0]!.name} size={46} /><span><b>{o.items.map(i => `${i.quantity > 1 ? `${i.quantity} × ` : ''}${dishName(i.name)}`).join(', ')}</b><small>{o.restaurant.name}, {rupees(o.total)} last time</small></span></button></li>)}</ul></section>}
-        {!narrowed && !me.chat.incognito && <Week me={me} onPlan={onPlan} onAdd={onOrder} />}
+        {!narrowed && !!me.user.email && !me.chat.incognito && <Week me={me} onPlan={onPlan} onAdd={onOrder} />}
         <p className="sr" role="status">{note || (menu ? `${list.length} kitchens` : '')}</p>
         {error ? <div className="none"><p className="error" role="alert">{error}</p><button className="btn quiet" onClick={load}>Try again</button></div> : !menu ? <Thinking label="Checking kitchens" />
           : !list.length ? <div className="none">{kind === 'pure_veg' && !menu.pure_veg || !menu.kitchens.length

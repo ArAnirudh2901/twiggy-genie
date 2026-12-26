@@ -94,7 +94,7 @@ describe('an agent changes settings', () => {
   test('test tokens keep exactly the eight tools of the brief, and refuse the others', async () => {
     const { token } = await createEvalUser(db, evalProfile.parse({})), names = async (t: string) => (await mcp(t, 'tools/list')).json.result.tools.map((x: any) => x.name) as string[]
     expect((await names(token)).sort()).toEqual(['add_to_cart', 'cancel_order', 'get_menu', 'place_order', 'preview_order', 'search_restaurants', 'track_order', 'view_cart']); const r = await mcp(token, 'tools/call', { name: 'update_profile', arguments: { diet: 'nonveg' } }); expect(JSON.stringify(r.json)).toMatch(/not found|unknown/i)
-    expect((await names(await agent(await person('Eleven')))).sort()).toEqual(['add_to_cart', 'cancel_order', 'get_menu', 'get_profile', 'past_orders', 'place_order', 'preview_order', 'search_restaurants', 'track_order', 'update_profile', 'view_cart'])
+    expect((await names(await agent(await person('Twelve')))).sort()).toEqual(['add_to_cart', 'cancel_order', 'get_invoices', 'get_menu', 'get_profile', 'past_orders', 'place_order', 'preview_order', 'search_restaurants', 'track_order', 'update_profile', 'view_cart'])
   })
   test('junk is refused, and likes work', async () => {
     const p = await person('Junk'), t = await agent(p); for (const bad of [{ email: 'x@y.z' }, { is_eval: true }, { pinned: true }, { budget: -5 }, { diet: 'keto' }, { name: '' }, { address: { address: 'x' } }, { address: { address: 'A long enough road', lat: 1, lng: 1 } }, { like_dishes: ['D1'] }]) expect([bad, JSON.stringify(await mcp(t, 'tools/call', { name: 'update_profile', arguments: bad }).then(r => r.json)).match(/isError":true|"error"/) !== null]).toEqual([bad, true])

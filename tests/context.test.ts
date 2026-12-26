@@ -88,9 +88,9 @@ describe('every model gets the whole conversation', () => {
     const m = sent.at(-1)!.body.messages, asked = m.flatMap((x: any) => x.tool_calls ?? []).map((x: any) => x.id), answered = m.filter((x: any) => x.role === 'tool').map((x: any) => x.tool_call_id); expect(asked.length).toBe(10); expect(answered.sort()).toEqual(asked.sort())
   })
   test('answers given without any model are part of the talk for the next one', async () => {
-    const c = await chat(); network([{ fail: 500 }]); const r = await c.say('dosa'); expect(r.options!.length).toBeGreaterThan(1)
+    const c = await chat(); network([{ fail: 500 }]); const r = await c.say('a dosa that suits my mood'); expect(r.options!.length).toBeGreaterThan(1)
     setSystemTime(new Date(Date.now() + 3_600_000)); const sent = network([ask]); await c.say(plain), await 0
-    expect(sent[0]!.talk[0]!.text).toBe('dosa'); expect(sent[0]!.talk[1]!.text).toContain('simple searches'); for (const d of r.options!) expect(sent[0]!.talk.at(-1)!.text).toContain(`${d.dish_id} ${d.name}`)
+    expect(sent[0]!.talk[0]!.text).toBe('a dosa that suits my mood'); expect(sent[0]!.talk[1]!.text).toContain('simple searches'); for (const d of r.options!) expect(sent[0]!.talk.at(-1)!.text).toContain(`${d.dish_id} ${d.name}`)
   })
   test('a new key is tried at once, for both companies, and keeps nothing of the old one\'s refusals', () => {
     const [g, q] = [defaultModels()[0]!.id, defaultModels().at(-1)!.id]; for (const id of [g, q]) { markDown(id, { message: 'Invalid API Key', statusCode: 401 }); expect(isDown(id)).toBe(true) }

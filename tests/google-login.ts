@@ -12,8 +12,8 @@ globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
 
 export interface Who { sub: string; email: string; name: string }
 export const who = (name: string): Who => ({ sub: `g-${randomUUID()}`, email: `${name}-${randomUUID().slice(0, 8)}@gmail.com`.toLowerCase(), name })
-export async function start(key: Key, o: { cookie?: string; keep?: boolean; request?: string } = {}) {
-  const r = await call({ path: 'api/auth/google/start', method: 'POST', key, cookie: o.cookie, body: { keep: o.keep, request: o.request } }), q = new URL(r.json.url).searchParams
+export async function start(key: Key, o: { cookie?: string; request?: string } = {}) {
+  const r = await call({ path: 'api/auth/google/start', method: 'POST', key, cookie: o.cookie, body: { request: o.request } }), q = new URL(r.json.url).searchParams
   return { state: q.get('state')!, nonce: q.get('nonce')!, cookies: jar.size }
 }
 export async function appWaiting() {

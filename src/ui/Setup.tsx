@@ -8,7 +8,7 @@ import { whereAmI } from './Spot'
 
 export type Mode = 'guest' | 'google' | 'signup' | 'login' | 'keep' | 'edit'
 const TITLE = { guest: 'What should Genie know about you?', google: 'What should Genie know about you?', signup: 'Sign up', login: 'Log in' }
-const ACTION: Record<Mode, string> = { guest: 'Start ordering', google: 'Start ordering', signup: 'Sign up', login: 'Log in', keep: 'Sign up', edit: 'Save changes' }
+const ACTION: Record<Mode, string> = { guest: 'Look around', google: 'Start ordering', signup: 'Sign up', login: 'Log in', keep: 'Sign up', edit: 'Save changes' }
 const DIET_MARK: Record<string, string> = { veg: 'veg', jain: 'veg', eggetarian: 'egg', nonveg: 'nonveg' }
 const Field = ({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) => <label className="field"><span>{label}</span>{children}{hint && <small>{hint}</small>}</label>
 export function Password({ label, name = 'password', fresh = false, google = false }: { label: string; name?: string; fresh?: boolean; google?: boolean }) {
@@ -68,12 +68,12 @@ export function Setup({ mode, me, bare = false, google = false, problem = '', re
   }
   return (
     <form className="setup" onSubmit={submit}>
-      {mode !== 'edit' && mode !== 'keep' && !me && !bare && <div className="setup-head"><Mark size={52} /><h1>{TITLE[mode]}</h1>{mode === 'google' && <p>Google knows your name and email, but not what you eat. This is the last step.</p>}{(mode === 'guest' || mode === 'google') && <p>Genie follows these on every order. You can change them later.</p>}</div>}
-      {mode === 'keep' && <p>Your chats, orders and tiffin stay as they are, and you can log in on any device.</p>}
-      {me && mode === 'login' && <p className="warn">The chats and orders you made as a guest stay behind when you log in. To keep them, sign up instead.</p>}
-      {others.length > 0 && <p className="switch">{others.map(m => <button key={m} type="button" onClick={() => onMode?.(m)}>{m === 'login' ? 'Log in' : m === 'guest' ? 'Order as a guest' : 'Sign up'}</button>)}</p>}
+      {mode !== 'edit' && mode !== 'keep' && !me && !bare && <div className="setup-head"><Mark size={52} /><h1>{TITLE[mode]}</h1>{mode === 'google' && <p>Google knows your name and email, but not what you eat. This is the last step.</p>}{mode === 'google' && <p>Genie follows these on every order. You can change them later.</p>}{mode === 'guest' && <p>Without an account you can browse, ask Genie and see the full bill. To place an order, sign up or log in.</p>}</div>}
+      {mode === 'keep' && <p>This chat and its tiffin stay with you, and you can log in on any device.</p>}
+      {me && mode === 'login' && <p>This chat and its tiffin come with you. The food rules and address of your account then apply.</p>}
+      {others.length > 0 && <p className="switch">{others.map(m => <button key={m} type="button" onClick={() => onMode?.(m)}>{m === 'login' ? 'Log in' : m === 'guest' ? 'Look around first' : 'Sign up'}</button>)}</p>}
       {google && invited && <p className="warn">A friend invited you. Continue with Google, because an invitation counts only for a Google account.</p>}
-      {google && byEmail && <><button type="button" className="google" disabled={busy} onClick={() => { setBusy(true); setError(''); void toGoogle({ keep: mode === 'keep', request }).catch(x => { setError((x as Error).message); setBusy(false) }) }}><GoogleMark />Continue with Google</button>{error && problem === error && <p className="error" role="alert">{error}</p>}<p className="or">or use your email</p></>}
+      {google && byEmail && <><button type="button" className="google" disabled={busy} onClick={() => { setBusy(true); setError(''); void toGoogle({ request }).catch(x => { setError((x as Error).message); setBusy(false) }) }}><GoogleMark />Continue with Google</button>{error && problem === error && <p className="error" role="alert">{error}</p>}<p className="or">or use your email</p></>}
       {rules && <FoodRulesFields diet={u?.diet} allergens={u?.allergens} />}
       {rules && <fieldset className="field"><legend>Which kitchens are fine?</legend><div className="picks">{KITCHEN_CHOICES.map(([k, label]) => <label key={k} className="pick"><input type="radio" name="kitchen" value={k} defaultChecked={k === (u?.kitchen ?? 'any')} /><span>{label}</span></label>)}</div><small>Judged from each kitchen’s whole menu. Very few cook no meat, and some cities have none.</small></fieldset>}
       {rules && <div className={places ? 'pair' : ''}>{places && <Field label="City" hint={cityNote}><select name="city" value={city ?? CITIES[0]} onChange={e => { setCity(e.target.value as City); setCityNote('') }}>{CITIES.map(c => <option key={c}>{c}</option>)}</select></Field>}<Field label="Usual budget (₹)" hint="Optional. Genie asks twice above it."><input name="budget" type="number" inputMode="numeric" min={1} max={100000} defaultValue={u?.budget ?? ''} /></Field></div>}

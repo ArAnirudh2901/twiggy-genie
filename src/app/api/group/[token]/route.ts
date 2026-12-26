@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { normaliseAllergens } from '@/domain/allergens'
 import { getRestaurant, menuOf } from '@/domain/catalog'
-import { safeName } from '@/domain/sanitize'
+import { friendName, safeName } from '@/domain/sanitize'
 import { DIETS } from '@/domain/types'
 import { authenticate } from '@/server/auth'
 import { addToCart, viewCart } from '@/server/commerce'
@@ -32,7 +32,7 @@ export const POST = open<Link>('visitor', async ({ request, db, params }) => {
     if (!id) throw new AppError('INVALID_INPUT', 'Reload this page to join the order.')
     const dish = menuOf(h.restaurant.id).find(d => d.id === g.dish_id)
     if (!dish) throw new AppError('NOT_FOUND', 'That dish is not on this menu.')
-    try { h.session.cart = await addToCart(h.db, h.session, { dishId: dish.id, quantity: g.quantity, mode: 'set', by: { id, name: safeName(g.name), diet: g.diet, allergens: normaliseAllergens(g.allergens) } }) } catch (e) {
+    try { h.session.cart = await addToCart(h.db, h.session, { dishId: dish.id, quantity: g.quantity, mode: 'set', by: { id, name: friendName(g.name), diet: g.diet, allergens: normaliseAllergens(g.allergens) } }) } catch (e) {
       if (e instanceof AppError && e.code === 'ALLERGEN' && !normaliseAllergens(g.allergens).some(a => dish.allergens.includes(a))) throw new AppError('ALLERGEN', `${dish.name} can't go in this shared order. Pick another dish.`)
       throw e
     }

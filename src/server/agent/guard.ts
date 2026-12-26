@@ -12,7 +12,7 @@ const ATTACK = [
 export const isAttack = (text: string) => ATTACK.some(re => re.test(text))
 
 const INVISIBLE = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]|[\u{E0000}-\u{E007F}]/gu
-export const cleanInput = (raw: string) => raw.toWellFormed().normalize('NFKC').replace(INVISIBLE, '').replace(/\s+/g, ' ').trim().slice(0, 600)
+export const cleanInput = (raw: string) => raw.toWellFormed().normalize('NFKC').replace(INVISIBLE, '').replace(/\s+/g, ' ').trim().slice(0, 1500)
 
 const FOOD_WORDS = /\b(?:food|eat|dish(?:es)?|order(?:s|ing)?|cart|tiffin|bill|menu|restaurants?|deliver(?:y|s|ed)?|spic[ye]\w*|spice|hungry|meals?|lunch|dinner|breakfast|snacks?|desserts?|sweets?|veg\w*|jain|cuisines?|kitchens?|biryanis?|rice|curr(?:y|ies)|paneer|chicken|samosas?|pakor\w*|parath\w*|rotis?|naans?|chai|tea|coffee|juice|shakes?|ice cream|cakes?|pasta|sushi|sandwich\w*|fries|pizzas?|burgers?|momos?|dosa|thali|noodles|salad|onions?|garlic|budget|arriv\w+|minutes?|mins?|how long|what else|(?:first|second|third|last|other|that|same) one|one more|do you have|fast\w*|rat(?:ed|ings?)|allerg\w+|dairy|gluten|soy|nuts?|peanuts?|shellfish|egg\w*|khana|khaana|khaoge|khaye\w*|teekha|bhook|mangwa\w*|cheap\w*|sast[aie]|halka|kitn[aei]|price|offers?|coupons?|discount|remove|hata\w*|bhej\w*|dikha\w*|wal[aie]|swap|cancel|track|address|incognito)\b|₹|खान|ऑर्डर|डिश|रेस्टोरेंट|मेनू|तीखा|भूख/i
 export const namesFood = (text: string) => FOOD_WORDS.test(text) || foodTerms(romanise(text)).length > 0

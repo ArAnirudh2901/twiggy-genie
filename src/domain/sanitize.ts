@@ -25,3 +25,5 @@ export const safeName = (raw: string, fallback = 'Guest') => {
   const s = sanitiseMerchantText(raw, 80).text.replace(/[^\p{L}\p{M}\p{N} .'-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 24)
   return s || fallback
 }
+// A friend types this name, and the host's own AI app reads it with the cart. Two words of letters leave no room for an instruction.
+export const friendName = (raw: string) => safeName(raw).match(/\p{L}[\p{L}\p{M}.'-]*/gu)?.slice(0, 2).join(' ') ?? 'Guest'

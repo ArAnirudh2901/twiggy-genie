@@ -14,7 +14,7 @@ const failed = () => new AppError('BAD_LOGIN', 'Google login did not work. Try a
 const random = () => randomBytes(32).toString('base64url')
 
 export const HOLD_SECONDS = 1200
-const ticket = z.object({ nonce: z.string(), verifier: z.string(), keep: z.boolean(), key: z.string(), request: z.string().nullable() })
+const ticket = z.object({ nonce: z.string(), verifier: z.string(), key: z.string(), request: z.string().nullable() })
 const pending = z.object({ sub: z.string(), email: z.string(), name: z.string(), owned: z.boolean(), key: z.string() })
 const KINDS = { ticket, pending }
 type Held<K extends keyof typeof KINDS> = z.infer<(typeof KINDS)[K]>
@@ -34,8 +34,8 @@ export function unseal<K extends keyof typeof KINDS>(kind: K, text: string | nul
   return until > now ? (KINDS[kind].parse(value) as Held<K>) : null
 }
 
-export function askGoogle(origin: string, { keep, key, request }: Pick<Ticket, 'keep' | 'key' | 'request'>): string {
-  const t = { nonce: random(), verifier: random(), keep, key, request }
+export function askGoogle(origin: string, { key, request }: Pick<Ticket, 'key' | 'request'>): string {
+  const t = { nonce: random(), verifier: random(), key, request }
   const q = new URLSearchParams({ client_id: keys().id, redirect_uri: origin + CALLBACK, response_type: 'code', scope: 'openid email profile', state: seal('ticket', t), nonce: t.nonce, code_challenge: createHash('sha256').update(t.verifier).digest('base64url'), code_challenge_method: 'S256', prompt: 'select_account' })
   return `${AUTH}?${q}`
 }

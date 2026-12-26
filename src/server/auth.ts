@@ -52,6 +52,10 @@ const placed = (p: Parameters<typeof place>[0]) => {
 }
 const rulesOf = (p: Omit<z.infer<typeof evalProfile>, 'name'>) => ({ diet: p.diet, allergens: p.allergens, city: p.city, budget: p.budget, kitchen: p.kitchen, ...placed(p) })
 
+const VISIT_MS = DAY / 2
+export const isGuest = (u: Pick<User, 'email' | 'isEval'>) => !u.email && !u.isEval
+export function assertMember(u: Pick<User, 'email' | 'isEval'>) { if (isGuest(u)) throw new AppError('LOGIN_NEEDED', 'Log in or sign up first. Orders, invoices and saved chats belong to an account.') }
+
 export function newToken(userId: string, kind: TokenKind, now = new Date(), cartId?: string) {
   const token = `twg_${kind}_${randomBytes(32).toString('base64url')}`
   return { token, row: { hash: hashToken(token), userId, kind, cartId, expiresAt: new Date(now.getTime() + LIFETIME[kind]) } }
@@ -62,8 +66,9 @@ export async function issueToken(db: Db, userId: string, kind: TokenKind, now?: 
   return token
 }
 const orTaken = (e: unknown) => (isTaken(e, 'users_email_unique') || isTaken(e, 'users_google_id_unique') ? new AppError('EMAIL_TAKEN', 'That email already has an account. Log in instead.') : e)
-async function createUser(db: Db, values: typeof users.$inferInsert, kind: TokenKind) {
+async function createUser(db: Db, values: typeof users.$inferInsert, kind: TokenKind, lastsMs?: number) {
   const userId = randomUUID(), { token, row } = newToken(userId, kind)
+  if (lastsMs) row.expiresAt = new Date(Date.now() + lastsMs)
   try {
     await atomic(db, (tx, last) => last(tx.insert(users).values({ ...values, id: userId }), tx.insert(carts).values({ userId, main: true }), tx.insert(tokens).values(row)))
   } catch (e) { throw orTaken(e) }
@@ -88,12 +93,11 @@ export async function keepGuest(db: Db, userId: string, { password, email, name 
   return claimGuest(db, userId, { email, name, passwordHash: await hashPassword(password) })
 }
 export const signUpGoogle = (db: Db, g: GoogleUser, p: z.infer<typeof evalProfile>) => createUser(db, { email: g.email, name: g.name, googleId: g.sub, ...rulesOf(p) }, 'session')
-export type GoogleOutcome = { token: string; how: 'back' | 'linked' | 'kept' } | { how: 'new' }
+export type GoogleOutcome = { userId: string; token: string; how: 'back' | 'linked' | 'kept' } | { how: 'new' }
 // Nobody proved they own the address of a password account. Joining it to Google ends its password and logins, or a stranger could sign up with your email first and keep a way in.
-export async function enterGoogle(db: Db, g: GoogleUser, guest: User | null, keep: boolean): Promise<GoogleOutcome> {
+export async function enterGoogle(db: Db, g: GoogleUser, guest: User | null): Promise<GoogleOutcome> {
   const found = await db.select({ id: users.id, googleId: users.googleId }).from(users).where(or(eq(users.googleId, g.sub), eq(users.email, g.email))), mine = found.find(u => u.googleId === g.sub), old = found[0]
-  if (old && guest && keep) throw new AppError('EMAIL_TAKEN', 'That Google account already has a Twiggy account.')
-  if (mine) return { token: await issueToken(db, mine.id, 'session'), how: 'back' }
+  if (mine) return { userId: mine.id, token: await issueToken(db, mine.id, 'session'), how: 'back' }
   if (old) {
     if (old.googleId || !g.owned) throw new AppError('EMAIL_TAKEN', 'That email already has an account.')
     const { token, row } = newToken(old.id, 'session')
@@ -102,13 +106,13 @@ export async function enterGoogle(db: Db, g: GoogleUser, guest: User | null, kee
       if (!joined) throw new AppError('EMAIL_TAKEN', 'That email already has an account.')
       await last(tx.delete(tokens).where(eq(tokens.userId, old.id)), tx.delete(oauthGrants).where(eq(oauthGrants.userId, old.id)), tx.insert(tokens).values(row))
     })
-    return { token, how: 'linked' }
+    return { userId: old.id, token, how: 'linked' }
   }
   if (!guest) return { how: 'new' }
-  return { token: (await claimGuest(db, guest.id, { email: g.email, name: g.name, googleId: g.sub })).token, how: 'kept' }
+  return { ...(await claimGuest(db, guest.id, { email: g.email, name: g.name, googleId: g.sub })), how: 'kept' }
 }
 export const createEvalUser = (db: Db, p: z.infer<typeof evalProfile>) => createUser(db, { name: 'Eval user', isEval: true, ...rulesOf(p) }, 'eval')
-export const createGuest = (db: Db, p: z.infer<typeof evalProfile>) => createUser(db, { name: 'Guest', ...rulesOf(p) }, 'session')
+export const createGuest = (db: Db, p: z.infer<typeof evalProfile>) => createUser(db, { name: 'Guest', ...rulesOf(p) }, 'session', VISIT_MS)
 export async function logIn(db: Db, input: z.infer<typeof logInInput>) {
   const [u] = await db.select({ id: users.id, hash: users.passwordHash }).from(users).where(eq(users.email, input.email))
   const ok = await checkPassword(input.password, u?.hash ?? DECOY)

@@ -19,6 +19,8 @@ const DEVANAGARI: [string, string][] = [['ठीक है', 'theek hai'], ['क
 export const respell = (t: string) => t.replace(/\b[bw]ada (?=pa[vou]\b)/gi, 'vada ')
 export const romanise = (t: string) => respell((/[\u0900-\u097F]/.test(t) ? DEVANAGARI.reduce((s, [d, l]) => s.replace(new RegExp(`(?<![\\u0900-\\u097F])${d}(?![\\u0900-\\u097F])`, 'g'), l), t.replace(/[०-९]/g, c => String(c.charCodeAt(0) - 0x966)).normalize('NFC')) : t))
 
+export const isUnfinished = (t: string) => /(?:\b(?:and|aur|plus|with|or|ya|phir|then)|,)[\s.…,]*$/i.test(t)
+
 export function readUtterance(raw: string): Utterance {
   const text = romanise(raw).normalize('NFKC').toLowerCase().replace(/[’`]/g, "'").slice(0, 2000)
   const out: Utterance = { avoidAllergens: [], affirm: false, deny: false, perItem: /\b(?:each|per (?:plate|person|head|dish|item)|a plate|apiece)\b/.test(text), hinglish: isHinglish(text) }
@@ -45,6 +47,7 @@ export function readUtterance(raw: string): Utterance {
   if (/\bjain\b/.test(text)) out.diet = 'jain'
   else if (/\beggetarian\b/.test(text)) out.diet = 'eggetarian'
   else if (/\b(?:vegan|shakahari|(?:pure|only|strictly|shudh) veg(?:etarian)?|veg(?:etarian)? only|(?:i am|i'm|im|we are|we're|main|hum)(?: a| pure| strictly)? veg(?:etarian)?|a?\s?vegetarian)\b/.test(text) && !/\bnon[- ]?veg|not (?:a )?veg/.test(text)) out.diet = 'veg'
+  else if (/\bveg (?:food|khana|meals?|dish(?:es)?|options?)\b/.test(text) && !/\bnon[- ]?veg|not veg|chicken|mutton|fish|prawn/.test(text)) out.diet = 'veg'
 
   const PLACE = '(?:restaurants?|hotels?|kitchens?|places?|outlets?|bhojnalaya)'
   if (/\bany (?:kitchen|restaurant)\b/.test(text)) out.kitchen = 'any'

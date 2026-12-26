@@ -1,12 +1,16 @@
 import { lookupAllergen, normaliseAllergens } from '@/domain/allergens'
+import { restaurantsIn } from '@/domain/catalog'
 import { dishParts, foodTerms, namedRestaurant, search, type SearchFilters } from '@/domain/search'
 import { CUISINES, type Diet, type Eater } from '@/domain/types'
 import type { ChangeInput } from '../profile'
 import { romanise, type Utterance } from '@/domain/utterance'
 
-export type Quick = { kind: 'track' } | { kind: 'cancel' } | { kind: 'cart' } | { kind: 'clear' } | { kind: 'usual'; at?: string } | { kind: 'quantity'; n: number } | { kind: 'pick'; index: number; n?: number } | { kind: 'vague' }
+export type Quick = { kind: 'track' } | { kind: 'cancel' } | { kind: 'cart' } | { kind: 'clear' } | { kind: 'usual'; at?: string } | { kind: 'quantity'; n: number } | { kind: 'pick'; index: number; n?: number } | { kind: 'vague' } | { kind: 'last'; again: boolean }
 const TRACK = /^(?:please )?(?:track(?: (?:my|the))?(?: order)?|where(?:'s| is) (?:my|the) (?:order|food)|(?:my )?order status|status(?: of (?:my|the) order)?|(?:mera )?(?:order|khana) kahan (?:hai|pahuncha)|kitna time lagega)[?.! ]*$/i
-const CANCEL = /^(?:please |i want to |can you )?cancel (?:my |the |this |last )?(?:latest |last )?order(?: please)?[?.! ]*$|^order cancel (?:karo|kar do|kardo)[.! ]*$/i
+const MINE = String.raw`\b(?:my|the|mera|meri|mere)\s+(?:(?:last|latest|previous|recent|current|other|pichh?l[aei]|food|dinner|lunch)\s+)?(?:orders?|food|khana|delivery|parcel)\b`, ASKS = String.raw`\b(?:how (?:long|far|much (?:more |longer )?(?:time|longer))|when|where|kab|kahan|kidhar|kitn[aei] (?:time|der|samay))\b`
+const WAITING = new RegExp(`${ASKS}.{0,40}${MINE}|${MINE}.{0,30}(?:${ASKS}|\\b(?:on (?:the|its) way|here yet|arrived|coming|late|aaya|aayega|pahunch\\w*)\\b)`, 'i')
+const LAST = /\b(?:my|the|that|same|mera|meri|repeat|re-?order)\b.{0,12}\b(?:last|previous|earlier|recent|pichh?l[aei])\s+(?:order|meal|food|khana|dinner|lunch|time)\b|\bre-?order\b|\b(?:same|order) (?:thing |order |food )?again\b/i, AGAIN = /\b(?:again|repeat|re-?order|same|dobara|phir se)\b/i
+const CANCEL = /^(?:please |i want to |can you )?cancel (?:my |the |this |last |previous )?(?:latest |last |previous )?order(?: please)?[?.! ]*$|^order cancel (?:karo|kar do|kardo)[.! ]*$/i
 const CART = /^(?:show|view|see|open|what(?:'s| is) in)(?: me)? (?:my |the )?(?:cart|order so far)[?.! ]*$|^(?:my )?cart(?: dikhao)?[?.! ]*$/i
 const CLEAR = /^(?:empty|clear|reset) (?:my |the )?cart[.! ]*$|^start over[.! ]*$|^cart (?:khaali|khali) (?:karo|kar do)[.! ]*$/i
 const USUAL = /\b(?:my|the) usual\b(?:.*?\bfrom ([\w' ]{2,40}))?|\bsame as last time\b|\bhamesha wala\b/i
@@ -14,7 +18,7 @@ const QUANTITY = /^(?:please |ok |okay |actually )*(?:make (?:it|that|them)|chan
 const VAGUE = /^(?:(?:hi+|hello|hey|namaste|yo)(?: genie)?|help|i(?:'m| am) (?:so |very |really )?hungry|(?:please )?(?:(?:can you |could you )?(?:get|order|give|find|suggest|recommend|bring|i want|i need|want)(?: me)? )?(?:something|anything|some food|food|a meal|kuch)(?: (?:really|very|nice|good|tasty|yummy|great|delicious|to eat|for me|accha|acha|badhiya|khana|khilao|special|new|different))*|surprise me|(?:mujhe |bahut )*bhook lagi(?: hai)?|kya khau?n?)(?: please)?[.!? ]*$/i
 
 const ORDINAL: Record<string, number> = { first: 0, '1st': 0, pehla: 0, pehli: 0, pehle: 0, second: 1, '2nd': 1, doosra: 1, dusra: 1, doosri: 1, dusri: 1, third: 2, '3rd': 2, teesra: 2, tisra: 2, fourth: 3, '4th': 3, last: -1 }
-const COUNT: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, ek: 1, do: 2, teen: 3 }
+export const COUNT: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, ek: 1, do: 2, teen: 3, char: 4, chaar: 4, paanch: 5, panch: 5, chhe: 6, saat: 7, aath: 8, das: 10 }
 const PICK = new RegExp(`^(?:(?:ok|okay|please|yes|haan|i'?ll take|i'?ll have|i want|give me|get me|add|order)[ ,]+)*(?:(\\d{1,2}|${Object.keys(COUNT).join('|')}) (?:x |of |plates? of )?)?(?:the )?(${Object.keys(ORDINAL).join('|')})(?: (?:one|option|dish|wala|wali|vala))?(?:[ ,]+(?:please|thanks|de do|dedo|chahiye))?[.! ]*$`, 'i')
 
 const HOW_MANY = new RegExp(`^\\W*(?:(?:please|ok|okay|yes|haan|bhai|hai|ai|aai|arre?|yaar|hi|hey|genie|can|could|you|i|we|want|need|would|like|to|order|get|give|bring|send|add|also|me|us|have|mujhe|humko)[ ,]+)*(\\d{1,3}|${Object.keys(COUNT).join('|')})(?: ?x)? +(?:plates? +(?:of +)?)?(\\p{L}+)`, 'iu')
@@ -24,12 +28,14 @@ export function howMany(text: string): number | undefined {
   const n = COUNT[m[1]!.toLowerCase()] ?? Number(m[1]); return n >= 1 ? n : undefined
 }
 export function quickIntent(text: string, u: Utterance): Quick | null {
-  if (TRACK.test(text)) return { kind: 'track' }
   if (CANCEL.test(text)) return { kind: 'cancel' }
+  const dish = foodTerms(text).length > 0
+  if (TRACK.test(text) || (!dish && WAITING.test(text))) return { kind: 'track' }
   if (CART.test(text)) return { kind: 'cart' }
   if (CLEAR.test(text)) return { kind: 'clear' }
   const usual = USUAL.exec(text)
   if (usual) return { kind: 'usual', at: usual[1]?.trim() }
+  if (!dish && LAST.test(text) && !/\bcancel/i.test(text)) return { kind: 'last', again: AGAIN.test(text) }
   if (QUANTITY.test(text) && u.quantity && u.quantity <= 20 && !u.maxTotal) return { kind: 'quantity', n: u.quantity }
   const pick = PICK.exec(text)
   if (pick) return { kind: 'pick', index: ORDINAL[pick[2]!.toLowerCase()]!, n: pick[1] ? (COUNT[pick[1].toLowerCase()] ?? Number(pick[1])) : undefined }
@@ -57,6 +63,18 @@ export function settingsIn(text: string, u: Utterance): ChangeInput | null {
   }
   if (DIET.test(text)) { const said = EATS.find(([, r]) => r.test(text))?.[0] ?? u.diet; if (said) out.diet = said; if (/\bvegan\b/i.test(text)) out.add_allergies = ['dairy', 'egg']; if (u.kitchen) out.kitchen = u.kitchen }
   return Object.keys(out).length ? out : null
+}
+const PAPER = /\b(?:invoices?|receipts?|bills)\b|\b(?:last|latest|previous|past|old|earlier|puran[aei]|pichh?l[aei])\s+(?:order(?:'?s)?\s+(?:k[aei]\s+)?)?bill\b|\border history\b|\b(?:past|previous|old|earlier|purane|pichh?le) orders\b|\bhow much did i (?:pay|spend)\b|\bwhat did i (?:order|pay)\b/i
+const NOT_PAPER = /\b(?:again|repeat|re-?order|same|dobara|phir|cancel|track|split)\b/i, ORDER_ID = /\bTW[A-HJ-NP-Z2-9]{8}\b/i
+const MANY = new RegExp(`\\b(?:(\\d{1,2}|${Object.keys(COUNT).join('|')})\\s+(?:[a-z]+\\s+)?)?(?:invoices|receipts|bills|orders|order history)\\b`, 'i')
+export function invoicesIn(text: string, city: Eater['city']): { from?: string; args: { order_id?: string; restaurant_id?: string; limit: number } } | null {
+  const id = ORDER_ID.exec(text)?.[0].toUpperCase()
+  if (NOT_PAPER.test(text) || !(PAPER.test(text) || (id && /\bbill\b/i.test(text)))) return null
+  if (id) return { args: { order_id: id, limit: 1 } }
+  const from = namedRestaurant(text, city), rest = from ? text.toLowerCase().replace(from.toLowerCase(), ' ') : text
+  if (foodTerms(rest).length) return null
+  const many = MANY.exec(rest), said = many?.[1]?.toLowerCase(), limit = many ? Math.min(12, Math.max(1, said ? (COUNT[said] ?? Number(said)) : 5)) : 1
+  return { from, args: { ...(from ? { restaurant_id: restaurantsIn(city).find(r => r.name === from)?.id ?? 'none' } : {}), limit } }
 }
 export function guessSearch(text: string, u: Utterance, city: Eater['city'], hasCart: boolean): Record<string, unknown> | null {
   const t = romanise(text).toLowerCase(), restaurant = namedRestaurant(text, city), args: Record<string, unknown> = {}
@@ -90,9 +108,11 @@ export const indiaHour = (now: Date) => Number(new Intl.DateTimeFormat('en-GB', 
 const slotAt = (now: Date) => { const h = indiaHour(now); return h < 5 ? SLOTS.at(-1)! : SLOTS.findLast(s => h >= s[0])! }
 export const partOfDay = (now: Date) => slotAt(now)[1]
 function shuffle<T>(list: readonly T[], random: () => number): T[] { const a = [...list]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [a[i], a[j]] = [a[j]!, a[i]!] } return a }
-export function ideas(eater: Eater, now: Date, random: () => number = Math.random): { part: string; chips: string[] } {
-  const slot = slotAt(now), themes = slot[2].map(([label, f]) => ({ label, r: search(eater, { ...f, limit: 10 }) })).filter(t => t.r.hits.length && t.r.exactMatch)
+export function ideas(eater: Eater, now: Date, random: () => number = Math.random, within: Pick<SearchFilters, 'maxPrice' | 'maxEtaMinutes'> = {}): { part: string; chips: string[] } {
+  const least = (a?: number, b?: number) => (a && b ? Math.min(a, b) : (a ?? b))
+  const slot = slotAt(now), themes = slot[2].map(([label, f]) => ({ label, r: search(eater, { ...f, maxPrice: least(f.maxPrice, within.maxPrice), maxEtaMinutes: least(f.maxEtaMinutes, within.maxEtaMinutes), limit: 10 }) })).filter(t => t.r.hits.length && t.r.exactMatch)
   const dishes = [...new Map(shuffle(themes.flatMap(t => t.r.hits.flatMap(h => h.dishes.map(d => d.dish))), random).filter(d => !themes.some(t => t.label.toLowerCase() === d.baseName.toLowerCase())).map(d => [d.baseName, d])).values()].slice(0, 2)
   const named = dishes.map((d, i) => (i ? d.baseName : `${d.baseName} under ₹${Math.ceil(d.price / 50) * 50}`))
+  if (!themes.length && (within.maxPrice || within.maxEtaMinutes)) return ideas(eater, now, random)
   return { part: slot[1], chips: shuffle([...shuffle(themes, random).slice(0, 4 - named.length).map(t => t.label), ...named], random) }
 }

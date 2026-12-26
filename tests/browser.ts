@@ -6,11 +6,12 @@ import { CITY_CENTRES } from '@/domain/geo'
 import { signedText } from '@/server/device'
 
 export let jar = new Map<string, string>()
+export const lifeOf = new Map<string, number | undefined>()
 const mine = new AsyncLocalStorage<Map<string, string>>()
 mock.module('next/headers', () => ({
   headers: async () => new Headers(),
   cookies: async () => { const jar = mine.getStore()!; return ({
-    get: (k: string) => (jar.has(k) ? { name: k, value: jar.get(k)! } : undefined), set: (k: string, v: string, o?: { maxAge?: number }) => void (o?.maxAge === 0 ? jar.delete(k) : jar.set(k, v)),
+    get: (k: string) => (jar.has(k) ? { name: k, value: jar.get(k)! } : undefined), set: (k: string, v: string, o?: { maxAge?: number }) => { lifeOf.set(v, o?.maxAge); if (o?.maxAge === 0) jar.delete(k); else jar.set(k, v) },
     delete: (k: string | { name: string }) => void jar.delete(typeof k === 'string' ? k : k.name),
   }) },
 }))
@@ -51,6 +52,11 @@ export async function order(p: Person) {
   await rest(p, 'POST', ['cart'], { dish_id: first.id, quantity: 1, mode: 'set' })
   const bill = (await rest(p, 'POST', ['orders', 'preview'], {})).json.confirmation_id as string
   return { bill, id: (await rest(p, 'POST', ['orders'], { confirmation_id: bill })).json.order.order_id as string }
+}
+export async function visitor(rules: object = {}) {
+  const key = newKey(), r = await call({ path: 'api/auth/guest', method: 'POST', key, body: { diet: 'nonveg', allergens: [], city: 'Bengaluru', ...rules } })
+  if (r.status !== 201) throw new Error(`no guest: ${r.text}`)
+  return { name: 'Guest', email: '', password: '', cookie: r.session!, key, chat: r.json.chat.id as string, address: '' }
 }
 export async function mcp(token: string | null, method: string, params: object = {}) {
   const r = await call({ path: 'mcp', method: 'POST', key: null, body: { jsonrpc: '2.0', id: 1, method, params }, headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...(token ? { authorization: `Bearer ${token}` } : {}) } })

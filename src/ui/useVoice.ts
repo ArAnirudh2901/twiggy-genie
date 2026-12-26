@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { clipFor, clipName } from '@/domain/clips'
 import { pickVoice, plainSpeech } from '@/domain/speech'
+import { isUnfinished } from '@/domain/utterance'
 import { ApiError, scope, signed } from './api'
 import { heardNothing, shortName } from './mics'
 import { canRecord, record, type Recording } from './recorder'
@@ -29,26 +30,30 @@ export function useVoice(onText: (text: string, final: boolean) => void) {
   }, [])
   const finish = useCallback((message = '') => { live.current = null; setState('idle'); setProblem(message); setHeard(false); setUsing('') }, [])
 
-  const recordOnce = useCallback(async (mine: number) => {
+  const recordOnce = useCallback(async (mine: number, before = ''): Promise<void> => {
+    const send = (text: string) => { finish(); cb.current(text, true) }
     try {
       const silent: string[] = []
+      let ended = false
       let r: Recording, wav: Awaited<Recording['wav']>
       for (;;) {
-        r = await record((level, on) => { if (turn.current !== mine) return; mic.current?.style.setProperty('--level', String(Math.max(0, Math.min(1, (20 * Math.log10(level + 1e-6) + 52) / 34)))); setHeard(on) }, silent)
+        r = await record((level, on) => { if (turn.current !== mine) return; mic.current?.style.setProperty('--level', String(Math.max(0, Math.min(1, (20 * Math.log10(level + 1e-6) + 52) / 34)))); setHeard(on) }, silent, before ? 5_000 : undefined)
         if (turn.current !== mine) return r.cancel()
-        live.current = r; setUsing(shortName(r.mic) || 'your microphone')
+        const now = r; live.current = { stop: () => { ended = true; now.stop() }, cancel: now.cancel }; setUsing(shortName(r.mic) || 'your microphone')
         wav = await r.wav
         if (turn.current !== mine) return
         if (!r.dead() || silent.includes(r.mic)) break
         silent.push(r.mic); live.current = null; setUsing('')
       }
-      if (!wav) return finish(heardNothing(r.mic))
+      if (!wav) return before ? send(before) : finish(heardNothing(r.mic))
       live.current = null; setState('writing')
-      const text = await writeDown(wav)
+      const more = await writeDown(wav), text = [before, more].filter(Boolean).join(' ')
       if (turn.current !== mine) return
-      finish(text ? '' : 'I could not make out any words. Try again, or type it.')
-      if (text) cb.current(text, true)
-    } catch (e) { if (turn.current === mine) finish(e instanceof ApiError ? e.message : (MIC_PROBLEM[(e as Error).name] ?? FAILED)) }
+      if (!text) return finish('I could not make out any words. Try again, or type it.')
+      // "One dosa and" is half an order, so the microphone opens again for the rest.
+      if (more && !ended && isUnfinished(text)) { setState('listening'); setHeard(false); return await recordOnce(mine, text) }
+      send(text)
+    } catch (e) { if (turn.current !== mine) return; if (before) send(before); else finish(e instanceof ApiError ? e.message : (MIC_PROBLEM[(e as Error).name] ?? FAILED)) }
   }, [finish])
 
   const start = useCallback(() => {

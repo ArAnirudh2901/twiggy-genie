@@ -2,11 +2,12 @@ import { and, asc, desc, eq, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { getDish, getRestaurant, twinsOf } from '@/domain/catalog'
 import type { Memory } from './agent/context'
-import type { Session, User } from './auth'
+import { isGuest, type Session, type User } from './auth'
 import { isLive, readOrders, recentOrders, type OrderView } from './commerce'
 import { together, type Db } from './db/client'
 import { carts, conversations, coupons, oauthGrants, orderEvents, orderItems, orders, passkeys, plans, users } from './db/schema'
 import { AppError } from './errors'
+import { olderThan } from './invoice'
 import { indiaDay } from './plan'
 
 const MOST_MARKED = 300, PAGE = 12
@@ -23,7 +24,7 @@ export async function setTaste(db: Db, user: User, { dish_id, verdict }: z.infer
 const notCancelled = sql`not exists (select 1 from ${orderEvents} e where e.order_id = ${orders.id} and e.status = 'CANCELLED')`
 export async function pastOrders(db: Db, { user }: Pick<Session, 'user'>, before?: string, now = new Date()) {
   const month = `${indiaDay(now).slice(0, 7)}-01T00:00:00+05:30`, mine = and(eq(orders.userId, user.id), eq(orders.private, false))
-  const older = before ? sql`(${orders.placedAt}, ${orders.id}) < (select p.placed_at, p.id from orders p where p.id = ${before} and p.user_id = ${user.id})` : undefined
+  const older = olderThan(user.id, before)
   const [list, [sum]] = await together(db, one => Promise.all([
     readOrders(one, user.id, and(eq(orders.private, false), older), PAGE + 1, now),
     one.select({ count: sql<number>`count(*)::int`, spent: sql<number>`coalesce(sum(${orders.total}), 0)::int`, saved: sql<number>`coalesce(sum(${orders.discount}), 0)::int` }).from(orders).where(and(mine, sql`${orders.placedAt} >= ${month}::timestamptz`, notCancelled)),
@@ -35,7 +36,7 @@ export async function pastOrders(db: Db, { user }: Pick<Session, 'user'>, before
 export type PastOrders = Awaited<ReturnType<typeof pastOrders>>
 
 export async function greet(db: Db, s: Pick<Session, 'user' | 'cart'>, now = new Date()) {
-  const list = await recentOrders(db, s, 5, now), short = (o: OrderView) => ({ order_id: o.order_id, status: o.status, restaurant: o.restaurant.name, total: o.total, items: o.items })
+  const list = isGuest(s.user) ? [] : await recentOrders(db, s, 5, now), short = (o: OrderView) => ({ order_id: o.order_id, status: o.status, restaurant: o.restaurant.name, total: o.total, items: o.items })
   const live = list.find(isLive), again = list.find(o => { const r = getRestaurant(o.restaurant.id); return o.status === 'DELIVERED' && r?.isOpen && r.city === s.user.city })
   return { member: !!s.user.email, name: s.user.email ? s.user.name.split(/\s+/)[0]!.slice(0, 20) : null, live: live ? short(live) : null, again: again ? short(again) : null }
 }

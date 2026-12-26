@@ -73,8 +73,9 @@ Each chat owns one cart, and a confirmation id belongs to one cart. So a "yes" i
 
 - The browser names its chat in a header. The server checks that the chat belongs to the caller, and a chat that is missing or closed gives `CHAT_GONE`. `/mcp` ignores the header.
 - Two carts placed at the same moment could both count as the fifth order and both take ₹75 off. `place_order` therefore locks the user first. With that line removed, four carts placed together all got the discount on a real Postgres. With it, one does (`tests/chats.test.ts`). The built-in test database runs one transaction at a time and cannot show this, so CI also runs the tests on Postgres.
+- **Changes to one cart wait in line.** A change is first tried against the version of the cart it was read from, which costs one query. If someone else was faster, it runs again inside a transaction that locks the cart row, so it works on the newest cart and nothing is lost or refused. Emptying a cart and setting new limits is one write, so no moment exists in which an allergy limit is missing. `tests/parallel.test.ts` sends up to eighty changes at once through several connection pools, which stands for several servers. With the lock removed, dishes get lost and the test fails.
 - An incognito order carries a `private` flag, and every list, count and total leaves it out. It can be read only from the chat that placed it, or by its owner with the exact id. Its trace is stored without a user id. Closing the chat deletes the conversation, cart and confirmations. The order stays, without a link to any chat.
-- An incognito order from an app has no chat, so only its exact id finds it, and only for its owner. `past_orders` never returns it. A bill that uses an earned reward cannot be incognito, because the used coupon would show that there was an order.
+- An incognito order from an app has no chat, so only its exact id finds it, and only for its owner. `past_orders` and `get_invoices` never list it. A bill that uses an earned reward cannot be incognito, because the used coupon would show that there was an order.
 
 ## How Genie decides to ask or act
 
@@ -100,7 +101,7 @@ The model acts without asking permission because adding to a cart is reversible 
 | Recent talk | Up to the last 6 turns, word for word | 1,000 |
 | `<state>` | Enforced rules, limits, cart, dishes last shown, up to 16 dishes shown before, and older requests shortened to 120 characters | 500 for the older requests |
 | `<results>` | The search that code already ran for this message | one search result |
-| The new message | Always whole | 600 characters |
+| The new message | Always whole | 1,500 characters |
 | This turn's tool results | Newest first, older ones shortened by whole lines | 1,800 |
 
 - **A switch in the middle of an answer** keeps the tool calls and their results. The thinking and signatures of the first model are left out for the next one, because they are private to the model that wrote them. The same model gets its own back unchanged.
@@ -252,7 +253,7 @@ Functions and the database share a region (Singapore), but each trip still costs
 
 Every answer carries `X-Request-Id`. Logs are one JSON line per event, only for what was slow, limited or broken. They never hold query values, message text, addresses or tokens. `/api/health` asks the database and answers `503` if it does not reply. `/api/health?ai` also reports whether Google accepts the AI key, which should be checked after every deployment: without a working key Genie still answers, but only with its plain search.
 
-At 21:30 UTC, `/api/cron/sweep` deletes expired limits, tokens, unused confirmations, test users older than three days, traces older than 30 days, and guests who can no longer sign in and never ordered. It works in small batches and stops after 40 s.
+At 21:30 UTC, `/api/cron/sweep` deletes expired limits, tokens, unused confirmations, test users older than three days, traces older than 30 days, and guests whose visit has ended and who never ordered. It works in small batches and stops after 40 s.
 
 ### What to change as it grows
 
@@ -273,6 +274,8 @@ At 21:30 UTC, `/api/cron/sweep` deletes expired limits, tokens, unused confirmat
 - **An invitation pays only for a new Google account with a delivered order.** That costs a cheat more than a free account does, but Google accounts can be made in bulk, so 10 coupons in 30 days is the real bound.
 - **`is_open` decides if a kitchen takes orders.** `open_hours` is only displayed.
 - **Allergens come from the dataset plus a check on the dish name.** Genie never says that a dish is safe.
+- **A guest can look, but not order.** `assertMember` stands in `placeOrder` itself, so the website, the API and MCP all refuse with `LOGIN_NEEDED`. Every route for past orders, invoices, the week plan, app tokens and incognito chats checks it too. A guest login lasts 12 hours and its cookie ends with the browser. Test tokens count as accounts, so they order as before.
+- **Logging in brings one chat along.** The open chat and its cart move to the account in one transaction, which locks both people in the same order. Bills shown before are deleted, because the account may have other food rules, another address or other rewards.
 - **A guest becomes an account in place.** Signing up fills in the same row in `users`, only if it has no email yet, so two sign-ups at once cannot both win. Every earlier login of the guest ends. The cart version rises, because the address changed, so a bill shown before cannot be placed. With Google no address changes, so an open bill stays good.
 - **Google's id decides who someone is, not the email.** An email can change hands, and nobody has proved that they own the address of a password account. If a Google login brings the email of an older password account, the two are joined only when Google runs that mailbox (Gmail or Workspace). The old password and every old login then end, so a stranger who signed up with your email first is locked out. For any other mailbox the person must use the password.
 - **The trip to Google leaves nothing in the database.** The nonce, the PKCE verifier, the browser's public key and the app that waits travel encrypted inside Google's own `state` for up to twenty minutes, so no cookie can get lost and two tabs cannot disturb each other. Google's answer logs nobody in by itself: the page gets the code after the `#`, which no server sees, and must sign it with the key of the browser that left. A copied link therefore opens nothing. The token is read straight from Google over TLS, so its issuer, audience, expiry, nonce and verified email are checked, but not its signature, which is what Google's documentation asks for in this case.

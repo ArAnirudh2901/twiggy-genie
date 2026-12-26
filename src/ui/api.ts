@@ -10,7 +10,8 @@ import type { Waiting } from '@/server/profile'
 export interface Me {
   user: { name: string; email: string | null; by_google: boolean; diet: Diet; allergens: string[]; city: string; address: string; lat: number; lng: number; pinned: boolean; recipient: string | null; places: Place[]; budget: number | null; kitchen: Kitchen; loved: string[]; disliked: string[] }
   cart: CartView; orders: OrderView[]; stats: { orders: number; saved: number }; plan: PlanDay[]; change: Waiting | null; approval: OpenApproval | null; today: string; ideas: { part: string; chips: string[] }; chats: ChatRow[]
-  chat: { id: string; incognito: boolean; order_id: string | null; history: { role: 'user' | 'assistant'; text: string }[]; waiting: 'order' | 'cancel' | null; ask: 1 | 2; options: OptionCard[] }
+  chat: { id: string; incognito: boolean; order_id: string | null; history: { role: 'user' | 'assistant'; text: string; options?: OptionCard[]; invoices?: string[] }[]; waiting: 'order' | 'cancel' | null; ask: 1 | 2; options: OptionCard[] }
+  brought?: boolean
 }
 export type Verdict = 'loved' | 'disliked'
 export class ApiError extends Error { constructor(message: string, public status: number, public code = '') { super(message) } }
@@ -33,13 +34,13 @@ export async function signed(path: string, init: RequestInit = {}, first?: Promi
   if (!now) return res
   proof.clock(now); return go()
 }
-export async function toGoogle(o: { keep?: boolean; request?: string }) { location.assign((await api<{ url: string }>('/api/auth/google/start', { keep: o.keep ?? false, request: o.request }, 'POST', null)).url) }
+export async function toGoogle(o: { request?: string } = {}) { location.assign((await api<{ url: string }>('/api/auth/google/start', { request: o.request }, 'POST', null)).url) }
 let trip: Promise<void> | undefined
 export function fromGoogle(): Promise<void> {
   return (trip ??= (async () => {
-    const { code, state } = Object.fromEntries(new URLSearchParams(location.hash.slice(1))), put = (how: string) => { const u = new URL(location.href); u.hash = ''; u.searchParams.set('google', how); history.replaceState(null, '', u) }
+    const { code, state } = Object.fromEntries(new URLSearchParams(location.hash.slice(1))), put = (how: string, brought = false) => { const u = new URL(location.href); u.hash = ''; u.searchParams.set('google', how); if (brought) u.searchParams.set('brought', '1'); history.replaceState(null, '', u) }
     put('finish')
-    put(await api<{ how: string }>('/api/auth/google/finish', { code, state }, 'POST', null).then(r => r.how, e => (e instanceof ApiError && e.status === 429 ? 'busy' : 'failed')))
+    await api<{ how: string; brought: boolean }>('/api/auth/google/finish', { code, state }, 'POST', null).then(r => put(r.how, r.brought), e => put(e instanceof ApiError && e.status === 429 ? 'busy' : 'failed'))
   })())
 }
 export const finishing = () => new URLSearchParams(location.search).get('google') === 'finish'

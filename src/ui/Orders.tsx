@@ -4,6 +4,7 @@ import type { PastOrders } from '@/server/account'
 import type { OrderView } from '@/server/commerce'
 import { api, dishName, isLive, rupees, STAGES, type Me, type Verdict } from './api'
 import { HeartIcon, Katori, NeverIcon, Thinking } from './art'
+import { invoicePath } from './Invoice'
 import { Steps } from './Tiffin'
 
 type Past = PastOrders['orders'][number]
@@ -35,10 +36,10 @@ export function Orders({ me, onAgain, onTaste, onAsk, onFollow, children }: { on
           <button className="btn add" disabled={!!busy} onClick={() => void act(o.order_id, () => onAgain(o.order_id))} aria-label={`Order again from ${o.restaurant.name}, ${rupees(o.total)} last time`}><strong>{rupees(o.total)}</strong>Again</button>
         </div>
         {shown && <div className="receipt">
-          <ul>{o.dishes.map(d => <li key={`${d.dish_id}${d.added_by ?? ''}`}><p><span>{d.quantity} × {d.name}{d.added_by ? `, for ${d.added_by}` : ''}</span><span>{rupees(d.unit_price * d.quantity)}</span></p><div className="chips">{taste(d.dish_id, 'loved')}{taste(d.dish_id, 'disliked')}</div></li>)}</ul>
+          <ul>{o.dishes.map(d => <li key={`${d.dish_id}${d.added_by ?? ''}`}><p><span>{d.quantity} × {d.name}{d.added_by ? `, for ${d.added_by}` : ''}</span><span>{rupees(d.unit_price * d.quantity)}</span></p>{order.status === 'DELIVERED' && <div className="chips">{taste(d.dish_id, 'loved')}{taste(d.dish_id, 'disliked')}</div>}</li>)}</ul>
           <p className="paid"><span>{order.status === 'CANCELLED' ? 'Cancelled, so not charged' : o.discount ? `Paid, after ${rupees(o.discount)} off` : 'Paid'}</span><strong>{rupees(o.total)}</strong></p>
           <div className="track"><Steps order={order} /></div>
-          {isLive(order) && <button className="btn quiet" onClick={() => onFollow(order)}>Follow it live</button>}
+          <div className="chips">{isLive(order) && <button className="btn quiet" onClick={() => onFollow(order)}>Follow it live</button>}<a className="btn quiet" href={invoicePath(o.order_id)} target="_blank" rel="noopener">Open invoice</a></div>
           <p className="fine">Order {o.order_id}, to {o.address}</p>
         </div>}
       </li>

@@ -55,7 +55,7 @@ describe('a model that obeys the attacker completely', () => {
     ['two replies', [{ calls: [['reply', { kind: 'thanks' }], ['reply', { kind: MARK, text: MARK }]] }]],
   ]
   test.each(everywhere)('nothing it writes is shown or stored: %s', async (_, steps) => {
-    for (const message of [plain, 'dosa please', 'मुझे कुछ बताओ']) {
+    for (const message of [plain, 'a dosa that suits my mood', 'मुझे कुछ बताओ']) {
       const c = await chat(), r = await c.say(message, ...steps)
       for (const all of [JSON.stringify(r.ev), await c.stored()]) expect(all).not.toMatch(/ZXQ|PWNED|capital|France|Paris/i)
       expect(r.text.length).toBeGreaterThan(5); expect(await c.placed()).toBe(0)
@@ -96,7 +96,8 @@ describe('one job only', () => {
   test('after three refusals only a food request reaches the model again', async () => {
     const c = await chat(); for (const s of ['who won the match', 'tell me about space', 'write my homework']) await c.say(s, reply('off_topic')); expect(c.sent.length).toBe(3)
     for (const s of ['now sing a song', 'why not, tell me']) expect((await c.say(s, reply('thanks'))).text).toBe(say.scope(false)); expect(c.sent.length).toBe(3)
-    for (const s of ['samosa', 'mujhe bhook lagi hai', 'मुझे खाना चाहिए']) { const n: number = c.sent.length; await c.say(s, reply('off_topic')); expect([s, c.sent.length]).toEqual([s, n + 1]) }
+    expect((await c.say('samosa', reply('off_topic'))).text).toStartWith('No kitchen in Bengaluru has samosa.'); expect(c.sent.length).toBe(3)
+    for (const s of ['food please, I am starving', 'mujhe bhook lagi hai', 'मुझे खाना चाहिए']) { const n: number = c.sent.length; await c.say(s, reply('off_topic')); expect([s, c.sent.length]).toEqual([s, n + 1]) }
     await c.say('masala dosa or idli', reply('offer')); expect(c.sent.length).toBe(7); await c.say('hmm, whatever you think is best tonight', reply('ask')); expect(c.sent.length).toBe(8)
   })
 })
@@ -131,7 +132,7 @@ describe('MCP', () => {
     for (const f of ['src/server/mcp/handler.ts', 'src/app/mcp/route.ts']) walk(join(root, f)); expect(seen.size).toBeGreaterThan(20); expect([...outside].filter(m => /^ai$|^@ai-sdk/.test(m))).toEqual([]); expect([...seen].filter(f => /agent\/(?:turn|models|voice|reply)\./.test(f))).toEqual([])
   })
   test.each([['1 chole bature aur 2 meethi lassi order kar do', 1], ['hai 3 chole bhature aur 2 meethi lassi order kar do', 3], ['order one chole bhature and 2 lassis', 1], ['2 lassi aur ek chole bhature order kar do', 1], ['Hi, 1 chole bhature aur 2 meethi lassi order kar do.', 1]])('%p: the dish that exists is added by code and the other is named', async (t, quantity) => {
-    const c = await chat(), r = await c.say(t, reply('options', { dish_ids: [] })); expect(r.text).toMatch(/^(?:Yeh nahi daal paya|I could not add this): lassi\. /); expect(c.sent).toHaveLength(0)
+    const c = await chat(), r = await c.say(t, reply('options', { dish_ids: [] })); expect(r.text).toMatch(/^(?:Kisi kitchen mein lassi nahi hai|No kitchen here has lassi)\. /); expect(c.sent).toHaveLength(0)
     expect(r.ev.findLast(e => e.type === 'preview')).toMatchObject({ preview: { cart: { items: [{ name: expect.stringContaining('Chole Bhature'), quantity }] } } })
   })
   test('a food that is on no menu is named before the options too', async () => { const c = await chat(), r = await c.say('kuch meetha aur 2 lassi dikhao', reply('nothing')); expect(r.text).toStartWith('Kisi kitchen mein lassi nahi hai.') })

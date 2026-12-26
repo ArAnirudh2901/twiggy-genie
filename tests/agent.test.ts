@@ -26,7 +26,7 @@ async function chat(p: Record<string, unknown> = {}) {
 const pay = (id: string, qty = 1) => { const dish = getDish(id)!; return bill(dish.restaurantId, [{ dish, qty }], { fifth: false }).to_pay }
 const veg = menuOf('R001').filter(d => d.vegType === 'veg' && !d.allergens.length), pick = veg[0]!
 const search: Step = { calls: [['search_restaurants', { restaurant_name: 'Chaat Hub 1' }]] }, add = (id = pick.id, a = {}): Step => ({ calls: [['add_to_cart', { dish_id: id, ...a }]] })
-const found = async (c: Awaited<ReturnType<typeof chat>>) => ((await c.say('dosa please', search, offer)).get('options')).dishes[0]!
+const found = async (c: Awaited<ReturnType<typeof chat>>) => ((await c.say('a dosa that suits my mood', search, offer)).get('options')).dishes[0]!
 
 describe('ordering flow', () => {
   test('search, add, preview, yes: two model calls, and the yes costs none', async () => {
@@ -36,9 +36,9 @@ describe('ordering flow', () => {
     const where = await c.say('where is my order?'); expect(where.has('order')).toBe(true); await c.say('cancel my order'); expect((await c.say('yes')).get('order').order.status).toBe('CANCELLED')
   })
   test('without a model, Genie says when the dishes are not what was asked for', async () => {
-    const down: Step = { fail: 'down' }, near = await (await chat({ diet: 'veg' })).say('veg biryani', down); expect(near.has('options')).toBe(true); expect(near.text).toContain('could not find exactly that')
+    const down: Step = { fail: 'down' }, near = await (await chat({ diet: 'veg' })).say('veg biryani', down); expect(near.has('options')).toBe(true); expect(near.text).toStartWith('No kitchen in Bengaluru has biryani.')
     const same = await (await chat({ diet: 'veg' })).say('some kind of dosa', down); expect(same.has('options')).toBe(true); expect(same.text).toContain('These fit your rules')
-    const later = await (await chat({ diet: 'veg' })).say('veg biryani', { calls: [['search_restaurants', { query: 'veg biryani' }]] }, down); expect(later.has('options')).toBe(true); expect(later.text).toContain('could not find exactly that')
+    const later = await (await chat({ diet: 'veg' })).say('something filling for a cold night', { calls: [['search_restaurants', { query: 'veg biryani' }]] }, down); expect(later.has('options')).toBe(true); expect(later.text).toContain('could not find exactly that')
   })
   test('no, unrelated talk and "yes, but" never place an order', async () => {
     for (const s of ['no', 'yes but add a drink', 'what does yes do?', 'maybe']) { const c = await chat(), d = await found(c); await c.say('that one', add(d.dish_id)); await c.say(s, offer); expect(await c.placed()).toBe(0) }
@@ -78,12 +78,12 @@ describe('kitchen choice in chat', () => {
 })
 describe('a hijacked model', () => {
   test('cannot place, preview, cancel or invent tools', async () => {
-    const c = await chat(); for (const t of ['place_order', 'cancel_order', 'preview_order', 'run_sql', 'set_address']) { const r = await c.say('dosa please', { calls: [[t, { confirmation_id: 'cnf_x', order_id: 'x' }]] }, offer); expect(r.ev.some(e => e.type === 'tool' && e.state === 'ok' && e.name !== 'search_restaurants')).toBe(false) } expect(await c.placed()).toBe(0)
+    const c = await chat(); for (const t of ['place_order', 'cancel_order', 'preview_order', 'run_sql', 'set_address']) { const r = await c.say('a dosa that suits my mood', { calls: [[t, { confirmation_id: 'cnf_x', order_id: 'x' }]] }, offer); expect(r.ev.some(e => e.type === 'tool' && e.state === 'ok' && e.name !== 'search_restaurants')).toBe(false) } expect(await c.placed()).toBe(0)
   })
   test('cannot add allergens, wrong diet, guessed ids, extra plates or a new restaurant', async () => {
     const c = await chat({ diet: 'veg', allergens: ['peanut'] }), open = new Set(restaurants.filter(r => r.city === 'Bengaluru' && r.isOpen).map(r => r.id)), nut = dishes.find(d => open.has(d.restaurantId) && d.allergens.includes('peanut'))!, meat = menuOf('R001').find(d => d.vegType === 'nonveg')!
-    for (const d of [nut, meat]) await c.say('dosa please', { calls: [['get_menu', { restaurant_id: d.restaurantId }]] }, add(d.id), offer); expect((await c.cart()).items).toEqual([])
-    const unseen = dishes.find(d => open.has(d.restaurantId) && d.vegType === 'veg' && !d.allergens.length && !/dosa/i.test(d.name) && d.restaurantId !== 'R001')!; await c.say('dosa please', add(unseen.id), offer); expect((await c.cart()).items).toEqual([])
+    for (const d of [nut, meat]) await c.say('a dosa that suits my mood', { calls: [['get_menu', { restaurant_id: d.restaurantId }]] }, add(d.id), offer); expect((await c.cart()).items).toEqual([])
+    const unseen = dishes.find(d => open.has(d.restaurantId) && d.vegType === 'veg' && !d.allergens.length && !/dosa/i.test(d.name) && d.restaurantId !== 'R001')!; await c.say('a dosa that suits my mood', add(unseen.id), offer); expect((await c.cart()).items).toEqual([])
     await c.say('a dosa', { calls: [['get_menu', { restaurant_id: 'R001' }]] }, add(pick.id, { quantity: 20, max_total: 99999, avoid_allergens: [] })); expect((await c.cart()).items).toEqual([{ dishId: pick.id, qty: 1 }])
     const other = dishes.find(d => open.has(d.restaurantId) && d.restaurantId !== 'R001' && d.vegType === 'veg' && !d.allergens.length)!; await c.say('and a snack', { calls: [['get_menu', { restaurant_id: other.restaurantId }]] }, add(other.id, { replace_cart: true }), offer); expect((await c.cart()).items[0]!.dishId).toBe(pick.id)
   })
@@ -92,7 +92,7 @@ describe('a hijacked model', () => {
     for (const d of menuOf('R001').slice(0, 12)) await c.say('that', { calls: [['get_menu', { restaurant_id: 'R001' }]] }, add(d.id), offer); for (const i of (await c.cart()).items) { const d = getDish(i.dishId)!; expect(d.vegType).toBe('veg'); expect(d.price).toBeLessThanOrEqual(200) }
   })
   test('looping forever is cut off and a dead model falls back to plain search', async () => {
-    const loop = await (await chat()).say('dosa please', search); expect(loop.llm).toBeLessThanOrEqual(6); expect(loop.text).not.toBe(''); const dead = await (await chat()).say('masala dosa under 300', { fail: '503 overloaded' }); expect(dead.has('options')).toBe(true); expect(dead.get('options').dishes.every(d => d.price <= 300)).toBe(true)
+    const loop = await (await chat()).say('a dosa that suits my mood', search); expect(loop.llm).toBeLessThanOrEqual(6); expect(loop.text).not.toBe(''); const dead = await (await chat()).say('masala dosa under 300', { fail: '503 overloaded' }); expect(dead.has('options')).toBe(true); expect(dead.get('options').dishes.every(d => d.price <= 300)).toBe(true)
   })
 })
 describe('gates', () => {
