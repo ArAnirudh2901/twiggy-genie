@@ -1,9 +1,11 @@
 'use client'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { hindiSpeech, pickVoice, plainSpeech } from '@/domain/speech'
-import { ApiError, signed } from './api'
+import { clipFor, clipName } from '@/domain/clips'
+import { pickVoice, plainSpeech } from '@/domain/speech'
+import { ApiError, scope, signed } from './api'
 import { heardNothing, shortName } from './mics'
 import { canRecord, record, type Recording } from './recorder'
+import { hush, play, wake } from './speaker'
 
 interface Recogniser { lang: string; interimResults: boolean; continuous: boolean; start(): void; stop(): void; abort(): void; onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null; onerror: ((e: { error: string }) => void) | null; onend: (() => void) | null }
 const getCtor = () => { const w = window as unknown as Record<string, unknown>; return (w.SpeechRecognition ?? w.webkitSpeechRecognition) as (new () => Recogniser) | undefined }
@@ -23,7 +25,7 @@ export function useVoice(onText: (text: string, final: boolean) => void) {
   cb.current = onText
   useEffect(() => {
     setSupported(!!getCtor() || canRecord()); window.speechSynthesis?.getVoices()
-    return () => { turn.current++; live.current?.cancel(); window.speechSynthesis?.cancel() }
+    return () => { turn.current++; live.current?.cancel(); hush(); window.speechSynthesis?.cancel() }
   }, [])
   const finish = useCallback((message = '') => { live.current = null; setState('idle'); setProblem(message); setHeard(false); setUsing('') }, [])
 
@@ -51,7 +53,7 @@ export function useVoice(onText: (text: string, final: boolean) => void) {
 
   const start = useCallback(() => {
     const mine = ++turn.current, Ctor = getCtor()
-    setProblem(''); setHeard(false); setUsing(''); setState('listening')
+    setProblem(''); setHeard(false); setUsing(''); setState('listening'); hush(); wake()
     const s = window.speechSynthesis; s?.cancel(); s?.speak(new SpeechSynthesisUtterance(''))
     if (!Ctor || canRecord()) return void recordOnce(mine)
     const r = new Ctor(); r.lang = 'en-IN'; r.interimResults = true; r.continuous = false
@@ -70,11 +72,13 @@ export function useVoice(onText: (text: string, final: boolean) => void) {
     try { r.start(); setUsing('your microphone') } catch { finish(FAILED) }
   }, [finish, recordOnce])
   const stop = useCallback(() => { if (live.current) live.current.stop(); else { turn.current++; finish() } }, [finish])
-  const cancel = useCallback(() => { turn.current++; live.current?.cancel(); finish(); window.speechSynthesis?.cancel() }, [finish])
-  const speak = useCallback((text: string) => {
-    const s = window.speechSynthesis
-    if (!s || !text) return
-    const { voice, hindi } = pickVoice(s.getVoices()), u = new SpeechSynthesisUtterance(hindi ? hindiSpeech(text) : plainSpeech(text))
+  const cancel = useCallback(() => { turn.current++; live.current?.cancel(); finish(); hush(); window.speechSynthesis?.cancel() }, [finish])
+  const speak = useCallback(async (said: string) => {
+    const text = said.trim(), s = window.speechSynthesis, clip = clipFor(text), mine = turn.current
+    if (!text) return
+    s?.cancel()
+    if (await play(() => (clip ? fetch(clip) : signed('/api/speak', { method: 'POST', headers: { 'x-twiggy-chat': scope.chat ?? '', 'x-twiggy-reply': clipName(text) }, signal: AbortSignal.timeout(20_000) }))) || !s || turn.current !== mine) return
+    const voice = pickVoice(s.getVoices()), u = new SpeechSynthesisUtterance(plainSpeech(text))
     u.lang = voice?.lang.replace('_', '-') ?? 'en-IN'; if (voice) u.voice = voice
     s.cancel(); s.speak(u)
   }, [])

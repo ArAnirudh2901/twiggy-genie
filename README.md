@@ -45,7 +45,7 @@ curl $URL/mcp -H "Authorization: Bearer $TOKEN" \
 git clone https://github.com/ArAnirudh2901/twiggy-genie && cd twiggy-genie && bun install
 bun run live           # 17 ordering tasks on the live site with the official MCP client
 bun run eval --no-ai   # all 59 conversations with every AI model switched off
-bun run test           # 561 tests, about a minute
+bun run test           # 574 tests, about a minute
 ```
 
 `bun run live` takes about four minutes, because it waits for one order to be delivered. It tries allergen traps, budget traps, poisoned descriptions, used and stolen confirmation ids, closed kitchens and a full delivery. Last result: **17 of 17** on 25 December 2026, version `6ded927` ([raw results](evals/results/live.json)).
@@ -61,7 +61,7 @@ bun run test           # 561 tests, about a minute
 | **M5** Guardrails in code | Allergens, diet, a second yes above ₹2,000, hidden instructions, off-topic use | [`policy.ts`](src/domain/policy.ts), [`sanitize.ts`](src/domain/sanitize.ts), [`reply.ts`](src/server/agent/reply.ts) | [`scope`](tests/scope.test.ts), [`approve`](tests/approve.test.ts), [Guardrails](#guardrails) |
 | **M6** Evals | 40 sample intents and 19 harder conversations | [`evals`](evals) | [Evals](#evals) |
 | Good to have | Streaming with a tool trace, memory of tastes and "my usual", live tracking | [`turn.ts`](src/server/agent/turn.ts), [`quick.ts`](src/server/agent/quick.ts), [`lifecycle.ts`](src/domain/lifecycle.ts) | [`chats`](tests/chats.test.ts), [`suggest`](tests/suggest.test.ts) |
-| Bonus | Voice, Hinglish and Hindi, group orders, ideas by time of day. Weather is not used | [`voice.ts`](src/server/agent/voice.ts), [`utterance.ts`](src/domain/utterance.ts) | [`voice`](tests/voice.test.ts), [`speech`](tests/speech.test.ts), [`access`](tests/access.test.ts) |
+| Bonus | Voice in and out, Hinglish and Hindi, group orders, ideas by time of day. Weather is not used | [`voice.ts`](src/server/agent/voice.ts), [`speak.ts`](src/server/agent/speak.ts), [`utterance.ts`](src/domain/utterance.ts) | [`voice`](tests/voice.test.ts), [`speech`](tests/speech.test.ts), [`access`](tests/access.test.ts) |
 
 Beyond the brief: final prices with offers before you order, several orders at once, incognito orders, a week plan, passkeys for orders from connected apps, and settings by chat with an old and new comparison. All of it is in [docs/FEATURES.md](docs/FEATURES.md).
 

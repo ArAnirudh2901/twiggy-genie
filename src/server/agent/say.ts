@@ -73,3 +73,6 @@ export const say = {
     `${want === 'pure_veg' ? `${city} mein abhi koi pure veg kitchen khuli nahi hai.${noMeat ? ` ${noMeat} kitchens mein meat nahi banta, par egg use hota hai.` : ' Sabhi mein egg ya meat bhi banta hai.'}` : `${city} ki har khuli kitchen mein meat bhi banta hai.`} ${inProfile ? 'Aap profile mein yeh badal sakte hain.' : 'Veg dishes phir bhi mil jayengi. Chalega?'}`),
   nothing: t('I found nothing that fits all of that. Try a different dish or a higher price.', 'Abhi aisa kuch nahi mila. Koi aur dish ya thoda zyada budget try karein.'), options: t('These fit what you asked for. Which dish would you like?', 'Yeh options hain. Kaunsi dish chahiye?'),
 }
+
+const isFixed = (v: unknown): v is Text => { if (typeof v !== 'function' || v.length !== 1) return false; const said = (v as (h: boolean) => unknown)(false); return typeof said === 'string' }
+export const fixedReplies = (): string[] => Object.values(say).flatMap((v): unknown[] => (typeof v === 'object' ? Object.values(v) : [v])).flatMap(v => { try { return isFixed(v) ? [v(false), v(true)] : [] } catch { return [] } })

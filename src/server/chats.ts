@@ -1,3 +1,4 @@
+import type { Line } from './agent/context'
 import { randomUUID } from 'node:crypto'
 import { and, desc, eq, gt, isNull, lt, not, notInArray, or, sql } from 'drizzle-orm'
 import { getDish } from '@/domain/catalog'
@@ -67,4 +68,8 @@ export async function sweepNowAndThen(db: Db, now = Date.now()) {
   if (now - swept < SWEEP_EVERY_MS) return
   swept = now
   await sweepIncognito(db).catch(e => log('error', 'incognito sweep failed', {}, e))
+}
+export async function lastReply(db: Db, userId: string, id: string): Promise<string | null> {
+  const [c] = await db.select({ state: conversations.state }).from(conversations).where(and(eq(conversations.id, id), eq(conversations.userId, userId))), last = (c?.state as Partial<{ history: Line[] }> | undefined)?.history?.at(-1)
+  return last?.role === 'assistant' ? last.text : null
 }
