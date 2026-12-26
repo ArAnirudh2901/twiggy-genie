@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, spyOn, test } from 'bun:test'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { eq } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import { authenticate, evalProfile, createEvalUser, hashToken } from '@/server/auth'
 import type { Db } from '@/server/db/client'
 import { emailKey, spend } from '@/server/limits'
@@ -130,8 +130,9 @@ describe('getting in by the front door', () => {
     const a = await person('Guess'); await Promise.all(Array.from({ length: 95 }, () => spend(db, 'loginEmail', emailKey(a.email)))); const all: number[] = []; for (let i = 0; i < 10; i++) all.push((await call({ path: 'api/auth/login', method: 'POST', body: { email: a.email, password: `guess ${i}` } })).status); expect(all).toContain(429); expect(all).not.toContain(200); expect((await me({ cookie: a.cookie })).status).toBe(200)
   }, 60_000)
   test('a login cannot be made without a browser key, so there is none that works everywhere', async () => {
+    const keyless = async () => (await db.select({ hash: tokens.hash }).from(tokens).where(and(eq(tokens.kind, 'session'), isNull(tokens.deviceKey)))).length, before = await keyless()
     const a = await person('Keyless'); for (const [path, body] of [['api/auth/login', { email: a.email, password: a.password }], ['api/auth/guest', { diet: 'veg', allergens: [], city: 'Pune' }], ['api/auth/signup', { email: `k${randomUUID()}@test.dev`, password: 'a long password', name: 'K', diet: 'veg', allergens: [], city: 'Pune' }], ['api/auth/google/start', {}]] as const) { const r = await call({ path, method: 'POST', key: null, body }); expect([path, r.status, r.session]).toEqual([path, 401, undefined]) }
-    expect((await db.select().from(tokens).where(eq(tokens.kind, 'session'))).every(t => t.deviceKey)).toBe(true)
+    expect(await keyless()).toBe(before)
   })
 })
 
