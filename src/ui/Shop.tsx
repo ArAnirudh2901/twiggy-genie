@@ -48,6 +48,9 @@ export function Shop({ me, cart, city, menuKey, path, onSet, onAsk, onCity, onAg
   }, [menu, q, aisle, sort, on, kind, loved, disliked])
   const key = [q, aisle, sort, kind, ...on].join('|'), shown = limit.of === key ? limit.n : PAGE, narrowed = flat || !!q.trim() || kind !== 'any'
   const walk = (name: string) => { setAisle(name); history.replaceState(null, '', name ? shelfPath(name) : location.pathname) }
+  // On a phone the dishes of a shelf start below the screen, so a pick would look as if nothing happened.
+  const strip = useRef<HTMLDivElement>(null), ready = !!menu
+  useEffect(() => { if (aisle && ready && !wide) strip.current?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' }) }, [aisle, ready, wide])
   const clear = () => { setKind('any'); setOn([]); setQ(''); walk(''); setSort('best') }, flip = (l: string) => setOn(on.includes(l) ? on.filter(x => x !== l) : [...on, l])
 
   // Quick taps count at once and are sent one after the other, so the last number always wins.
@@ -111,7 +114,7 @@ export function Shop({ me, cart, city, menuKey, path, onSet, onAsk, onCity, onAg
             {TESTS.filter(([l]) => l !== 'Vegetarian' || mixed).map(([l]) => <button key={l} className="chip" aria-pressed={on.includes(l)} onClick={() => flip(l)}>{l}</button>)}
           </div>
         </div>
-        {aisles.length > 1 && <div className="aisles" role="group" aria-label="Kinds of food">{aisles.map(s => <button key={s.name} aria-pressed={aisle === s.name} onClick={() => walk(aisle === s.name ? '' : s.name)}><Katori name={s.picture} size={56} /><span>{s.name}</span></button>)}</div>}
+        {aisles.length > 1 && <div ref={strip} className="aisles" role="group" aria-label="Kinds of food">{aisles.map(s => <button key={s.name} aria-pressed={aisle === s.name} onClick={() => walk(aisle === s.name ? '' : s.name)}><Katori name={s.picture} size={56} /><span>{s.name}</span></button>)}</div>}
         {!narrowed && past.length > 0 && onAgain && <section className="again" aria-label="Order again"><h2>Order again</h2><ul>{past.map(o => <li key={o.order_id}><button disabled={busy === o.order_id} onClick={() => void again(o.order_id)}><Katori name={o.items[0]!.name} size={46} /><span><b>{o.items.map(i => `${i.quantity > 1 ? `${i.quantity} × ` : ''}${dishName(i.name)}`).join(', ')}</b><small>{o.restaurant.name}, {rupees(o.total)} last time</small></span></button></li>)}</ul></section>}
         {planned && week}
         <p className="sr" role="status">{note || (menu ? (flat ? `${dishes.length} dishes` : `${kitchens.length} kitchens`) : '')}</p>

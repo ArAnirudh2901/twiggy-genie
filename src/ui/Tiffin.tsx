@@ -15,7 +15,7 @@ export function SmartAdd({ s, cart, busy, onSet }: { s: CartView['smart_adds'][n
   const have = cart.items.find(i => i.dish_id === s.dish_id)?.quantity ?? 0
   return <button className="smart" disabled={busy} onClick={() => onSet(s.dish_id, s.name, have + s.quantity)}><Katori name={s.name} size={40} /><span><b>{have ? `${s.quantity} more` : s.quantity} {dishName(s.name)}</b><small>{s.extra > 0 ? `${rupees(s.extra)} extra` : s.extra ? `Pay ${rupees(-s.extra)} less` : 'Free'} instead of {rupees(s.worth)}</small></span><PlusIcon size={18} /></button>
 }
-export const clock = (iso: string | number) => new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })
+export const clock = (iso: string | number) => new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }).toLowerCase()
 const Other = ({ order, onOpen }: { order: OrderView; onOpen?: () => void }) => { const text = <><b>{STAGES.find(([s]) => s === order.status)?.[1]}</b><small>{order.restaurant.name}, {rupees(order.total)}</small></>; return <li>{onOpen ? <button onClick={onOpen}>{text}</button> : <div>{text}</div>}</li> }
 function Tell() {
   const [on, setOn] = useState<boolean | null>(null), [note, setNote] = useState('')
