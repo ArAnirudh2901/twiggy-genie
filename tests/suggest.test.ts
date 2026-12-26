@@ -30,5 +30,9 @@ describe('suggestions', () => {
     }
     expect(seen.size).toBeGreaterThan(480)
   })
+  test('one row never offers the same dish twice', () => {
+    const e: Eater = { city: 'Bengaluru', diet: 'veg', allergens: [], location: pinInCity('Bengaluru') }
+    for (let i = 0; i < 400; i++) { const { chips } = ideas(e, at(i % 24)), dishes = chips.map(c => c.toLowerCase().replace(/ under ₹\d+$/, '')); expect([chips, chips.length, new Set(dishes).size]).toEqual([chips, 4, 4]) }
+  })
   test('people do not all see the same ideas', () => { const e: Eater = { city: 'Bengaluru', diet: 'nonveg', allergens: [], location: pinInCity('Bengaluru') }; expect(new Set(Array.from({ length: 60 }, () => ideas(e, at(20)).chips.join('|'))).size).toBeGreaterThan(40) })
 })

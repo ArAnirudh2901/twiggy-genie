@@ -92,7 +92,7 @@ export const partOfDay = (now: Date) => slotAt(now)[1]
 function shuffle<T>(list: readonly T[], random: () => number): T[] { const a = [...list]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [a[i], a[j]] = [a[j]!, a[i]!] } return a }
 export function ideas(eater: Eater, now: Date, random: () => number = Math.random): { part: string; chips: string[] } {
   const slot = slotAt(now), themes = slot[2].map(([label, f]) => ({ label, r: search(eater, { ...f, limit: 10 }) })).filter(t => t.r.hits.length && t.r.exactMatch)
-  const dishes = [...new Map(shuffle(themes.flatMap(t => t.r.hits.flatMap(h => h.dishes.map(d => d.dish))), random).map(d => [d.baseName, d])).values()].slice(0, 2)
+  const dishes = [...new Map(shuffle(themes.flatMap(t => t.r.hits.flatMap(h => h.dishes.map(d => d.dish))), random).filter(d => !themes.some(t => t.label.toLowerCase() === d.baseName.toLowerCase())).map(d => [d.baseName, d])).values()].slice(0, 2)
   const named = dishes.map((d, i) => (i ? d.baseName : `${d.baseName} under ₹${Math.ceil(d.price / 50) * 50}`))
   return { part: slot[1], chips: shuffle([...shuffle(themes, random).slice(0, 4 - named.length).map(t => t.label), ...named], random) }
 }
