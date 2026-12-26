@@ -130,4 +130,8 @@ describe('MCP', () => {
     const walk = (file: string) => { if (seen.has(file) || file.endsWith('.json')) return; seen.add(file); for (const m of readFileSync(file, 'utf8').replace(/^import type .*$/gm, '').matchAll(/(?:from|import)\s*\(?\s*'([^']+)'/g)) if (/^(?:@\/|\.)/.test(m[1]!)) walk(resolve(file, m[1]!)); else outside.add(m[1]!) }
     for (const f of ['src/server/mcp/handler.ts', 'src/app/mcp/route.ts']) walk(join(root, f)); expect(seen.size).toBeGreaterThan(20); expect([...outside].filter(m => /^ai$|^@ai-sdk/.test(m))).toEqual([]); expect([...seen].filter(f => /agent\/(?:turn|models|voice|reply)\./.test(f))).toEqual([])
   })
+  test('a food that is on no menu is named before the bill, in words the model did not write', async () => {
+    const c = await chat(), dish = menuOf(restaurants.find(r => r.city === 'Bengaluru' && r.isOpen && menuOf(r.id).some(d => d.baseName === 'Chole Bhature'))!.id).find(d => d.baseName === 'Chole Bhature')!
+    const r = await c.say('1 chole bature aur 2 meethi lassi order kar do', { calls: [['get_menu', { restaurant_id: dish.restaurantId }]] }, { calls: [['add_to_cart', { dish_id: dish.id, quantity: 1 }]] }); expect(r.text).toStartWith('Yeh nahi daal paya: lassi.')
+  })
 })

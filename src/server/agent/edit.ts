@@ -1,4 +1,5 @@
-import { getDish, menuOf } from '@/domain/catalog'
+import { dishes, getDish, menuOf } from '@/domain/catalog'
+import { foodTerms } from '@/domain/search'
 import type { Dish } from '@/domain/types'
 import { romanise } from '@/domain/utterance'
 
@@ -41,4 +42,17 @@ export function cartEdit(text: string, items: readonly Line[], may: (id: string)
   if (!REMOVE.test(t)) return null
   const item = meant(left(t.replace(REMOVE, ' ')), items)
   return item && { dishId: item.dishId, quantity: 0 }
+}
+
+const FOODS = 'lassi haleem pizza burger momo sushi ramen pasta sandwich fries taco shawarma kebab falooda kulfi jalebi rasgulla ladoo halwa kheer chai tea coffee juice milkshake shake coke pepsi brownie cake poha upma uttapam appam roti naan paratha rajma khichdi raita papad soup omelette maggi golgappa samosa kachori pakora dhokla kofta kulcha bhatura pulao korma vindaloo tandoori shrikhand'.split(' ')
+const ON_MENU = new Set([...new Set(dishes.map(d => d.baseName))].flatMap(n => foodTerms(n)))
+const TAKES_AWAY = /\b(?:no|not|without|bina|nahi|nahin|mat|remove|hata\w*|swap|instead|cancel|or|ya)\b/i
+// Foods the person asked for that did not reach the cart. The names come from the menu or the list above, never from the model.
+export function leftOut(text: string, items: readonly Dish[]): string[] {
+  const parts = romanise(text).toLowerCase().split(/\s*(?:,|&|\+|\band\b|\baur\b|\bplus\b)\s*/), have = new Set(items.flatMap(d => foodTerms(d.name)))
+  if (parts.length < 2) return []
+  return [...new Set(parts.filter(p => !TAKES_AWAY.test(p)).map(p => p.replace(/\bfrom\b.*/, '')).flatMap(p => {
+    const unlisted = FOODS.filter(f => !foodTerms(f).length && wordsOf(p).some(w => w === f || w === `${f}s`)), onMenu = foodTerms(p).filter(t => ON_MENU.has(t))
+    return unlisted.length ? unlisted.slice(0, 1) : onMenu.length && !onMenu.every(t => have.has(t)) ? [onMenu.join(' ')] : []
+  }))].slice(0, 3)
 }

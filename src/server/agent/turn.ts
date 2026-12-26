@@ -13,7 +13,7 @@ import { together, type Db } from '../db/client'
 import { carts, conversations, traces } from '../db/schema'
 import { log } from '../log'
 import { chatFacts, recall, remember, stepsFor, typed, type Memory, type Step } from './context'
-import { cartEdit, onlyOrders, type Edit } from './edit'
+import { cartEdit, leftOut, onlyOrders, type Edit } from './edit'
 import { aboutFood, cleanInput, isAttack, namesFood } from './guard'
 import { defaultModels, isDown, isUnusable, markDown, type ModelSpec } from './models'
 import { PROMPT_VERSION, SYSTEM_PROMPT } from './prompt'
@@ -100,6 +100,7 @@ export async function* runTurn(ctx: TurnContext, input: TurnInput): AsyncGenerat
     outcome = 'preview'
     return true
   }
+  async function* tellLeftOut(): AsyncGenerator<GenieEvent> { const names = leftOut(text, session.cart.items.map(i => getDish(i.dishId)!)); if (names.length) yield speak(say.leftOut(names)) }
   async function* confirm(p: NonNullable<Pending>): AsyncGenerator<GenieEvent> {
     if (p.kind === 'cancel') { const o = yield* use('cancel_order', { order_id: p.orderId }); outcome = o.ok ? 'cancelled' : 'refused'; if (o.ok) { yield { type: 'order', order: o.data as OrderView }; yield speak(say.status(p.orderId, 'CANCELLED')) } else yield speak(() => o.error!.message); return }
     if (p.kind === 'raise') { session.cart = await setLimits(db, session, { maxTotal: p.total }); yield* setQuantity(p.dishId, p.quantity); return }
@@ -314,9 +315,9 @@ export async function* runTurn(ctx: TurnContext, input: TurnInput): AsyncGenerat
       }
       steps.push({ by: model, said: response, results: [...outputs, ...actions.slice(8).map(c => ({ id: c.id, name: c.name, text: 'REFUSED TOO_MANY: Only eight actions run at once.' })), ...calls.filter(c => c.name === 'reply').map(c => ({ id: c.id, name: c.name, text: 'NOT SHOWN: Read the results first, then reply on its own.' }))] })
       if (other && !added && !menuOf(session.cart.restaurantId!).some(d => d.baseName === getDish(other!.dish.dish_id)!.baseName)) { yield* twoKitchens(other.dish, other.quantity); return }
-      if (added && !refused && session.cart.items.length) { yield* preview(); return }
+      if (added && !refused && session.cart.items.length) { yield* tellLeftOut(); yield* preview(); return }
     }
-    if (cartChanged && session.cart.items.length) { yield* preview(); return }
+    if (cartChanged && session.cart.items.length) { yield* tellLeftOut(); yield* preview(); return }
     guards.push('model:unavailable')
     if (!found.length && !u.affirm && !aboutFood(text)) { yield* offTopic(); return }
     outcome = 'backup'

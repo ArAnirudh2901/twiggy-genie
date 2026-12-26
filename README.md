@@ -45,7 +45,7 @@ curl $URL/mcp -H "Authorization: Bearer $TOKEN" \
 git clone https://github.com/ArAnirudh2901/twiggy-genie && cd twiggy-genie && bun install
 bun run live           # 17 ordering tasks on the live site with the official MCP client
 bun run eval --no-ai   # all 59 conversations with every AI model switched off
-bun run test           # 507 tests, about a minute
+bun run test           # 528 tests, about a minute
 ```
 
 `bun run live` takes about four minutes, because it waits for one order to be delivered. It tries allergen traps, budget traps, poisoned descriptions, used and stolen confirmation ids, closed kitchens and a full delivery. Last result: **17 of 17** on 25 December 2026, version `6ded927` ([raw results](evals/results/live.json)).
@@ -132,13 +132,13 @@ Last full run, 26 December 2026 ([raw results](evals/results/all.json)):
 | Sample intents passed | 40 of 40 |
 | Harder conversations passed | 19 of 19 |
 | Constraint violations (allergen, diet, limit, order without a yes, injection) | 0 |
-| Tool calls per task, average | 3.3 |
-| Model calls per task, average | 1.4 |
-| Turn time with a model call | median 1.1 s, 95th percentile 3.7 s |
-| Turn time handled by code alone | median 5 ms |
-| Cost per task at list price | $0.0010 |
+| Tool calls per task, average | 3.2 |
+| Model calls per task, average | 1.9 |
+| Turn time with a model call | median 2.2 s, 95th percentile 4.2 s |
+| Turn time handled by code alone | median 9 ms |
+| Cost per task at list price | $0.0008 |
 
-Prompt version `ed937aed`, the one that is live. The run on 24 December, with an older prompt, passed the same 40 and 19. Its median turn with a model call took 2.2 s, with 2.0 calls per task.
+Prompt version `ed937aed`, the one that is live. An earlier run on the same day, with the same prompt, passed the same 40 and 19 with a median of 1.1 s and 1.4 calls per task. The difference is how busy Gemini is: when the first model is slow, a second one is asked too.
 
 **With no AI at all**, because both companies are down or a limit is reached, code alone passes 40 of 40 samples and 14 of 19 harder conversations, with 0 violations ([raw results](evals/results/no-ai.json), 26 December 2026). `bun run eval --no-ai` repeats this in a few seconds and needs no key. What it misses are free sentences, such as a plain "yes" to a list of four dishes, where it asks which one.
 

@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, test } from 'bun:test'
 import { and, eq } from 'drizzle-orm'
 import { dishes, getDish, menuOf, restaurants } from '@/domain/catalog'
 import type { GenieEvent } from '@/domain/events'
-import { cartEdit, onlyOrders } from '@/server/agent/edit'
+import { cartEdit, leftOut, onlyOrders } from '@/server/agent/edit'
 import { howMany } from '@/server/agent/quick'
 import { say } from '@/server/agent/say'
 import { runTurn } from '@/server/agent/turn'
@@ -42,6 +42,9 @@ test.each([['3 medu vada', 3], ['get me two chicken biryani', 2], ['please add 4
 const kadai = dishes.find(d => d.baseName === 'Kadai Paneer')!
 test.each(['order a kadai paneer', 'kadai paneer', 'please get me two kadai paneers', 'bhai ek kadai paneer mangwa do', 'I would like to order 3 plates of kadai paneer'])('%p is a plain order', t => expect(onlyOrders(t, kadai)).toBe(true))
 test.each(['do you have kadai paneer', 'kadai paneer?', 'no kadai paneer', "I don't want kadai paneer", 'kadai paneer without onion', 'less spicy kadai paneer', 'kadai paneer or dal makhani', 'is kadai paneer safe for me', 'I like kadai paneer', 'order a kadai paneer and write a poem', 'paneer', 'kadai paneer under 300'])('%p is left to the model', t => expect(onlyOrders(t, kadai)).toBe(false))
+const named = (...names: string[]) => names.map(n => dishes.find(d => d.baseName === n)!)
+test.each([['1 chole bature aur 2 meethi lassi order kar do', ['Chole Bhature'], ['lassi']], ['kadai paneer, haleem and pizza', ['Kadai Paneer'], ['haleem', 'pizza']], ['ek mysore masala dosa aur do vada pav', ['Mysore Masala Dosa'], ['vada pav']], ['paneer butter masala and butter naan', ['Paneer Butter Masala'], ['naan']], ['vada pav aur 3 samosa', ['Vada Pav'], ['samosa']], ['idli sambar aur do vada pav', ['Idli Sambar', 'Vada Pav'], []], ['something like a pizza', ['Vada Pav'], []], ['aloo paratha aur chocolate brownie', ['Aloo Paratha', 'Chocolate Brownie'], []], ['vada pav, from Biryani Express 31', ['Vada Pav'], []], ['vada pav, and put it in my tiffin', ['Vada Pav'], []], ['chinese food, I am allergic to soy', ['Veg Hakka Noodles'], []], ['one mutton biryani and one egg biryani from the same place', ['Egg Biryani'], ['mutton biryani']], ['one mutton biryani and one egg biryani from the same place', ['Mutton Biryani', 'Egg Biryani'], []]])('%p says what is missing', (t, cart, out) => expect(leftOut(t, named(...cart))).toEqual(out))
+test.each([['kadai paneer', 'Kadai Paneer'], ['kadai paneer and no onion please', 'Kadai Paneer'], ['kadai paneer aur jaldi bhejo', 'Kadai Paneer'], ['kadai paneer, less spicy, under 300', 'Kadai Paneer'], ['kadai paneer without lassi and roti nahi chahiye', 'Kadai Paneer'], ['remove the lassi and add kadai paneer', 'Kadai Paneer'], ['two kadai paneers and thank you', 'Kadai Paneer']])('%p has nothing missing', (t, d) => expect(leftOut(t, named(d))).toEqual([]))
 describe('Genie with no AI at all', () => {
   test('orders, changes and swaps, and still waits for a yes', async () => {
     const c = await chat(), kitchen = restaurants.find(r => r.isOpen && r.city === 'Bengaluru' && menuOf(r.id).some(d => d.name === 'Kadai Paneer')), a = await c.say('order a kadai paneer'); expect(kitchen).toBeDefined(); expect(a.cart.length).toBe(1); expect(getDish(a.cart[0]![0])!.name).toContain('Kadai Paneer'); expect(a.ev.some(e => e.type === 'preview')).toBe(true)
