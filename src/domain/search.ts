@@ -132,13 +132,14 @@ const NOT_FOOD = new Set(['veg', 'vegetarian', 'nonveg', 'main', 'side', 'snack'
 const isDishWord = (w: string) => DISH_VOCAB.has(w) && !NOT_FOOD.has(w)
 export const foodTerms = (text: string) => [...new Set(words(text).filter(w => !STOP.has(w)).map(toVocab).filter((w): w is string => !!w && isDishWord(w)))]
 const RICE = new Set(['biryani', 'rice', 'khichdi']), kinds = (name: string) => new Set(foodTerms(name).filter(t => t !== 'masala').map(t => (RICE.has(t) ? 'rice' : t)))
+const named = new Map([...new Set(dishes.map(d => d.baseName))].map(n => [n, { terms: new Set(foodTerms(n)), kinds: [...kinds(n)] }]))
 const middle = (n: number[]) => [...n].sort((a, b) => a - b)[n.length >> 1]!
 // The city does not sell the dish at all, so these resemble it: same main word, course, heat and price.
 export function standIns(eater: Eater, food: string, f: Pick<SearchFilters, 'maxPrice' | 'maxEtaMinutes'> = {}, count = 4): DishHit[] {
-  const terms = foodTerms(food), wanted = dishes.filter(d => { const has = new Set(foodTerms(d.baseName)); return terms.every(t => has.has(t)) })
+  const terms = foodTerms(food), wanted = dishes.filter(d => { const has = named.get(d.baseName)!.terms; return terms.every(t => has.has(t)) })
   if (!terms.length || !wanted.length) return []
   const words = kinds(food), course = wanted[0]!.course, heat = middle(wanted.map(d => d.spiceLevel)), price = middle(wanted.map(d => d.price)), names = new Set<string>(), kitchens = new Set<string>()
-  const shared = (d: Dish) => [...kinds(d.baseName)].filter(w => words.has(w)).length
+  const shared = (d: Dish) => named.get(d.baseName)!.kinds.filter(w => words.has(w)).length
   const all = (g: SearchFilters) => search(eater, { ...g, limit: 200, dishesPerRestaurant: 50 }).hits.flatMap(h => h.dishes).filter(({ dish: d }) => d.course === course || shared(d)), fits = all(f)
   const like = ({ dish: d }: DishHit) => 3 * shared(d) + (d.course === course ? 2 : 0) - Math.abs(d.spiceLevel - heat) - Math.abs(d.price - price) / 100
   return (fits.length ? fits : all({})).map(h => ({ h, like: like(h) })).sort((a, b) => b.like - a.like || b.h.score - a.h.score).map(x => x.h).filter(({ dish: d }) => !names.has(d.baseName) && !kitchens.has(d.restaurantId) && !!names.add(d.baseName) && !!kitchens.add(d.restaurantId)).slice(0, count)

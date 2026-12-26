@@ -48,7 +48,7 @@ bun run eval --no-ai   # all 59 conversations with every AI model switched off
 bun run test           # 723 tests, about a minute
 ```
 
-`bun run live` takes about four minutes, because it waits for one order to be delivered. It tries allergen traps, budget traps, poisoned descriptions, used and stolen confirmation ids, closed kitchens and a full delivery. Last result: **17 of 17** on 25 December 2026, version `6ded927` ([raw results](evals/results/live.json)).
+`bun run live` takes about four minutes, because it waits for one order to be delivered. It tries allergen traps, budget traps, poisoned descriptions, used and stolen confirmation ids, closed kitchens and a full delivery. Last result: **17 of 17** on 26 December 2026, version `4190ccb` ([raw results](evals/results/live.json)).
 
 ## The brief, and where to find it
 
