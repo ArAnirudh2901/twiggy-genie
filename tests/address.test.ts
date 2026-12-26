@@ -1,6 +1,7 @@
-import { describe, expect, spyOn, test } from 'bun:test'
+import { afterAll, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { addressFrom, type Nearby } from '@/domain/address'
 import { areaAt, findAreas } from '@/server/area'
+import { nearMe, whereAmI } from '@/ui/Spot'
 
 const at = (more: Partial<Nearby>): Nearby => ({ metres: 5, inside: false, kind: 'house', building: false, street: 'Linking Road', locality: 'Bandra West', postcode: '400050', ...more })
 const flats = at({ building: true, number: '#229', name: 'New Commonwealth', metres: 8 })
@@ -44,4 +45,37 @@ describe('the map service', () => {
   })
   test('outside our cities nothing is asked', async () => { const f = answers([home]); expect(await areaAt({ lat: 26.9, lng: 75.8 }, 5)).toEqual({ city: null, name: null, house: '', address: '' }); expect(f).not.toHaveBeenCalled(); f.mockRestore() })
   test('an area search still works', async () => { const f = answers([{ geometry: { coordinates: [77.62, 12.93] }, properties: { name: 'Koramangala', city: 'Bengaluru' } }]); expect(await findAreas('koramangala', 'Bengaluru')).toEqual([{ name: 'Koramangala', detail: 'Bengaluru', lat: 12.93, lng: 77.62, city: 'Bengaluru' }]); f.mockRestore() })
+})
+
+describe('asking for the location without a tap', () => {
+  const real = { navigator: globalThis.navigator, sessionStorage: globalThis.sessionStorage }
+  let asks = 0, answer: 'yes' | 'no' | 'lost' = 'yes', state: string | null = 'prompt', store = new Map<string, string>()
+  const put = (key: string, value: unknown) => Object.defineProperty(globalThis, key, { value, configurable: true, writable: true })
+  beforeEach(() => {
+    asks = 0; answer = 'yes'; state = 'prompt'; store = new Map()
+    put('sessionStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) })
+    put('navigator', {
+      geolocation: { getCurrentPosition: (ok: (p: object) => void, no: (e: object) => void) => { asks++; if (answer === 'yes') ok({ coords: { latitude: 12.97, longitude: 77.59, accuracy: 20 } }); else no({ code: answer === 'no' ? 1 : 3 }) } },
+      get permissions() { return state === null ? undefined : { query: async () => ({ state }) } },
+    })
+  })
+  afterAll(() => { put('navigator', real.navigator); put('sessionStorage', real.sessionStorage) })
+
+  test('the first visit asks', async () => { expect((await nearMe()).lat).toBe(12.97); expect(asks).toBe(1) })
+  test('after a "no" it is not asked again, with or without the permissions list', async () => {
+    answer = 'no'; await expect(nearMe()).rejects.toThrow('blocked')
+    for (const s of ['prompt', 'denied', null]) { state = s; await expect(nearMe()).rejects.toThrow('off for this visit') }
+    expect(asks).toBe(1)
+  })
+  test('a tap always asks, and a "yes" then clears the earlier "no"', async () => {
+    answer = 'no'; await expect(nearMe()).rejects.toThrow()
+    answer = 'yes'; await whereAmI(); await nearMe(); expect(asks).toBe(3)
+  })
+  test('a location that was only not found may be asked for again', async () => {
+    answer = 'lost'; await expect(nearMe()).rejects.toThrow('could not be found'); await expect(nearMe()).rejects.toThrow('could not be found'); expect(asks).toBe(2)
+  })
+  test('a known city needs no question, unless the browser already said yes', async () => {
+    await expect(nearMe(true)).rejects.toThrow('off for this visit'); expect(asks).toBe(0)
+    state = 'granted'; await nearMe(true); expect(asks).toBe(1)
+  })
 })

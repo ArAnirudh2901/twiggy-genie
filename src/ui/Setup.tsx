@@ -4,7 +4,7 @@ import { cityAt } from '@/domain/geo'
 import { ALLERGENS, CITIES, DIETS, type City, type Kitchen } from '@/domain/types'
 import { ALLERGEN_LABEL, api, DIET_LABEL, toGoogle, type Me } from './api'
 import { FoodMark, GoogleMark, Mark } from './art'
-import { whereAmI } from './Spot'
+import { nearMe } from './Spot'
 
 export type Mode = 'guest' | 'google' | 'signup' | 'login' | 'keep' | 'edit'
 const TITLE = { guest: 'What should Twiggy know about you?', google: 'What should Twiggy know about you?', signup: 'Sign up', login: 'Log in' }
@@ -48,7 +48,7 @@ export function Setup({ mode, me, bare = false, google = false, problem = '', go
   useEffect(() => {
     if (!places) return
     let here = true; const picked = pickedCity(); setCity(picked ?? CITIES[0])
-    whereAmI().then(at => { const found = cityAt(at); if (!here) return; if (!found) return setCityNote('Twiggy does not deliver where you are yet, so choose a city.'); setPin(at); if (!picked) { setCity(found); setCityNote('Set from your location.') } }, () => {})
+    nearMe(!!picked).then(at => { const found = cityAt(at); if (!here) return; if (!found) return setCityNote('Twiggy does not deliver where you are yet, so choose a city.'); setPin(at); if (!picked) { setCity(found); setCityNote('Set from your location.') } }, () => {})
     return () => { here = false }
   }, [places])
   const submit = async (e: FormEvent<HTMLFormElement>) => {

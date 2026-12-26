@@ -10,7 +10,7 @@ import { BILL, CITY, keep, kept, WANT } from './session'
 import { Setup, type Mode } from './Setup'
 import { Sheet } from './Sheet'
 import { Shop, type DishPick } from './Shop'
-import { whereAmI } from './Spot'
+import { nearMe } from './Spot'
 import { Tabs, type View } from './Tabs'
 
 const TITLE: Partial<Record<Mode, string>> = { guest: 'First, what do you eat?', login: 'Log in', signup: 'Sign up' }
@@ -20,7 +20,7 @@ export function Visiting({ google, onView, onIn, onAsk }: { google: boolean; onV
   const [city, setCity] = useState<City>(CITIES[0]), [mode, setMode] = useState<Mode | null>(null), [asked, setAsked] = useState('')
   useEffect(() => {
     let here = true; const picked = CITIES.find(c => c === kept(CITY))
-    if (picked) setCity(picked); else whereAmI().then(at => { const found = cityAt(at); if (here && found && !kept(CITY)) setCity(found) }, () => {})
+    if (picked) setCity(picked); else nearMe().then(at => { const found = cityAt(at); if (here && found && !kept(CITY)) { setCity(found); keep(CITY, found) } }, () => {})
     return () => { here = false }
   }, [])
   const choose = (c: City) => { setCity(c); keep(CITY, c) }, enter = (m: Mode, name = '') => { keep(CITY, city); setAsked(name); setMode(m) }

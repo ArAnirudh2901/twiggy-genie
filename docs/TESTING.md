@@ -25,7 +25,11 @@ On 26 December the whole path was run by script in Firefox 161 and in WebKit, th
 
 They found three faults: city pickers with a different arrow in each browser, a title that broke in the wrong place in Firefox, and a food picked on a phone whose dishes stayed below the screen. Reading the code found a fourth: Back left an open panel over the wrong page. All four are fixed, and the scripts now check the last one too.
 
-Not covered: the Safari app itself, because its automation never opened a session, a real iPhone, and voice, Google login and passkeys in this round.
+The Safari app itself (27.3.1 on macOS, dark) was opened on a local copy with Apple's own test driver. The landing, menu, empty shelf, orders and Genie pages were checked at three window widths (1280, 795 and 669 pixels): 15 of 15 without sideways scrolling, inner scrollbars, cut-off or off-screen controls or broken pictures, and no page errors. The landing link to the menu, search, sorting and the first Add were also used there. The rest of the order path was not clicked through in the app, only in its engine.
+
+The app showed a fault that the engine alone did not. Safari locks the whole page while it asks for the location, and Twiggy asked on every load of the menu and of the first Genie page. Now it asks on the first visit. After a "no" it does not ask again in that tab, and once the city is known it does not ask at all. The button in the address panel still asks each time. Five tests hold this, and it was checked again in the app.
+
+Not covered: the order path from food rules to a placed order in the Safari app, a real iPhone, and voice, Google login and passkeys in this round.
 
 ## Speed
 
